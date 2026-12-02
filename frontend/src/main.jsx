@@ -431,6 +431,20 @@ function ProjectCard({ project, onRefresh }) {
     }
   }
 
+  async function updateProjectArchive() {
+    setError('')
+    try {
+      await api(`/api/v1/projects/${project.id}/archive`, {
+        method: 'PATCH',
+        body: JSON.stringify({ is_archived: !project.is_archived }),
+      })
+      await onRefresh()
+      setProjectDialogOpen(false)
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
   async function createDirectory(event) {
     event.preventDefault()
     setError('')
@@ -487,6 +501,7 @@ function ProjectCard({ project, onRefresh }) {
         <label>Status do projeto<select value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
         {error && <p className="error">{error}</p>}
         <button type="submit">✅ Salvar status</button>
+        <button type="button" className="project-archive-button" onClick={updateProjectArchive}>{project.is_archived ? '↩️ Restaurar projeto' : '📦 Arquivar projeto'}</button>
       </form>
     </Dialog>}
   </article>
@@ -494,6 +509,7 @@ function ProjectCard({ project, onRefresh }) {
 
 function ProjectsView({ categories, onTasksChanged }) {
   const [projects, setProjects] = useState([])
+  const [showArchived, setShowArchived] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -501,14 +517,14 @@ function ProjectsView({ categories, onTasksChanged }) {
   const [error, setError] = useState('')
 
   async function loadProjects() {
-    const result = await api('/api/v1/projects')
+    const result = await api(`/api/v1/projects?archived=${showArchived}`)
     setProjects(result)
     onTasksChanged()
   }
 
   useEffect(() => {
     loadProjects().catch((requestError) => setError(requestError.message))
-  }, [])
+  }, [showArchived])
 
   async function createProject(event) {
     event.preventDefault()
@@ -533,9 +549,13 @@ function ProjectsView({ categories, onTasksChanged }) {
   }
 
   return <main className="projects-view">
-    <div className="projects-page-heading"><h1><span aria-hidden="true">🚀 </span>Projetos</h1><button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}>✨ Criar novo projeto</button></div>
+    <div className="projects-page-heading"><h1><span aria-hidden="true">🚀 </span>Projetos</h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}>✨ Criar novo projeto</button>}</div>
+    <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
+      <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Ativos</button>
+      <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Arquivados</button>
+    </div>
     {error && <p className="error">{error}</p>}
-    {projects.length === 0 ? <p>Nenhum projeto cadastrado.</p> : projects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={loadProjects} />)}
+    {projects.length === 0 ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p> : projects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={loadProjects} />)}
     {dialogOpen && <Dialog title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>

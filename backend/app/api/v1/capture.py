@@ -21,7 +21,7 @@ async def preview_capture(payload: CaptureRequest, db: Session = Depends(get_db)
     projects = (
         db.query(Task)
         .options(selectinload(Task.directories))
-        .filter(Task.is_project.is_(True))
+        .filter(Task.is_project.is_(True), Task.is_archived.is_(False))
         .order_by(Task.title)
         .all()
     )
@@ -46,7 +46,10 @@ async def preview_capture(payload: CaptureRequest, db: Session = Depends(get_db)
 def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
     projects = {
         project.title.casefold(): project
-        for project in db.query(Task).filter(Task.is_project.is_(True)).all()
+        for project in db.query(Task).filter(
+            Task.is_project.is_(True),
+            Task.is_archived.is_(False),
+        ).all()
     }
     saved = 0
     linked_project_ids = set()

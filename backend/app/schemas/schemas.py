@@ -69,6 +69,10 @@ class ProjectCreate(BaseModel):
     priority: TaskPriority = TaskPriority.MEDIUM
 
 
+class ProjectArchiveUpdate(BaseModel):
+    is_archived: bool
+
+
 class ProjectTaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
@@ -112,6 +116,7 @@ class ProjectOut(BaseModel):
     description: str | None
     category: CategoryOut
     is_project: bool
+    is_archived: bool
     priority: TaskPriority
     due_at: datetime | None
     status: TaskStatus

@@ -6,6 +6,7 @@ from backend.app.db.session import get_db
 from backend.app.models.models import Category, ProjectDirectory, Task, TaskStatus
 from backend.app.schemas.schemas import (
     ProjectCreate,
+    ProjectArchiveUpdate,
     ProjectDirectoryCreate,
     ProjectOut,
     ProjectTaskCreate,
@@ -32,10 +33,10 @@ def get_project(db: Session, project_id: int) -> Task:
 
 
 @router.get("", response_model=list[ProjectOut], dependencies=[Depends(require_auth)])
-def list_projects(db: Session = Depends(get_db)):
+def list_projects(archived: bool = False, db: Session = Depends(get_db)):
     return (
         project_query(db)
-        .filter(Task.is_project.is_(True))
+        .filter(Task.is_project.is_(True), Task.is_archived.is_(archived))
         .order_by(Task.created_at.desc())
         .all()
     )
@@ -55,6 +56,22 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
         due_at=None,
     )
     db.add(project)
+    db.commit()
+    return get_project(db, project.id)
+
+
+@router.patch(
+    "/{project_id}/archive",
+    response_model=ProjectOut,
+    dependencies=[Depends(require_auth)],
+)
+def update_project_archive(
+    project_id: int,
+    payload: ProjectArchiveUpdate,
+    db: Session = Depends(get_db),
+):
+    project = get_project(db, project_id)
+    project.is_archived = payload.is_archived
     db.commit()
     return get_project(db, project.id)
 

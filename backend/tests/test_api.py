@@ -200,6 +200,55 @@ def test_projects_support_optional_directories_and_standalone_tasks():
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
 
 
+def test_archiving_projects_hides_them_from_active_lists_and_preserves_tasks():
+    headers = {}
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"title": "Projeto para arquivar", "category_id": category["id"]},
+    ).json()
+    task = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Tarefa preservada ao arquivar"},
+    ).json()["tasks"][0]
+
+    archived = client.patch(
+        f"/api/v1/projects/{project['id']}/archive",
+        headers=headers,
+        json={"is_archived": True},
+    )
+    assert archived.status_code == 200
+    assert archived.json()["is_archived"] is True
+    assert project["id"] not in {
+        item["id"] for item in client.get("/api/v1/projects", headers=headers).json()
+    }
+
+    archived_list = client.get("/api/v1/projects?archived=true", headers=headers)
+    assert archived_list.status_code == 200
+    archived_project = next(item for item in archived_list.json() if item["id"] == project["id"])
+    assert archived_project["tasks"][0]["id"] == task["id"]
+
+    restored = client.patch(
+        f"/api/v1/projects/{project['id']}/archive",
+        headers=headers,
+        json={"is_archived": False},
+    )
+    assert restored.status_code == 200
+    assert restored.json()["is_archived"] is False
+    assert project["id"] in {
+        item["id"] for item in client.get("/api/v1/projects", headers=headers).json()
+    }
+
+    client.delete(f"/api/v1/tasks/{task['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
+
+
 def test_project_completes_when_all_linked_tasks_are_done_and_reopens_when_needed():
     headers = {}
     assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
@@ -299,9 +348,20 @@ def test_capture_creates_suggested_directory_only_on_confirmation(monkeypatch):
         headers=headers,
         json={"title": "Projeto para captura", "category_id": category["id"]},
     ).json()
+    archived_project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"title": "Projeto arquivado fora da captura", "category_id": category["id"]},
+    ).json()
+    assert client.patch(
+        f"/api/v1/projects/{archived_project['id']}/archive",
+        headers=headers,
+        json={"is_archived": True},
+    ).status_code == 200
 
     async def fake_capture(text, categories, projects):
         suggested_project = next(item for item in projects if item["name"] == "Projeto para captura")
+        assert all(item["name"] != "Projeto arquivado fora da captura" for item in projects)
         assert suggested_project["directories"] == []
         return AIResponse.model_validate({
             "tasks": [{
@@ -345,3 +405,4 @@ def test_capture_creates_suggested_directory_only_on_confirmation(monkeypatch):
         headers=headers,
     )
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{archived_project['id']}", headers=headers)

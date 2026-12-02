@@ -38,6 +38,7 @@ class Task(Base):
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
     category: Mapped[Category] = relationship(back_populates="tasks")
     is_project: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     parent_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True)
     directory_id: Mapped[int | None] = mapped_column(ForeignKey("project_directories.id", ondelete="SET NULL"), nullable=True)
     parent_project: Mapped["Task | None"] = relationship(

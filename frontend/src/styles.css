@@ -62,6 +62,10 @@ textarea { min-height: 180px; resize: vertical; }
 .project-action-button, .project-dialog-form button { border: 0; border-radius: 8px; background: #eef2ff; color: #3730a3; padding: 9px 12px; font-weight: 600; }
 .project-action-button:hover { background: #e0e7ff; }
 .project-action-button.primary, .project-dialog-form button { background: #4f46e5; color: white; }
+.project-dialog-form .project-archive-button { background: #f1f5f9; color: #334155; }
+.project-list-tabs { display: flex; gap: 8px; }
+.project-list-tabs button { border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #334155; padding: 8px 14px; cursor: pointer; }
+.project-list-tabs button.active { border-color: #4f46e5; background: #eef2ff; color: #3730a3; font-weight: 600; }
 .project-dialog-fields, .project-dialog-form { display: grid; gap: 14px; margin-top: 20px; }
 .project-dialog-fields label, .project-dialog-form label { display: grid; gap: 6px; font-weight: 600; }
 .project-dialog-form input, .project-dialog-form select, .project-dialog-fields select { font-weight: 400; }

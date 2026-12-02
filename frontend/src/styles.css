@@ -195,7 +195,10 @@ textarea { min-height: 180px; resize: vertical; }
 .board-toolbar label { display: flex; align-items: center; gap: 8px; }
 .board-toolbar label select { flex: 1; width: auto; }
 .summary { position: fixed; right: 16px; top: 64px; z-index: 20; width: min(320px, calc(100vw - 32px)); background: white; border: 1px solid #dde3ef; border-radius: 12px; box-shadow: 0 12px 40px #0002; padding: 16px; animation: summary-enter 180ms ease-out both; }
-.calendar-day article { transition: background-color 160ms ease, box-shadow 160ms ease; }
+.calendar-day { position: relative; }
+.calendar-day[tabindex] { cursor: pointer; }
+.calendar-day:focus-visible { z-index: 2; outline: 3px solid #6366f1; outline-offset: -3px; }
+.calendar-day article { position: relative; z-index: 1; transition: background-color 160ms ease, box-shadow 160ms ease; }
 .calendar-day article:hover { box-shadow: 0 2px 8px #17203318; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes modal-enter { from { opacity: 0; transform: translateY(8px) scale(0.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
@@ -212,7 +215,8 @@ textarea { min-height: 180px; resize: vertical; }
 .calendar-day.today h3 { color: #3730a3; font-weight: 700; }
 .today-label { display: inline-block; margin-left: 5px; padding: 2px 6px; border-radius: 999px; background: #4f46e5; color: white; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 .calendar-day h3 { margin: 0 0 6px; font-size: 13px; }
-.calendar-day article { margin: 4px 0; border-radius: 6px; background: #eef2ff; padding: 5px; font-size: 12px; }
+.calendar-day article { margin: 4px 0; border-left: 3px solid var(--event-color, #64748b); border-radius: 6px; background: color-mix(in srgb, var(--event-color, #64748b) 17%, white); color: #1e293b; padding: 5px; font-size: 12px; }
+.calendar-day article.completed { opacity: .7; }
 @media (max-width: 1024px) {
   .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .preview article { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -371,5 +375,6 @@ textarea { min-height: 180px; resize: vertical; }
   .calendar-day.muted { color: #64748b; background: #172033; }
   .calendar-day.today { background: #312e81; }
   .calendar-day.today h3 { color: #e0e7ff; }
-  .calendar-day article { color: #e0e7ff; background: #312e81; }
+  .calendar-day article { color: #e2e8f0; background: color-mix(in srgb, var(--event-color, #64748b) 28%, #1e293b); }
+  .calendar-day:focus-visible { outline-color: #a5b4fc; }
 }

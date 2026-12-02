@@ -373,10 +373,17 @@ function HomeToday({ tasks, categories, onUpdate }) {
   </section>
 }
 
-function CalendarView() {
+function CalendarView({ tasks, categories, onTaskCreated }) {
   const [month, setMonth] = useState(new Date())
   const [view, setView] = useState('month')
   const [occurrences, setOccurrences] = useState([])
+  const [calendarRevision, setCalendarRevision] = useState(0)
+  const [selectedDate, setSelectedDate] = useState(null)
+  const [newTaskTitle, setNewTaskTitle] = useState('')
+  const [newTaskCategoryId, setNewTaskCategoryId] = useState('')
+  const [newTaskTime, setNewTaskTime] = useState('')
+  const [savingTask, setSavingTask] = useState(false)
+  const [taskError, setTaskError] = useState('')
 
   useEffect(() => {
     const start = view === 'month' ? startOfMonth(month) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
@@ -384,7 +391,7 @@ function CalendarView() {
     api(`/api/v1/recurrence/occurrences?start=${format(start, 'yyyy-MM-dd')}&end=${format(end, 'yyyy-MM-dd')}`)
       .then(setOccurrences)
       .catch(() => setOccurrences([]))
-  }, [month, view])
+  }, [month, view, calendarRevision])
 
   const start = view === 'month' ? startOfWeek(startOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
   const end = view === 'month' ? endOfWeek(endOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? endOfWeek(month, { weekStartsOn: 0 }) : month
@@ -400,6 +407,39 @@ function CalendarView() {
 
   const formattedMonth = format(month, 'MMMM yyyy', { locale: ptBR })
   const periodTitle = formattedMonth.charAt(0).toLocaleUpperCase('pt-BR') + formattedMonth.slice(1)
+  const today = format(new Date(), 'yyyy-MM-dd')
+
+  function openTaskForm(day) {
+    setSelectedDate(day)
+    setNewTaskTitle('')
+    setNewTaskCategoryId(String(categories[0]?.id || ''))
+    setNewTaskTime('')
+    setTaskError('')
+  }
+
+  async function createCalendarTask(event) {
+    event.preventDefault()
+    if (!selectedDate || !newTaskTitle.trim() || !newTaskCategoryId) return
+    setSavingTask(true)
+    setTaskError('')
+    try {
+      await api('/api/v1/tasks', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: newTaskTitle.trim(),
+          category_id: Number(newTaskCategoryId),
+          due_at: `${format(selectedDate, 'yyyy-MM-dd')}T${newTaskTime || '09:00'}:00`,
+        }),
+      })
+      await onTaskCreated()
+      setCalendarRevision((revision) => revision + 1)
+      setSelectedDate(null)
+    } catch (error) {
+      setTaskError(error.message)
+    } finally {
+      setSavingTask(false)
+    }
+  }
 
   return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><h2 className="calendar-period-title">{periodTitle}</h2><div className="calendar-controls">
       <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
@@ -412,12 +452,50 @@ function CalendarView() {
       </select>
     </div></div>
     <div className={`calendar ${view}`}>{days.map((day) => {
-      const isToday = format(day, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
-      return <section key={day.toISOString()} className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}`} aria-current={isToday ? 'date' : undefined}>
+      const dayKey = format(day, 'yyyy-MM-dd')
+      const isToday = dayKey === today
+      return <section
+        key={dayKey}
+        className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}`}
+        role="button"
+        aria-current={isToday ? 'date' : undefined}
+        aria-label={`${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}. Clique para criar uma tarefa.`}
+        tabIndex={0}
+        onClick={() => openTaskForm(day)}
+        onKeyDown={(event) => {
+          if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault()
+            openTaskForm(day)
+          }
+        }}
+      >
         <h3>{`${format(day, 'EEEE', { locale: ptBR }).slice(0, 3).replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))} ${format(day, 'd')}`}{isToday && <span className="today-label">Hoje</span>}</h3>
-        {occurrences.filter((item) => item.occurrence_date === format(day, 'yyyy-MM-dd')).map((item) => <article key={item.id}>{item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}</article>)}
+        {occurrences.filter((item) => item.occurrence_date === dayKey).map((item) => {
+          const task = tasks.find((candidate) => candidate.id === item.task_id)
+          const color = task?.category?.color || '#64748b'
+          return <article
+            key={item.id}
+            className={item.completed ? 'calendar-event completed' : 'calendar-event'}
+            style={{ '--event-color': color }}
+            onClick={(event) => event.stopPropagation()}
+            title={task?.category?.name || 'Categoria indisponível'}
+          >
+            {item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}
+          </article>
+        })}
       </section>
     })}</div>
+    {selectedDate && <Dialog title={`Nova tarefa — ${format(selectedDate, 'd MMMM yyyy', { locale: ptBR })}`} onClose={() => !savingTask && setSelectedDate(null)}>
+      <form className="project-dialog-form" onSubmit={createCalendarTask}>
+        <label>Título<input required maxLength={200} autoFocus value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="Ex.: estudar para a prova" /></label>
+        <label>Categoria<select required value={newTaskCategoryId} onChange={(event) => setNewTaskCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label>Hora (opcional)<input type="time" value={newTaskTime} onChange={(event) => setNewTaskTime(event.target.value)} /></label>
+        {taskError && <p className="error">{taskError}</p>}
+        <button type="submit" disabled={savingTask || !newTaskCategoryId}>
+          {savingTask ? <><LoaderCircle className="ui-icon spinning-icon" aria-hidden="true" /> Salvando...</> : <IconText icon={Check}> Salvar tarefa</IconText>}
+        </button>
+      </form>
+    </Dialog>}
   </section>
 }
 
@@ -989,7 +1067,7 @@ function App() {
       <p><IconText icon={Timer}> Tempo hoje:</IconText> {summary.estimated_minutes_today} min</p>
     </aside>}
     {page === 'capture'
-      ? <main className="home-view"><HomeToday tasks={tasks} categories={categories} onUpdate={updateTask} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView /></main>
+      ? <main className="home-view"><HomeToday tasks={tasks} categories={categories} onUpdate={updateTask} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></main>
       : page === 'projects'
         ? <ProjectsView categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} onStartTask={startProjectTask} />
         : <main>

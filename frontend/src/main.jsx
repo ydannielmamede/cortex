@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
+import { addDays, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
 import './styles.css'
 
 const STATUSES = ['A fazer', 'Em andamento', 'Concluído']
@@ -93,6 +94,28 @@ function Capture({ categories, onSaved }) {
   </section>
 }
 
+function CalendarView() {
+  const [month, setMonth] = useState(new Date())
+  const [view, setView] = useState('month')
+  const [occurrences, setOccurrences] = useState([])
+
+  useEffect(() => {
+    const start = view === 'month' ? startOfMonth(month) : startOfWeek(month, { weekStartsOn: 0 })
+    const end = view === 'month' ? endOfMonth(month) : endOfWeek(month, { weekStartsOn: 0 })
+    api(`/api/v1/recurrence/occurrences?start=${format(start, 'yyyy-MM-dd')}&end=${format(end, 'yyyy-MM-dd')}`)
+      .then(setOccurrences)
+      .catch(() => setOccurrences([]))
+  }, [month, view])
+
+  const start = view === 'month' ? startOfWeek(startOfMonth(month), { weekStartsOn: 0 }) : startOfWeek(month, { weekStartsOn: 0 })
+  const end = view === 'month' ? endOfWeek(endOfMonth(month), { weekStartsOn: 0 }) : endOfWeek(month, { weekStartsOn: 0 })
+  const days = eachDayOfInterval({ start, end })
+
+  return <main><div className="board-toolbar"><h1>Calendário</h1><div><button onClick={() => setMonth(view === 'month' ? addDays(month, -30) : addDays(month, -7))}>Anterior</button><button onClick={() => setMonth(new Date())}>Hoje</button><button onClick={() => setMonth(view === 'month' ? addDays(month, 30) : addDays(month, 7))}>Próximo</button><button onClick={() => setView((current) => current === 'month' ? 'week' : 'month')}>{view === 'month' ? 'Semana' : 'Mês'}</button></div></div>
+    <div className={view === 'month' ? 'calendar month' : 'calendar week'}>{days.map((day) => <section key={day.toISOString()} className={'calendar-day ' + (!isSameMonth(day, month) ? 'muted' : '')}><h3>{format(day, 'EEE d')}</h3>{occurrences.filter((item) => item.occurrence_date === format(day, 'yyyy-MM-dd')).map((item) => <article key={item.id}>{item.title}{item.completed ? ' ✓' : ''}</article>)}</section>)}</div>
+  </main>
+}
+
 function App() {
   const [authenticated, setAuthenticated] = useState(null)
   const [tasks, setTasks] = useState([])
@@ -134,9 +157,9 @@ function App() {
     ? STATUSES.map((name) => ({ id: name, title: name, tasks: tasks.filter((task) => task.status === name) }))
     : categories.map((category) => ({ id: category.name, title: category.name, tasks: tasks.filter((task) => task.category.name === category.name) }))
 
-  return <div className="app"><header><strong>Cortex</strong><nav><button onClick={() => setPage('capture')}>Capturar</button><button onClick={() => setPage('board')}>Quadro</button><button onClick={showSummary}>Resumo</button></nav></header>
+  return <div className="app"><header><strong>Cortex</strong><nav><button onClick={() => setPage('capture')}>Capturar</button><button onClick={() => setPage('board')}>Quadro</button><button onClick={() => setPage('calendar')}>Calendário</button><button onClick={showSummary}>Resumo</button></nav></header>
     {summary && <aside className="summary"><button onClick={() => setSummary(null)}>Fechar</button><h2>Resumo do dia</h2><p>Hoje: {summary.today}</p><p>Atrasadas: {summary.overdue}</p><p>Próximas: {summary.upcoming}</p><p>Alta prioridade: {summary.high_priority}</p><p>Tempo hoje: {summary.estimated_minutes_today} min</p></aside>}
-    {page === 'capture' ? <Capture categories={categories} onSaved={load} /> : <main><div className="board-toolbar"><h1>Quadro</h1><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{groups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
+    {page === 'capture' ? <Capture categories={categories} onSaved={load} /> : page === 'calendar' ? <CalendarView /> : <main><div className="board-toolbar"><h1>Quadro</h1><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{groups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
   </div>
 }
 

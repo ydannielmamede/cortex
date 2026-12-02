@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import datetime
 
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from backend.app.api.v1.auth import router as auth_router
 from backend.app.api.v1.categories import router as categories_router
 from backend.app.api.v1.capture import router as capture_router
 from backend.app.api.v1.tasks import router as tasks_router
+from backend.app.api.v1.recurrence import router as recurrence_router
 from backend.app.core.config import settings
 from backend.app.db.session import SessionLocal
 from backend.app.models.models import Category
@@ -37,6 +39,14 @@ async def lifespan(app: FastAPI):
         db.commit()
     finally:
         db.close()
+
+    from backend.app.models.models import RecurrenceRule
+    from backend.app.services.recurrence import generate_all_occurrences
+    db = SessionLocal()
+    try:
+        generate_all_occurrences(db, datetime.now().date())
+    finally:
+        db.close()
     yield
 
 
@@ -52,6 +62,7 @@ app.include_router(auth_router, prefix="/api/v1")
 app.include_router(categories_router, prefix="/api/v1")
 app.include_router(tasks_router, prefix="/api/v1")
 app.include_router(capture_router, prefix="/api/v1")
+app.include_router(recurrence_router, prefix="/api/v1")
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 

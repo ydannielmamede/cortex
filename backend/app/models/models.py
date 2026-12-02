@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 
-from sqlalchemy import Boolean, DateTime, Enum as SQLEnum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Enum as SQLEnum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.app.db.session import Base
@@ -44,6 +44,33 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     subtasks: Mapped[list["Subtask"]] = relationship(back_populates="task", cascade="all, delete-orphan")
+
+
+class RecurrenceRule(Base):
+    __tablename__ = "recurrence_rules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    interval: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    weekdays: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    task: Mapped[Task] = relationship()
+    occurrences: Mapped[list["TaskOccurrence"]] = relationship(cascade="all, delete-orphan")
+
+
+class TaskOccurrence(Base):
+    __tablename__ = "task_occurrences"
+    __table_args__ = (UniqueConstraint("rule_id", "occurrence_date", name="uq_rule_occurrence_date"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    rule_id: Mapped[int] = mapped_column(ForeignKey("recurrence_rules.id", ondelete="CASCADE"), nullable=False)
+    occurrence_date: Mapped[date] = mapped_column(Date, nullable=False)
+    title_override: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    status_override: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    due_override: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
 
 class Subtask(Base):

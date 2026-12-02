@@ -116,6 +116,9 @@ textarea { min-height: 180px; resize: vertical; }
 .calendar.week { grid-template-columns: repeat(7, minmax(110px, 1fr)); }
 .calendar-day { min-height: 130px; border-right: 1px solid #dde3ef; border-bottom: 1px solid #dde3ef; padding: 6px; }
 .calendar-day.muted { color: #94a3b8; background: #f8fafc; }
+.calendar-day.today { position: relative; z-index: 1; background: #eef2ff; box-shadow: inset 0 0 0 2px #4f46e5; }
+.calendar-day.today h3 { color: #3730a3; font-weight: 700; }
+.today-label { display: inline-block; margin-left: 5px; padding: 2px 6px; border-radius: 999px; background: #4f46e5; color: white; font-size: 10px; font-weight: 700; vertical-align: 1px; }
 .calendar-day h3 { margin: 0 0 6px; font-size: 13px; }
 .calendar-day article { margin: 4px 0; border-radius: 6px; background: #eef2ff; padding: 5px; font-size: 12px; }
 @media (max-width: 760px) {

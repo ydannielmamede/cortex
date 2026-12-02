@@ -26,7 +26,7 @@
 - Projetos são tarefas principais sem prazo, mantidas abertas até o usuário concluir o projeto explicitamente. Cada projeto pode ter tarefas soltas e diretórios opcionais; diretórios só agrupam tarefas e não têm status, prazo, prioridade nem subdiretórios. Mover uma tarefa entre diretórios e a lista solta deve preservar seus dados e status.
 - Tarefas recorrentes têm ocorrências independentes e geração idempotente, protegida por unicidade `(rule_id, occurrence_date)`. Editar uma ocorrência não deve alterar a regra; editar uma regra deve preservar ocorrências concluídas e alterar somente as futuras não concluídas.
 - O quadro inicia em “Hoje e atrasadas”, oferece opção para ver todas as tarefas e mantém tarefas sem prazo na visão Projetos quando forem projetos.
-- A tela inicial reúne a captura rápida e o calendário sempre empilhados, com o calendário abaixo da captura em qualquer tamanho de tela; em telas pequenas, o calendário pode rolar horizontalmente.
+- A tela inicial reúne a captura rápida e o calendário sempre empilhados, com o calendário abaixo da captura em qualquer tamanho de tela; a data atual deve ficar destacada e identificada como “Hoje”, e em telas pequenas o calendário pode rolar horizontalmente.
 - Tarefas não concluídas de prioridade alta podem ser remanejadas diariamente após vencer o prazo, preservando o horário; prioridades média e baixa permanecem atrasadas. Alterações manuais de prazo devem limpar o marcador de remanejamento automático.
 - Datas relativas, fuso, cálculos, filtros, ordenação e resumos numéricos são determinísticos e pertencem ao código, não ao modelo.
 

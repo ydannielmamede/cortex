@@ -230,7 +230,13 @@ function CalendarView() {
   const days = eachDayOfInterval({ start, end })
 
   return <section className="home-calendar"><div className="board-toolbar"><h1><span aria-hidden="true">🗓️ </span>Calendário</h1><div><button onClick={() => setMonth(view === 'month' ? addDays(month, -30) : addDays(month, -7))}>◀ Anterior</button><button onClick={() => setMonth(new Date())}>📍 Hoje</button><button onClick={() => setMonth(view === 'month' ? addDays(month, 30) : addDays(month, 7))}>Próximo ▶</button><button onClick={() => setView((current) => current === 'month' ? 'week' : 'month')}>{view === 'month' ? '📆 Semana' : '🗓️ Mês'}</button></div></div>
-    <div className={view === 'month' ? 'calendar month' : 'calendar week'}>{days.map((day) => <section key={day.toISOString()} className={'calendar-day ' + (!isSameMonth(day, month) ? 'muted' : '')}><h3>{format(day, 'EEE d')}</h3>{occurrences.filter((item) => item.occurrence_date === format(day, 'yyyy-MM-dd')).map((item) => <article key={item.id}>{item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}</article>)}</section>)}</div>
+    <div className={view === 'month' ? 'calendar month' : 'calendar week'}>{days.map((day) => {
+      const isToday = format(day, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
+      return <section key={day.toISOString()} className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}`} aria-current={isToday ? 'date' : undefined}>
+        <h3>{format(day, 'EEE d')}{isToday && <span className="today-label">Hoje</span>}</h3>
+        {occurrences.filter((item) => item.occurrence_date === format(day, 'yyyy-MM-dd')).map((item) => <article key={item.id}>{item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}</article>)}
+      </section>
+    })}</div>
   </section>
 }
 

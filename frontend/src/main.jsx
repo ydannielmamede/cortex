@@ -224,11 +224,16 @@ function ProjectCard({ project, onRefresh }) {
       return <li key={task.id} className={completed ? 'completed' : ''}>
       <div className="project-task-main">
         <div className="project-task-row">
-          <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
+          <div className="project-task-leading">
           <div className="project-task-actions">
-            <button type="button" className="expand-task-button" aria-expanded={Boolean(expandedTasks[task.id])} onClick={() => setExpandedTasks((current) => ({ ...current, [task.id]: !current[task.id] }))}>
-              {expandedTasks[task.id] ? '− Recolher' : `＋ Detalhar (${task.children.length})`}
+            <button type="button" className="expand-task-button" aria-label={`${expandedTasks[task.id] ? 'Recolher' : 'Expandir'} tarefas de ${task.title}`} aria-expanded={Boolean(expandedTasks[task.id])} onClick={() => setExpandedTasks((current) => ({ ...current, [task.id]: !current[task.id] }))}>
+              <span className={expandedTasks[task.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span>
+              <span className="disclosure-count">{task.children.length}</span>
             </button>
+          </div>
+          <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
+          </div>
+          <div className="project-task-actions">
             <select aria-label={`Status de ${task.title}`} value={task.status} onChange={(event) => setTaskStatus(task.id, event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
           </div>
         </div>

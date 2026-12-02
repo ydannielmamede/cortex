@@ -36,6 +36,20 @@ pytest
 - `GET /api/v1/auth/me` verifica a sessão.
 - Clientes futuros podem enviar `Authorization: Bearer <senha>`.
 
+## Frontend em desenvolvimento
+
+A interface React fica em `frontend/` e usa o Vite na porta 5173:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+O Vite encaminha `/api` ao backend em `127.0.0.1:8000`. O frontend usa login por cookie, prévia editável antes de salvar, quadro por status/categoria e resumo determinístico do dia.
+
+O build de produção é gerado por `npm run build` dentro de `frontend/`; o FastAPI serve `frontend/dist/index.html` para caminhos que não sejam `/api` nem arquivos existentes.
+
 ## Captura por IA
 
 A Etapa 2 expõe `POST /api/v1/capture/preview`. Configure `AI_BASE_URL`, `AI_API_KEY` e `AI_MODEL` no `.env`; estes valores são usados apenas pelo backend.

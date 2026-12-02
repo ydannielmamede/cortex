@@ -29,3 +29,7 @@ class CaptureRequest(BaseModel):
 
 class CapturePreviewOut(BaseModel):
     tasks: list[TaskPreview]
+
+
+class CaptureConfirmOut(BaseModel):
+    saved: int

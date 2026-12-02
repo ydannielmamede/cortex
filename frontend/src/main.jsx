@@ -1,0 +1,143 @@
+import React, { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
+import './styles.css'
+
+const STATUSES = ['A fazer', 'Em andamento', 'Concluído']
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+    ...options,
+  })
+  if (response.status === 204) return null
+  const body = await response.json().catch(() => ({}))
+  if (!response.ok) throw new Error(body.detail || 'Erro na requisição')
+  return body
+}
+
+function Login({ onLoggedIn }) {
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  async function submit(event) {
+    event.preventDefault()
+    setError('')
+    try {
+      await api('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ password }) })
+      onLoggedIn()
+    } catch (error) {
+      setError(error.message)
+    }
+  }
+  return <main className="login"><form onSubmit={submit}><h1>Cortex</h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button>Entrar</button></form></main>
+}
+
+function Column({ id, title, children }) {
+  const { setNodeRef, isOver } = useDroppable({ id })
+  return <section ref={setNodeRef} className={'column ' + (isOver ? 'over' : '')}><h2>{title}</h2>{children}</section>
+}
+
+function TaskCard({ task, categories, onUpdate }) {
+  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: String(task.id), data: task })
+  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
+  return <article ref={setNodeRef} style={style} className="task-card">
+    <button className="drag-handle" {...listeners} {...attributes} aria-label="Arrastar tarefa">⠿</button>
+    <h3>{task.title}</h3>
+    {task.description && <p>{task.description}</p>}
+    <div className="quick-controls">
+      <label>Status<select value={task.status} onChange={(event) => onUpdate(task.id, { status: event.target.value })}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+      <label>Categoria<select value={task.category.name} onChange={(event) => onUpdate(task.id, { category_id: categories.find((category) => category.name === event.target.value)?.id })}>{categories.map((category) => <option key={category.id}>{category.name}</option>)}</select></label>
+    </div>
+  </article>
+}
+
+function Capture({ categories, onSaved }) {
+  const [text, setText] = useState('')
+  const [preview, setPreview] = useState([])
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function organize() {
+    setError('')
+    if (!text.trim()) return setError('Escreva algo para organizar.')
+    if (text.length > 4000) return setError('O texto excede 4.000 caracteres. Divida em partes menores.')
+    setLoading(true)
+    try {
+      const result = await api('/api/v1/capture/preview', { method: 'POST', body: JSON.stringify({ text }) })
+      setPreview(result.tasks)
+    } catch (error) {
+      setError(error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function confirm() {
+    setError('')
+    try {
+      await api('/api/v1/capture/confirm', { method: 'POST', body: JSON.stringify({ tasks: preview }) })
+      setText('')
+      setPreview([])
+      onSaved()
+    } catch (error) {
+      setError(error.message)
+    }
+  }
+
+  function updatePreview(index, patch) {
+    setPreview((current) => current.map((task, taskIndex) => taskIndex === index ? { ...task, ...patch } : task))
+  }
+
+  return <section className="capture"><h1>Despejo rápido</h1><textarea maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva todas as tarefas bagunçadas aqui..." /><div className="capture-meta"><span>{text.length}/4000</span><button onClick={organize} disabled={loading}>{loading ? 'Organizando...' : 'Organizar com IA'}</button></div>{error && <p className="error">{error}</p>}
+    {preview.length > 0 && <div className="preview"><h2>Prévia — nada foi salvo</h2>{preview.map((task, index) => <article key={index}><label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label><label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label><label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label><button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>Remover</button></article>) }<datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist><button onClick={confirm}>Confirmar e salvar</button></div>}
+  </section>
+}
+
+function App() {
+  const [authenticated, setAuthenticated] = useState(null)
+  const [tasks, setTasks] = useState([])
+  const [categories, setCategories] = useState([])
+  const [groupBy, setGroupBy] = useState('status')
+  const [summary, setSummary] = useState(null)
+  const [page, setPage] = useState('capture')
+
+  async function load() {
+    const [taskData, categoryData] = await Promise.all([api('/api/v1/tasks'), api('/api/v1/categories')])
+    setTasks(taskData)
+    setCategories(categoryData)
+  }
+
+  useEffect(() => {
+    api('/api/v1/auth/me').then(() => { setAuthenticated(true); load() }).catch(() => setAuthenticated(false))
+  }, [])
+
+  async function updateTask(id, patch) {
+    const updated = await api(`/api/v1/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
+    setTasks((current) => current.map((task) => task.id === id ? updated : task))
+  }
+
+  async function showSummary() {
+    setSummary(await api('/api/v1/tasks/summary/day'))
+  }
+
+  function handleDragEnd(event) {
+    const taskId = Number(event.active.id)
+    const target = event.over?.id
+    if (!target) return
+    if (STATUSES.includes(target)) updateTask(taskId, { status: target })
+  }
+
+  if (authenticated === null) return <main>Carregando...</main>
+  if (!authenticated) return <Login onLoggedIn={() => { setAuthenticated(true); load() }} />
+
+  const groups = groupBy === 'status'
+    ? STATUSES.map((name) => ({ id: name, title: name, tasks: tasks.filter((task) => task.status === name) }))
+    : categories.map((category) => ({ id: category.name, title: category.name, tasks: tasks.filter((task) => task.category.name === category.name) }))
+
+  return <div className="app"><header><strong>Cortex</strong><nav><button onClick={() => setPage('capture')}>Capturar</button><button onClick={() => setPage('board')}>Quadro</button><button onClick={showSummary}>Resumo</button></nav></header>
+    {summary && <aside className="summary"><button onClick={() => setSummary(null)}>Fechar</button><h2>Resumo do dia</h2><p>Hoje: {summary.today}</p><p>Atrasadas: {summary.overdue}</p><p>Próximas: {summary.upcoming}</p><p>Alta prioridade: {summary.high_priority}</p><p>Tempo hoje: {summary.estimated_minutes_today} min</p></aside>}
+    {page === 'capture' ? <Capture categories={categories} onSaved={load} /> : <main><div className="board-toolbar"><h1>Quadro</h1><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{groups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
+  </div>
+}
+
+createRoot(document.getElementById('root')).render(<App />)

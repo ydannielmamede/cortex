@@ -1,11 +1,11 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, Task
+from backend.app.models.models import Category, Task, TaskPriority, TaskStatus
 from backend.app.schemas.schemas import TaskCreate, TaskOut, TaskUpdate
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -25,6 +25,24 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(task)
     return task
+
+
+@router.get("/summary/day", dependencies=[Depends(require_auth)])
+def summary_day(db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+    today = now.date()
+    tasks = db.query(Task).all()
+    today_tasks = [task for task in tasks if task.due_at and task.due_at.date() == today]
+    overdue = [task for task in tasks if task.status != TaskStatus.DONE and task.due_at and task.due_at.date() < today]
+    upcoming = [task for task in tasks if task.status != TaskStatus.DONE and task.due_at and today < task.due_at.date()]
+    high_priority = [task for task in tasks if task.status != TaskStatus.DONE and task.priority == TaskPriority.HIGH]
+    return {
+        "today": len(today_tasks),
+        "overdue": len(overdue),
+        "upcoming": len(upcoming),
+        "high_priority": len(high_priority),
+        "estimated_minutes_today": sum(task.estimated_minutes for task in today_tasks),
+    }
 
 
 @router.patch("/{task_id}", response_model=TaskOut, dependencies=[Depends(require_auth)])

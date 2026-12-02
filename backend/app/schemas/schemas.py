@@ -37,6 +37,13 @@ class TaskUpdate(BaseModel):
     status: TaskStatus | None = None
 
 
+class SubtaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    completed: bool
+
+
 class TaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -49,6 +56,7 @@ class TaskOut(BaseModel):
     status: TaskStatus
     created_at: datetime
     completed_at: datetime | None
+    subtasks: list[SubtaskOut] = Field(default_factory=list)
 
 
 class LoginRequest(BaseModel):

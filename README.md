@@ -50,6 +50,34 @@ O Vite encaminha `/api` ao backend em `127.0.0.1:8000`. O frontend usa login por
 
 O build de produção é gerado por `npm run build` dentro de `frontend/`; o FastAPI serve `frontend/dist/index.html` para caminhos que não sejam `/api` nem arquivos existentes.
 
+## Docker e Raspberry Pi
+
+Na arquitetura ARM64, todos os serviços usam uma única imagem que contém o frontend compilado e o FastAPI:
+
+```bash
+cp .env.example .env
+# Configure AUTH_PASSWORD_HASH, APP_PORT e as demais variáveis.
+docker compose config
+docker compose up --build -d
+
+# Se já houver um servidor na porta 8000, use outra porta temporariamente:
+APP_PORT=8001 docker compose up -d
+```
+
+O primeiro estágio usa Node para gerar `frontend/dist`; o segundo usa Python slim e não mantém Node. O volume `cortex_data` monta `/data`, preservando o banco e os arquivos auxiliares WAL/SHM. `cortex_backups` guarda backups.
+
+Acesse pelo endereço Tailscale do Pi, por exemplo `http://100.x.y.z:8000`. Para HTTPS via Tailscale Serve, configure o proxy para encaminhar ao container e ajuste `COOKIE_SECURE=true` e `FORWARDED_ALLOW_IPS` conforme a rede Docker. Não exponha a porta no firewall nem no roteador.
+
+Se um build React consumir muita memória no Pi, construa a imagem em um computador com `docker buildx build --platform linux/arm64` e envie a imagem para o Pi.
+
+Fazer backup dentro do contêiner:
+
+```bash
+docker compose exec app python scripts/backup_database.py
+```
+
+A cópia é criada em `/backups` usando a API de backup do `sqlite3`, sem copiar o `.db` enquanto ele está ativo.
+
 ## Captura por IA
 
 A Etapa 2 expõe `POST /api/v1/capture/preview`. Configure `AI_BASE_URL`, `AI_API_KEY` e `AI_MODEL` no `.env`; estes valores são usados apenas pelo backend.

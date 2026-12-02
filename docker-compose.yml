@@ -1,0 +1,35 @@
+services:
+  # Único serviço: a API FastAPI entrega também o frontend compilado.
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+
+    # O host usa a porta escolhida no .env; dentro do contêiner é sempre 8000.
+    ports:
+      - "${APP_PORT:-8000}:8000"
+
+    env_file:
+      - .env
+
+    environment:
+      # Sobrescreve o padrão local para guardar o banco dentro da pasta persistente.
+      DATABASE_URL: sqlite:////data/cortex.db
+
+    volumes:
+      # Volume inteiro da pasta: SQLite pode criar cortex.db-wal e cortex.db-shm ao lado.
+      - cortex_data:/data
+      # Backups consistentes gerados pela API sqlite3 Backup.
+      - cortex_backups:/backups
+
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  cortex_data:
+  cortex_backups:

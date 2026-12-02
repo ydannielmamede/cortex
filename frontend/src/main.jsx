@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
 import { addDays, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
@@ -31,6 +31,34 @@ function Login({ onLoggedIn }) {
     }
   }
   return <main className="login"><form onSubmit={submit}><h1><span aria-hidden="true">🧠 </span>Cortex</h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><span aria-hidden="true">🔐 </span>Entrar</button></form></main>
+}
+
+function Dialog({ title, onClose, children }) {
+  const titleId = useId()
+  const closeRef = useRef(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  useEffect(() => {
+    closeRef.current?.focus()
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') onCloseRef.current()
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [])
+
+  return <div className="task-modal-backdrop" onMouseDown={(event) => {
+    if (event.target === event.currentTarget) onClose()
+  }}>
+    <section className="task-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div className="task-modal-header">
+        <h2 id={titleId}>{title}</h2>
+        <button ref={closeRef} type="button" className="task-modal-close" onClick={onClose} aria-label="Fechar janela">×</button>
+      </div>
+      {children}
+    </section>
+  </div>
 }
 
 function Column({ id, title, children }) {
@@ -208,7 +236,11 @@ function CalendarView() {
 
 function ProjectTaskRow({ project, task, onRefresh, onError }) {
   const completed = task.status === 'Concluído'
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [error, setError] = useState('')
+
   async function setTaskStatus(status) {
+    setError('')
     try {
       await api(`/api/v1/tasks/${task.id}`, {
         method: 'PATCH',
@@ -216,11 +248,13 @@ function ProjectTaskRow({ project, task, onRefresh, onError }) {
       })
       await onRefresh()
     } catch (requestError) {
+      setError(requestError.message)
       onError(requestError.message)
     }
   }
 
   async function moveToDirectory(directoryId) {
+    setError('')
     try {
       await api(`/api/v1/projects/${project.id}/tasks/${task.id}/location`, {
         method: 'PATCH',
@@ -228,55 +262,79 @@ function ProjectTaskRow({ project, task, onRefresh, onError }) {
       })
       await onRefresh()
     } catch (requestError) {
+      setError(requestError.message)
       onError(requestError.message)
     }
   }
 
-  return <li className={completed ? 'completed' : ''}>
+  return <>
+    <li className={completed ? 'completed' : ''}>
     <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
-    <div className="project-task-actions">
-      <select aria-label={`Status de ${task.title}`} value={task.status} onChange={(event) => setTaskStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
-      <select aria-label={`Diretório de ${task.title}`} value={task.directory_id || ''} onChange={(event) => moveToDirectory(event.target.value)}>
-        <option value="">Tarefas soltas</option>
-        {project.directories.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
-      </select>
-    </div>
-  </li>
+      <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}>⚙️ Gerenciar</button>
+    </li>
+    {dialogOpen && <Dialog title={task.title} onClose={() => setDialogOpen(false)}>
+      <div className="project-dialog-fields">
+        <label>Status<select value={task.status} onChange={(event) => setTaskStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+        <label>Local da tarefa<select aria-label={`Diretório de ${task.title}`} value={task.directory_id || ''} onChange={(event) => moveToDirectory(event.target.value)}>
+          <option value="">Tarefas soltas</option>
+          {project.directories.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
+        </select></label>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </Dialog>}
+  </>
 }
 
-function ProjectTaskForm({ projectId, directoryId = null, onAdded }) {
+function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel = '➕ Adicionar tarefa' }) {
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
+  const [error, setError] = useState('')
 
   async function submit(event) {
     event.preventDefault()
-    await api(directoryId
-      ? `/api/v1/projects/${projectId}/directories/${directoryId}/tasks`
-      : `/api/v1/projects/${projectId}/tasks`, {
-      method: 'POST',
-      body: JSON.stringify({
-        title,
-        due_at: date ? `${date}T${time || '09:00'}:00` : null,
-      }),
-    })
-    setTitle('')
-    setDate('')
-    setTime('')
-    await onAdded()
+    setError('')
+    try {
+      await api(directoryId
+        ? `/api/v1/projects/${projectId}/directories/${directoryId}/tasks`
+        : `/api/v1/projects/${projectId}/tasks`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          due_at: date ? `${date}T${time || '09:00'}:00` : null,
+        }),
+      })
+      setTitle('')
+      setDate('')
+      setTime('')
+      await onAdded()
+      setDialogOpen(false)
+    } catch (requestError) {
+      setError(requestError.message)
+    }
   }
 
-  return <form className="project-task-form" onSubmit={(event) => submit(event).catch((error) => onAdded(error.message))}>
-    <label>Nova tarefa<input required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
-    <label>Data (opcional)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-    {date && <label>Hora<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>}
-    <button type="submit">➕ Adicionar tarefa</button>
-  </form>
+  return <>
+    <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}>{buttonLabel}</button>
+    {dialogOpen && <Dialog title={directoryId ? 'Adicionar tarefa ao diretório' : 'Adicionar tarefa solta'} onClose={() => setDialogOpen(false)}>
+      <form className="project-dialog-form" onSubmit={submit}>
+        <label>Nova tarefa<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
+        <label>Data (opcional)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+        {date && <label>Hora<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>}
+        {error && <p className="error">{error}</p>}
+        <button type="submit">✅ Salvar tarefa</button>
+      </form>
+    </Dialog>}
+  </>
 }
 
 function ProjectCard({ project, onRefresh }) {
   const [directoryName, setDirectoryName] = useState('')
   const [expandedDirectories, setExpandedDirectories] = useState({})
+  const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
+  const [projectDialogOpen, setProjectDialogOpen] = useState(false)
+  const [projectStatus, setProjectStatus] = useState(project.status)
   const [error, setError] = useState('')
 
   async function refreshOrShowError(message) {
@@ -285,11 +343,13 @@ function ProjectCard({ project, onRefresh }) {
     await onRefresh()
   }
 
-  async function setProjectStatus(status) {
+  async function saveProjectStatus(event) {
+    event.preventDefault()
     setError('')
     try {
-      await api(`/api/v1/tasks/${project.id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
+      await api(`/api/v1/tasks/${project.id}`, { method: 'PATCH', body: JSON.stringify({ status: projectStatus }) })
       await onRefresh()
+      setProjectDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -299,12 +359,17 @@ function ProjectCard({ project, onRefresh }) {
     event.preventDefault()
     setError('')
     try {
+      if (!directoryName.trim()) {
+        setError('Informe um nome para o diretório.')
+        return
+      }
       await api(`/api/v1/projects/${project.id}/directories`, {
         method: 'POST',
         body: JSON.stringify({ name: directoryName.trim() }),
       })
       setDirectoryName('')
       await onRefresh()
+      setDirectoryDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
     }
@@ -313,29 +378,41 @@ function ProjectCard({ project, onRefresh }) {
   return <article className="project-card" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div><h2><span aria-hidden="true">📁 </span>{project.title}</h2><p>{project.description || project.category.name}</p></div>
-      <label>Status do projeto<select value={project.status} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+      <button type="button" className="project-action-button" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true) }}>⚙️ Gerenciar projeto</button>
     </div>
-    <h3><span aria-hidden="true">🗂️ </span>Diretórios</h3>
+    <div className="project-section-heading"><h3><span aria-hidden="true">🗂️ </span>Diretórios</h3><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}>🗂️ Criar diretório</button></div>
     {project.directories.map((directory) => <section key={directory.id} className="project-directory">
-      <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><span className={expandedDirectories[directory.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button> {directory.name} <small>({directory.tasks.length})</small></h4>
+      <div className="project-directory-heading">
+        <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><span className={expandedDirectories[directory.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button> {directory.name} <small>({directory.tasks.length})</small></h4>
+        <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="➕ Tarefa" />
+      </div>
       {expandedDirectories[directory.id] && <>
         {directory.tasks.length ? <ul className="project-task-list">{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Este diretório ainda está vazio.</p>}
-        <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
       </>}
     </section>)}
-    <form className="project-task-form" onSubmit={createDirectory}>
-      <label>Novo diretório<input required maxLength={100} value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
-      <button type="submit">🗂️ Criar diretório</button>
-    </form>
-    <h3><span aria-hidden="true">📌 </span>Tarefas soltas</h3>
+    <div className="project-section-heading"><h3><span aria-hidden="true">📌 </span>Tarefas soltas</h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
     {project.tasks.length ? <ul className="project-task-list">{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Ainda não há tarefas soltas.</p>}
-    <ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} />
     {error && <p className="error">{error}</p>}
+    {directoryDialogOpen && <Dialog title="Criar diretório" onClose={() => setDirectoryDialogOpen(false)}>
+      <form className="project-dialog-form" onSubmit={createDirectory}>
+        <label>Nome do diretório<input required maxLength={100} autoFocus value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
+        {error && <p className="error">{error}</p>}
+        <button type="submit">✅ Criar diretório</button>
+      </form>
+    </Dialog>}
+    {projectDialogOpen && <Dialog title={`Gerenciar projeto: ${project.title}`} onClose={() => setProjectDialogOpen(false)}>
+      <form className="project-dialog-form" onSubmit={saveProjectStatus}>
+        <label>Status do projeto<select value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+        {error && <p className="error">{error}</p>}
+        <button type="submit">✅ Salvar status</button>
+      </form>
+    </Dialog>}
   </article>
 }
 
 function ProjectsView({ categories, onTasksChanged }) {
   const [projects, setProjects] = useState([])
+  const [dialogOpen, setDialogOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [categoryId, setCategoryId] = useState('')
@@ -365,22 +442,27 @@ function ProjectsView({ categories, onTasksChanged }) {
       })
       setTitle('')
       setDescription('')
+      setCategoryId('')
       await loadProjects()
+      setDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
     }
   }
 
   return <main className="projects-view">
-    <h1><span aria-hidden="true">🚀 </span>Projetos</h1>
-    <form className="new-project-form" onSubmit={createProject}>
-      <label>Nome do projeto<input required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
-      <label>Descrição (opcional)<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-      <label>Categoria<select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-      <button type="submit">✨ Criar projeto</button>
-    </form>
+    <div className="projects-page-heading"><h1><span aria-hidden="true">🚀 </span>Projetos</h1><button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}>✨ Criar novo projeto</button></div>
     {error && <p className="error">{error}</p>}
     {projects.length === 0 ? <p>Nenhum projeto cadastrado.</p> : projects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={loadProjects} />)}
+    {dialogOpen && <Dialog title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
+      <form className="project-dialog-form" onSubmit={createProject}>
+        <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
+        <label>Descrição (opcional)<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>Categoria<select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        {error && <p className="error">{error}</p>}
+        <button type="submit">✅ Criar projeto</button>
+      </form>
+    </Dialog>}
   </main>
 }
 

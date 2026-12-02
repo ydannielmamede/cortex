@@ -31,6 +31,9 @@ textarea { min-height: 180px; resize: vertical; }
 .project-heading label { display: grid; gap: 5px; min-width: 180px; }
 .project-task-list { list-style: none; margin: 0 0 16px; padding: 0; }
 .project-task-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #eef2f7; }
+.project-task-title { display: inline-flex; align-items: baseline; gap: 3px; }
+.project-task-list li.completed .project-task-title > span:last-of-type { color: #64748b; text-decoration: line-through; text-decoration-thickness: 2px; }
+.completed-indicator { color: #15803d; font-weight: 800; }
 .project-task-list small { color: #64748b; }
 .project-task-list select { max-width: 170px; }
 .board-toolbar { display: flex; align-items: center; justify-content: space-between; }

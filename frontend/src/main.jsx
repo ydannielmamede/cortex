@@ -195,10 +195,13 @@ function ProjectCard({ project, onRefresh }) {
       <label>Status do projeto<select value={project.status} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
     </div>
     <h3><span aria-hidden="true">📌 </span>Tarefas vinculadas</h3>
-    {project.tasks.length === 0 ? <p>Ainda não há tarefas neste projeto.</p> : <ul className="project-task-list">{project.tasks.map((task) => <li key={task.id}>
-      <span>{task.title}{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
+    {project.tasks.length === 0 ? <p>Ainda não há tarefas neste projeto.</p> : <ul className="project-task-list">{project.tasks.map((task) => {
+      const completed = task.status === 'Concluído'
+      return <li key={task.id} className={completed ? 'completed' : ''}>
+      <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
       <select aria-label={`Status de ${task.title}`} value={task.status} onChange={(event) => setTaskStatus(task.id, event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
-    </li>)}</ul>}
+    </li>
+    })}</ul>}
     <form className="project-task-form" onSubmit={addTask}>
       <label>Nova tarefa<input required maxLength={200} value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
       <label>Data (opcional)<input type="date" value={taskDate} onChange={(event) => setTaskDate(event.target.value)} /></label>

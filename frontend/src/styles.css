@@ -77,7 +77,14 @@ textarea { min-height: 180px; resize: vertical; }
 .project-task-name { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .project-task-name:hover .project-task-title > span:last-of-type { color: #4338ca; text-decoration: underline; }
 .project-task-name:focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; border-radius: 3px; }
+.project-task-name:disabled { cursor: wait; opacity: 0.65; }
 .project-task-name small { flex: 0 0 auto; color: #64748b; }
+.project-task-dialog-actions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.project-task-dialog-actions button { min-height: 40px; padding: 9px 12px; border: 0; border-radius: 8px; font-weight: 600; }
+.project-task-start-button { background: #4f46e5; color: white; }
+.project-task-delete-button { background: #fee2e2; color: #b91c1c; }
+.project-task-delete-button:hover { background: #fecaca; }
+.project-task-delete-button:disabled { cursor: wait; opacity: 0.65; }
 .task-completion-toggle { display: inline-grid; flex: 0 0 22px; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: white; color: white; cursor: pointer; }
 .task-completion-toggle:hover { border-color: #15803d; background: #f0fdf4; }
 .task-completion-toggle.completed { border-color: #15803d; background: #15803d; }
@@ -135,6 +142,7 @@ textarea { min-height: 180px; resize: vertical; }
 .task-modal-controls select, .task-modal-controls input { font-weight: 400; }
 .task-modal .error { margin-bottom: 0; }
 .board-toolbar label { display: flex; align-items: center; gap: 8px; }
+.board-toolbar label select { flex: 1; width: auto; }
 .summary { position: fixed; right: 16px; top: 64px; z-index: 20; width: min(320px, calc(100vw - 32px)); background: white; border: 1px solid #dde3ef; border-radius: 12px; box-shadow: 0 12px 40px #0002; padding: 16px; }
 .summary button { float: right; }
 .calendar { display: grid; border: 1px solid #dde3ef; background: white; }

@@ -62,7 +62,7 @@ Regras recorrentes podem ser diárias, em dias específicos da semana, semanais,
 
 A tela inicial reúne a captura rápida, um carrossel horizontal dos projetos não concluídos e o calendário mensal/semanal, sempre empilhados nessa ordem. Projetos concluídos continuam disponíveis na aba Projetos, mas deixam de aparecer no carrossel. Em telas largas, o carrossel mostra três cartões inteiros e parte do próximo para indicar que pode ser deslizado; em telas menores, os cartões ficam maiores e continuam navegáveis horizontalmente. A data atual do calendário fica destacada e identificada como **Hoje**; em telas pequenas, o calendário pode rolar horizontalmente quando necessário. As outras opções de navegação abrem o quadro e os projetos. O calendário é feito com date-fns.
 
-A interface adapta o quadro para três colunas em telas largas, duas em telas intermediárias e uma coluna em celulares. Navegação, formulários de prévia e telas de projetos se reorganizam para caber em telas estreitas; janelas de edição ocupam a largura disponível e ficam acessíveis também em celulares. O tema claro ou escuro acompanha automaticamente a preferência de aparência do navegador/sistema.
+A home, o quadro, a tela de projetos e o cabeçalho compartilham o mesmo container centralizado, com largura máxima de 1500 px. A interface adapta o quadro para três colunas em telas largas, duas em telas intermediárias e uma coluna em celulares. Navegação, formulários de prévia e telas de projetos se reorganizam para caber em telas estreitas; janelas de edição ocupam a largura disponível e ficam acessíveis também em celulares. O tema claro ou escuro acompanha automaticamente a preferência de aparência do navegador/sistema.
 
 ## Docker e Raspberry Pi
 

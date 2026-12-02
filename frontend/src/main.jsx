@@ -1261,24 +1261,26 @@ function App() {
 
   return <div className="app">
     <header>
-      <strong><IconText icon={Brain}> Cortex</IconText></strong>
-      <LazyMotion features={loadLayoutFeatures}>
-        <nav aria-label="Navegação principal">
-          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}>
-            {page === 'capture' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
-            <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
-          </m.button>
-          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}>
-            {page === 'board' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
-            <span className="nav-button-content"><IconText icon={LayoutDashboard}> Quadro</IconText></span>
-          </m.button>
-          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}>
-            {page === 'projects' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
-            <span className="nav-button-content"><IconText icon={FolderKanban}> Projetos</IconText></span>
-          </m.button>
-          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} onClick={showSummary}><span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span></m.button>
-        </nav>
-      </LazyMotion>
+      <div className="app-header-content">
+        <strong><IconText icon={Brain}> Cortex</IconText></strong>
+        <LazyMotion features={loadLayoutFeatures}>
+          <nav aria-label="Navegação principal">
+            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}>
+              {page === 'capture' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
+              <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
+            </m.button>
+            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}>
+              {page === 'board' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
+              <span className="nav-button-content"><IconText icon={LayoutDashboard}> Quadro</IconText></span>
+            </m.button>
+            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}>
+              {page === 'projects' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
+              <span className="nav-button-content"><IconText icon={FolderKanban}> Projetos</IconText></span>
+            </m.button>
+            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} onClick={showSummary}><span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span></m.button>
+          </nav>
+        </LazyMotion>
+      </div>
     </header>
     {summary && <m.aside className="summary" variants={motionVariants.summary} initial="initial" animate="animate">
       <button className="summary-close" onClick={() => setSummary(null)}><IconText icon={X}> Fechar</IconText></button>

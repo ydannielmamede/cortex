@@ -455,7 +455,7 @@ function ProjectCard({ project, onRefresh }) {
       <div><h2><span aria-hidden="true">📁 </span>{project.title}</h2><p>{project.description || project.category.name}</p></div>
       <button type="button" className="project-action-button" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true) }}>⚙️ Gerenciar projeto</button>
     </div>
-    <div className="project-section-heading"><h3><span aria-hidden="true">🗂️ </span>Diretórios</h3><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}>🗂️ Criar diretório</button></div>
+    {project.directories.length > 0 && <div className="project-section-heading"><h3><span aria-hidden="true">🗂️ </span>Diretórios</h3></div>}
     {project.directories.map((directory) => <section key={directory.id} className="project-directory">
       <div className="project-directory-heading">
         <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><span className={expandedDirectories[directory.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button> {directory.name} <small>({directory.tasks.length})</small></h4>
@@ -467,6 +467,7 @@ function ProjectCard({ project, onRefresh }) {
     </section>)}
     <div className="project-section-heading"><h3><span aria-hidden="true">📌 </span>Tarefas soltas</h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
     {project.tasks.length ? <ul className="project-task-list">{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Ainda não há tarefas soltas.</p>}
+    <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}>🗂️ Criar diretório</button></div>
     {error && <p className="error">{error}</p>}
     {directoryDialogOpen && <Dialog title="Criar diretório" onClose={() => setDirectoryDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createDirectory}>

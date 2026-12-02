@@ -292,12 +292,24 @@ function Capture({ categories, onSaved }) {
 
   return <section className={`capture${hasContent ? ' has-content' : ''}`}>
     <h1><IconText icon={ClipboardList}> Despejo rápido</IconText></h1>
-    <textarea rows={2} maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva suas tarefas..." />
+    <textarea
+      rows={2}
+      maxLength={4000}
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.ctrlKey && event.key === 'Enter') {
+          event.preventDefault()
+          if (!loading && text.trim()) organize()
+        }
+      }}
+      placeholder="Escreva suas tarefas..."
+    />
     <div className="capture-meta">
-      <span>{text.length}/4000</span>
-      <button className="organize-button" onClick={organize} disabled={loading}>
+      <span className="capture-counter" aria-label={`${text.length} de 4000 caracteres`}>{text.length}/4000</span>
+      <button className="organize-button" onClick={organize} disabled={loading || !text.trim()} aria-busy={loading}>
         {loading
-          ? <><LoaderCircle className="ui-icon icon-tone-violet spinning-icon" aria-hidden="true" /> Organizando...</>
+          ? <span role="status"><LoaderCircle className="ui-icon icon-tone-violet spinning-icon" aria-hidden="true" /> Organizando...</span>
           : <IconText icon={Sparkles}> Organizar com IA</IconText>}
       </button>
     </div>

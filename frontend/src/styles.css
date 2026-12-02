@@ -51,7 +51,8 @@ textarea { min-height: 180px; resize: vertical; }
 .project-card { min-width: 0; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; }
 .project-card-footer { display: flex; justify-content: flex-end; margin-top: 20px; }
 .project-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
-.project-heading h2 { margin: 0; }
+.project-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.project-collapse-toggle { flex: 0 0 auto; }
 .project-heading p { color: #64748b; }
 .projects-page-heading, .project-section-heading, .project-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .projects-page-heading h1, .project-section-heading h3 { margin: 0; }

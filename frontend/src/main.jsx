@@ -407,6 +407,7 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
 function ProjectCard({ project, onRefresh }) {
   const [directoryName, setDirectoryName] = useState('')
   const [expandedDirectories, setExpandedDirectories] = useState({})
+  const [projectExpanded, setProjectExpanded] = useState(false)
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
@@ -452,22 +453,27 @@ function ProjectCard({ project, onRefresh }) {
 
   return <article className="project-card" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
-      <div><h2><span aria-hidden="true">📁 </span>{project.title}</h2><p>{project.description || project.category.name}</p></div>
+      <div>
+        <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><span className={projectExpanded ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button><span aria-hidden="true">📁 </span>{project.title}</h2>
+        <p>{project.description || project.category.name}</p>
+      </div>
       <button type="button" className="project-action-button" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true) }}>⚙️ Gerenciar projeto</button>
     </div>
-    {project.directories.length > 0 && <div className="project-section-heading"><h3><span aria-hidden="true">🗂️ </span>Diretórios</h3></div>}
-    {project.directories.map((directory) => <section key={directory.id} className="project-directory">
-      <div className="project-directory-heading">
-        <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><span className={expandedDirectories[directory.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button> {directory.name} <small>({directory.tasks.length})</small></h4>
-        <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="➕ Tarefa" />
-      </div>
-      {expandedDirectories[directory.id] && <>
-        {directory.tasks.length ? <ul className="project-task-list">{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Este diretório ainda está vazio.</p>}
-      </>}
-    </section>)}
-    <div className="project-section-heading"><h3><span aria-hidden="true">📌 </span>Tarefas soltas</h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
-    {project.tasks.length ? <ul className="project-task-list">{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Ainda não há tarefas soltas.</p>}
-    <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}>🗂️ Criar diretório</button></div>
+    <div id={`project-content-${project.id}`} className="project-content" hidden={!projectExpanded}>
+      {project.directories.length > 0 && <div className="project-section-heading"><h3><span aria-hidden="true">🗂️ </span>Diretórios</h3></div>}
+      {project.directories.map((directory) => <section key={directory.id} className="project-directory">
+        <div className="project-directory-heading">
+          <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><span className={expandedDirectories[directory.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button> {directory.name} <small>({directory.tasks.length})</small></h4>
+          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="➕ Tarefa" />
+        </div>
+        {expandedDirectories[directory.id] && <>
+          {directory.tasks.length ? <ul className="project-task-list">{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Este diretório ainda está vazio.</p>}
+        </>}
+      </section>)}
+      <div className="project-section-heading"><h3><span aria-hidden="true">📌 </span>Tarefas soltas</h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
+      {project.tasks.length ? <ul className="project-task-list">{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Ainda não há tarefas soltas.</p>}
+      <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}>🗂️ Criar diretório</button></div>
+    </div>
     {error && <p className="error">{error}</p>}
     {directoryDialogOpen && <Dialog title="Criar diretório" onClose={() => setDirectoryDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createDirectory}>

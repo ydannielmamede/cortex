@@ -39,6 +39,7 @@ class Task(Base):
     category: Mapped[Category] = relationship(back_populates="tasks")
     is_project: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     parent_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True)
+    directory_id: Mapped[int | None] = mapped_column(ForeignKey("project_directories.id", ondelete="SET NULL"), nullable=True)
     parent_project: Mapped["Task | None"] = relationship(
         remote_side="Task.id",
         back_populates="project_tasks",
@@ -48,6 +49,10 @@ class Task(Base):
         back_populates="parent_project",
         foreign_keys=[parent_task_id],
     )
+    directory: Mapped["ProjectDirectory | None"] = relationship(
+        back_populates="tasks",
+        foreign_keys=[directory_id],
+    )
     priority: Mapped[TaskPriority] = mapped_column(SQLEnum(TaskPriority), default=TaskPriority.MEDIUM, nullable=False)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     estimated_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
@@ -56,6 +61,25 @@ class Task(Base):
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     auto_rescheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     subtasks: Mapped[list["Subtask"]] = relationship(back_populates="task", cascade="all, delete-orphan")
+    directories: Mapped[list["ProjectDirectory"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+        foreign_keys="ProjectDirectory.project_id",
+    )
+
+
+class ProjectDirectory(Base):
+    __tablename__ = "project_directories"
+    __table_args__ = (
+        UniqueConstraint("project_id", "name", name="uq_project_directory_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
+    project: Mapped[Task] = relationship(back_populates="directories", foreign_keys=[project_id])
+    tasks: Mapped[list[Task]] = relationship(back_populates="directory", foreign_keys="Task.directory_id")
 
 
 class RecurrenceRule(Base):

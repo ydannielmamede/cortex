@@ -3,20 +3,37 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, Task, TaskStatus
-from backend.app.schemas.schemas import ProjectCreate, ProjectOut, ProjectTaskCreate, ProjectTaskMove
+from backend.app.models.models import Category, ProjectDirectory, Task, TaskStatus
+from backend.app.schemas.schemas import (
+    ProjectCreate,
+    ProjectDirectoryCreate,
+    ProjectOut,
+    ProjectTaskCreate,
+    ProjectTaskMove,
+)
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+def project_query(db: Session):
+    return db.query(Task).options(
+        selectinload(Task.category),
+        selectinload(Task.project_tasks),
+        selectinload(Task.directories).selectinload(ProjectDirectory.tasks),
+    )
+
+
+def get_project(db: Session, project_id: int) -> Task:
+    project = project_query(db).filter(Task.id == project_id, Task.is_project.is_(True)).one_or_none()
+    if not project:
+        raise HTTPException(404, "Projeto não encontrado")
+    return project
 
 
 @router.get("", response_model=list[ProjectOut], dependencies=[Depends(require_auth)])
 def list_projects(db: Session = Depends(get_db)):
     return (
-        db.query(Task)
-        .options(
-            selectinload(Task.category),
-            selectinload(Task.project_tasks).selectinload(Task.project_tasks),
-        )
+        project_query(db)
         .filter(Task.is_project.is_(True))
         .order_by(Task.created_at.desc())
         .all()
@@ -38,25 +55,34 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
     )
     db.add(project)
     db.commit()
-    return db.query(Task).options(
-        selectinload(Task.category),
-        selectinload(Task.project_tasks).selectinload(Task.project_tasks),
-    ).filter(
-        Task.id == project.id
-    ).one()
+    return get_project(db, project.id)
 
 
 @router.post(
-    "/{project_id}/tasks",
+    "/{project_id}/directories",
     response_model=ProjectOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_auth)],
 )
-def create_project_task(project_id: int, payload: ProjectTaskCreate, db: Session = Depends(get_db)):
-    project = db.get(Task, project_id)
-    if not project or not project.is_project:
-        raise HTTPException(404, "Projeto não encontrado")
+def create_project_directory(project_id: int, payload: ProjectDirectoryCreate, db: Session = Depends(get_db)):
+    project = get_project(db, project_id)
+    name = payload.name.strip()
+    if not name:
+        raise HTTPException(422, "O diretório precisa ter um nome")
+    if any(directory.name.casefold() == name.casefold() for directory in project.directories):
+        raise HTTPException(409, "Já existe um diretório com esse nome neste projeto")
+    directory = ProjectDirectory(project_id=project.id, name=name)
+    db.add(directory)
+    db.commit()
+    return get_project(db, project.id)
 
+
+def create_project_task(
+    project: Task,
+    payload: ProjectTaskCreate,
+    db: Session,
+    directory: ProjectDirectory | None = None,
+):
     task = Task(
         title=payload.title,
         description=payload.description,
@@ -65,59 +91,45 @@ def create_project_task(project_id: int, payload: ProjectTaskCreate, db: Session
         due_at=payload.due_at,
         estimated_minutes=payload.estimated_minutes,
         status=TaskStatus.TODO,
-        parent_task_id=project.id,
+        parent_task_id=project.id if directory is None else None,
+        directory_id=directory.id if directory else None,
     )
     db.add(task)
     db.commit()
-    return db.query(Task).options(
-        selectinload(Task.category),
-        selectinload(Task.project_tasks).selectinload(Task.project_tasks),
-    ).filter(
-        Task.id == project.id
-    ).one()
+    return get_project(db, project.id)
 
 
 @router.post(
-    "/{project_id}/tasks/{task_id}/children",
+    "/{project_id}/tasks",
     response_model=ProjectOut,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_auth)],
 )
-def create_project_child_task(
+def add_project_task(project_id: int, payload: ProjectTaskCreate, db: Session = Depends(get_db)):
+    return create_project_task(get_project(db, project_id), payload, db)
+
+
+@router.post(
+    "/{project_id}/directories/{directory_id}/tasks",
+    response_model=ProjectOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_auth)],
+)
+def add_directory_task(
     project_id: int,
-    task_id: int,
+    directory_id: int,
     payload: ProjectTaskCreate,
     db: Session = Depends(get_db),
 ):
-    project = db.get(Task, project_id)
-    parent_task = db.get(Task, task_id)
-    if not project or not project.is_project:
-        raise HTTPException(404, "Projeto não encontrado")
-    if not parent_task or parent_task.is_project or parent_task.parent_task_id != project.id:
-        raise HTTPException(404, "Tarefa principal não encontrada neste projeto")
-
-    child_task = Task(
-        title=payload.title,
-        description=payload.description,
-        category_id=project.category_id,
-        priority=payload.priority,
-        due_at=payload.due_at,
-        estimated_minutes=payload.estimated_minutes,
-        status=TaskStatus.TODO,
-        parent_task_id=parent_task.id,
-    )
-    db.add(child_task)
-    db.commit()
-    return db.query(Task).options(
-        selectinload(Task.category),
-        selectinload(Task.project_tasks).selectinload(Task.project_tasks),
-    ).filter(
-        Task.id == project.id
-    ).one()
+    project = get_project(db, project_id)
+    directory = db.get(ProjectDirectory, directory_id)
+    if not directory or directory.project_id != project.id:
+        raise HTTPException(404, "Diretório não encontrado neste projeto")
+    return create_project_task(project, payload, db, directory)
 
 
 @router.patch(
-    "/{project_id}/tasks/{task_id}/parent",
+    "/{project_id}/tasks/{task_id}/location",
     response_model=ProjectOut,
     dependencies=[Depends(require_auth)],
 )
@@ -127,26 +139,23 @@ def move_project_task(
     payload: ProjectTaskMove,
     db: Session = Depends(get_db),
 ):
-    project = db.get(Task, project_id)
-    if not project or not project.is_project:
-        raise HTTPException(404, "Projeto não encontrado")
-
+    project = get_project(db, project_id)
     task = db.get(Task, task_id)
-    parent_task = db.get(Task, payload.parent_task_id)
-    if not task or task.is_project or task.parent_task_id != project.id:
-        raise HTTPException(404, "Tarefa não encontrada diretamente neste projeto")
-    if not parent_task or parent_task.is_project or parent_task.parent_task_id != project.id:
-        raise HTTPException(404, "Tarefa principal não encontrada neste projeto")
-    if task.id == parent_task.id:
-        raise HTTPException(422, "Uma tarefa não pode ser agrupada dentro dela mesma")
-    if task.project_tasks:
-        raise HTTPException(409, "Recolha as tarefas menores antes de mover esta tarefa")
+    if not task or task.is_project:
+        raise HTTPException(404, "Tarefa não encontrada neste projeto")
+    belongs_to_project = task.parent_task_id == project.id
+    if task.directory_id:
+        current_directory = db.get(ProjectDirectory, task.directory_id)
+        belongs_to_project = bool(current_directory and current_directory.project_id == project.id)
+    if not belongs_to_project:
+        raise HTTPException(404, "Tarefa não encontrada neste projeto")
 
-    task.parent_task_id = parent_task.id
+    directory = None
+    if payload.directory_id is not None:
+        directory = db.get(ProjectDirectory, payload.directory_id)
+        if not directory or directory.project_id != project.id:
+            raise HTTPException(404, "Diretório não encontrado neste projeto")
+    task.directory_id = directory.id if directory else None
+    task.parent_task_id = None if directory else project.id
     db.commit()
-    return db.query(Task).options(
-        selectinload(Task.category),
-        selectinload(Task.project_tasks).selectinload(Task.project_tasks),
-    ).filter(
-        Task.id == project.id
-    ).one()
+    return get_project(db, project.id)

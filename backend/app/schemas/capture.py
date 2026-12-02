@@ -13,6 +13,8 @@ class TaskPreview(BaseModel):
     description: str = ""
     category: str = Field(min_length=1, max_length=100)
     is_project: bool = False
+    project_name: str | None = Field(default=None, max_length=200)
+    directory_name: str | None = Field(default=None, max_length=100)
     priority: str = Field(pattern=r"^(baixa|média|alta)$")
     due_at: datetime | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
@@ -20,8 +22,14 @@ class TaskPreview(BaseModel):
     subtasks: list[SubtaskPreview] = Field(default_factory=list, max_length=50)
 
 
+class DirectoryPreview(BaseModel):
+    project_name: str = Field(min_length=1, max_length=200)
+    name: str = Field(min_length=1, max_length=100)
+
+
 class AIResponse(BaseModel):
     tasks: list[TaskPreview] = Field(default_factory=list, max_length=100)
+    directories: list[DirectoryPreview] = Field(default_factory=list, max_length=50)
 
 
 class CaptureRequest(BaseModel):
@@ -30,6 +38,7 @@ class CaptureRequest(BaseModel):
 
 class CapturePreviewOut(BaseModel):
     tasks: list[TaskPreview]
+    directories: list[DirectoryPreview] = Field(default_factory=list)
 
 
 class CaptureConfirmOut(BaseModel):

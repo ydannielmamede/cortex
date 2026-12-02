@@ -78,18 +78,7 @@ class ProjectTaskCreate(BaseModel):
 
 
 class ProjectTaskMove(BaseModel):
-    parent_task_id: int
-
-
-class ProjectChildOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-    id: int
-    title: str
-    description: str | None
-    priority: TaskPriority
-    due_at: datetime | None
-    estimated_minutes: int
-    status: TaskStatus
+    directory_id: int | None
 
 
 class ProjectTaskOut(BaseModel):
@@ -101,7 +90,19 @@ class ProjectTaskOut(BaseModel):
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus
-    children: list[ProjectChildOut] = Field(default_factory=list, validation_alias="project_tasks")
+    directory_id: int | None = None
+
+
+class ProjectDirectoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+class ProjectDirectoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    project_id: int
+    name: str
+    tasks: list[ProjectTaskOut] = Field(default_factory=list)
 
 
 class ProjectOut(BaseModel):
@@ -116,6 +117,7 @@ class ProjectOut(BaseModel):
     status: TaskStatus
     created_at: datetime
     tasks: list[ProjectTaskOut] = Field(default_factory=list, validation_alias="project_tasks")
+    directories: list[ProjectDirectoryOut] = Field(default_factory=list)
 
 
 class LoginRequest(BaseModel):

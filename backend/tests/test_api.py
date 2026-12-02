@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from backend.app.db.session import Base, engine, SessionLocal
 from backend.app.main import app
 from backend.app.models.models import Category
+from backend.app.schemas.capture import AIResponse
 
 PASSWORD = "teste-seguro"
 
@@ -90,6 +91,7 @@ def test_capture_can_save_a_project_without_deadline_or_generated_subtasks():
     assert project["is_project"] is True
     assert project["due_at"] is None
     assert project["subtasks"] == []
+    client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
 
 
 def test_calendar_includes_tasks_with_due_dates():
@@ -127,7 +129,7 @@ def test_calendar_includes_tasks_with_due_dates():
     client.delete(f"/api/v1/tasks/{task_id}", headers=headers)
 
 
-def test_projects_keep_parent_open_and_link_manual_tasks():
+def test_projects_support_optional_directories_and_standalone_tasks():
     headers = {"Authorization": f"Bearer {PASSWORD}"}
     category = next(
         item for item in client.get("/api/v1/categories", headers=headers).json()
@@ -147,62 +149,58 @@ def test_projects_keep_parent_open_and_link_manual_tasks():
     assert project["is_project"] is True
     assert project["due_at"] is None
     assert project["tasks"] == []
+    assert project["directories"] == []
 
-    child_response = client.post(
+    standalone_response = client.post(
         f"/api/v1/projects/{project['id']}/tasks",
         headers=headers,
-        json={"title": "Alterar front-end do projeto de testes"},
+        json={"title": "Tarefa solta do projeto"},
     )
-    assert child_response.status_code == 201
-    child = next(
-        task for task in child_response.json()["tasks"]
-        if task["title"] == "Alterar front-end do projeto de testes"
-    )
-    assert child["children"] == []
+    assert standalone_response.status_code == 201
+    standalone = standalone_response.json()["tasks"][0]
 
-    nested_response = client.post(
-        f"/api/v1/projects/{project['id']}/tasks/{child['id']}/children",
+    directory_response = client.post(
+        f"/api/v1/projects/{project['id']}/directories",
         headers=headers,
-        json={"title": "Ajustar navegação mobile"},
+        json={"name": "Front end"},
     )
-    assert nested_response.status_code == 201
-    refreshed_parent = next(
-        task for task in nested_response.json()["tasks"]
-        if task["id"] == child["id"]
-    )
-    assert refreshed_parent["children"][0]["title"] == "Ajustar navegação mobile"
+    assert directory_response.status_code == 201
+    directory = directory_response.json()["directories"][0]
+    assert directory["name"] == "Front end"
+    assert directory["tasks"] == []
 
-    too_deep_response = client.post(
-        f"/api/v1/projects/{project['id']}/tasks/{refreshed_parent['children'][0]['id']}/children",
+    grouped_response = client.post(
+        f"/api/v1/projects/{project['id']}/directories/{directory['id']}/tasks",
         headers=headers,
-        json={"title": "Nível não permitido"},
+        json={"title": "Adicionar emojis"},
     )
-    assert too_deep_response.status_code == 404
+    assert grouped_response.status_code == 201
+    grouped = grouped_response.json()["directories"][0]["tasks"][0]
+    assert grouped["title"] == "Adicionar emojis"
 
-    move_response = client.patch(
-        f"/api/v1/projects/{project['id']}/tasks/{child['id']}/parent",
-        headers=headers,
-        json={"parent_task_id": project["id"]},
-    )
-    assert move_response.status_code == 404
-
-    assert client.patch(
-        f"/api/v1/tasks/{child['id']}",
+    client.patch(
+        f"/api/v1/tasks/{grouped['id']}",
         headers=headers,
         json={"status": "Concluído"},
-    ).status_code == 200
-    projects = client.get("/api/v1/projects", headers=headers).json()
-    refreshed = next(item for item in projects if item["id"] == project["id"])
+    )
+    moved = client.patch(
+        f"/api/v1/projects/{project['id']}/tasks/{grouped['id']}/location",
+        headers=headers,
+        json={"directory_id": None},
+    )
+    assert moved.status_code == 200
+    refreshed = moved.json()
     assert refreshed["status"] == "A fazer"
-    assert refreshed["tasks"][0]["status"] == "Concluído"
-    assert refreshed["tasks"][0]["children"][0]["status"] == "A fazer"
+    assert {task["id"] for task in refreshed["tasks"]} == {standalone["id"], grouped["id"]}
+    assert next(task for task in refreshed["tasks"] if task["id"] == grouped["id"])["status"] == "Concluído"
+    assert refreshed["directories"][0]["tasks"] == []
 
-    client.delete(f"/api/v1/tasks/{refreshed_parent['children'][0]['id']}", headers=headers)
-    client.delete(f"/api/v1/tasks/{child['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{grouped['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{standalone['id']}", headers=headers)
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
 
 
-def test_project_task_can_be_moved_under_another_task_without_changing_status():
+def test_capture_creates_suggested_directory_only_on_confirmation(monkeypatch):
     headers = {"Authorization": f"Bearer {PASSWORD}"}
     category = next(
         item for item in client.get("/api/v1/categories", headers=headers).json()
@@ -211,42 +209,51 @@ def test_project_task_can_be_moved_under_another_task_without_changing_status():
     project = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"title": "Projeto para reorganizar", "category_id": category["id"]},
+        json={"title": "Projeto para captura", "category_id": category["id"]},
     ).json()
-    parent_result = client.post(
-        f"/api/v1/projects/{project['id']}/tasks",
-        headers=headers,
-        json={"title": "Front end"},
-    )
-    parent = parent_result.json()["tasks"][0]
-    child_result = client.post(
-        f"/api/v1/projects/{project['id']}/tasks",
-        headers=headers,
-        json={"title": "Adicionar emojis"},
-    )
-    child = next(
-        item for item in child_result.json()["tasks"]
-        if item["title"] == "Adicionar emojis"
-    )
-    client.patch(
-        f"/api/v1/tasks/{child['id']}",
-        headers=headers,
-        json={"status": "Concluído"},
-    )
 
-    moved = client.patch(
-        f"/api/v1/projects/{project['id']}/tasks/{child['id']}/parent",
-        headers=headers,
-        json={"parent_task_id": parent["id"]},
-    )
-    assert moved.status_code == 200
-    refreshed_parent = next(
-        item for item in moved.json()["tasks"]
-        if item["id"] == parent["id"]
-    )
-    assert refreshed_parent["children"][0]["id"] == child["id"]
-    assert refreshed_parent["children"][0]["status"] == "Concluído"
+    async def fake_capture(text, categories, projects):
+        suggested_project = next(item for item in projects if item["name"] == "Projeto para captura")
+        assert suggested_project["directories"] == []
+        return AIResponse.model_validate({
+            "tasks": [{
+                "title": "Aplicar responsividade",
+                "category": "Faculdade",
+                "priority": "média",
+                "status": "Concluído",
+                "project_name": project["title"],
+                "directory_name": "Front end",
+            }],
+            "directories": [],
+        })
 
-    client.delete(f"/api/v1/tasks/{child['id']}", headers=headers)
-    client.delete(f"/api/v1/tasks/{parent['id']}", headers=headers)
+    monkeypatch.setattr("backend.app.api.v1.capture.capture_tasks", fake_capture)
+    preview_response = client.post(
+        "/api/v1/capture/preview",
+        headers=headers,
+        json={"text": "Aplicar responsividade no diretório Front end do Projeto para captura"},
+    )
+    assert preview_response.status_code == 200
+    preview = preview_response.json()
+    assert preview["tasks"][0]["directory_name"] == "Front end"
+    before_confirmation = next(
+        item for item in client.get("/api/v1/projects", headers=headers).json()
+        if item["id"] == project["id"]
+    )
+    assert before_confirmation["directories"] == []
+
+    response = client.post("/api/v1/capture/confirm", headers=headers, json=preview)
+    assert response.status_code == 200
+    refreshed = next(
+        item for item in client.get("/api/v1/projects", headers=headers).json()
+        if item["id"] == project["id"]
+    )
+    assert refreshed["directories"][0]["name"] == "Front end"
+    assert refreshed["directories"][0]["tasks"][0]["title"] == "Aplicar responsividade"
+    assert refreshed["directories"][0]["tasks"][0]["status"] == "Concluído"
+
+    client.delete(
+        f"/api/v1/tasks/{refreshed['directories'][0]['tasks'][0]['id']}",
+        headers=headers,
+    )
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)

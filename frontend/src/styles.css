@@ -30,11 +30,15 @@ textarea { min-height: 180px; resize: vertical; }
 .project-heading p { color: #64748b; }
 .project-heading label { display: grid; gap: 5px; min-width: 180px; }
 .project-task-list { list-style: none; margin: 0 0 16px; padding: 0; }
-.project-task-list > li { display: block; padding: 8px 0; border-bottom: 1px solid #eef2f7; }
+.project-task-list > li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #eef2f7; }
 .project-task-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .project-task-leading { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .project-task-leading .project-task-title { min-width: 0; flex-wrap: wrap; }
 .project-task-actions { display: flex; align-items: center; gap: 8px; }
+.project-directory { margin: 12px 0; padding: 12px; border-left: 3px solid #c7d2fe; background: #f8faff; border-radius: 0 8px 8px 0; }
+.project-directory h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.project-directory h4 .expand-task-button { min-width: 32px; min-height: 30px; }
+.project-directory h4 small { color: #64748b; font-weight: 400; }
 .expand-task-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 38px; min-height: 36px; border: 0; border-radius: 6px; background: #eef2ff; color: #3730a3; padding: 6px 9px; cursor: pointer; }
 .expand-task-button:hover { background: #e0e7ff; }
 .expand-task-button:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
@@ -83,7 +87,8 @@ textarea { min-height: 180px; resize: vertical; }
   .column { min-height: 160px; }
   .preview article { grid-template-columns: 1fr; }
   .new-project-form, .project-task-form, .project-heading, .child-task-form { align-items: stretch; flex-direction: column; }
-  .project-task-row, .child-task-list li { align-items: stretch; flex-direction: column; }
+  .project-task-list > li, .project-task-row, .child-task-list li { align-items: stretch; flex-direction: column; }
   .project-task-actions { justify-content: space-between; }
+  .project-task-list select { max-width: none; }
   .quick-controls { grid-template-columns: 1fr; }
 }

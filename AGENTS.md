@@ -23,7 +23,7 @@
 - SQLite deve manter WAL e `busy_timeout=5000`. Volumes devem montar a pasta inteira do banco para preservar os arquivos auxiliares WAL/SHM.
 - Nunca copie o arquivo `.db` ativo com `cp`. Gere backups pela API `sqlite3.Connection.backup()` e documente como restaurá-los.
 - Prazo sem valor significa “sem prazo”; não invente uma data para preencher o campo.
-- Projetos são tarefas principais sem prazo, mantidas abertas até o usuário concluir o projeto explicitamente. Tarefas de projeto são criadas e vinculadas manualmente; concluir todas as tarefas vinculadas não conclui o projeto.
+- Projetos são tarefas principais sem prazo, mantidas abertas até o usuário concluir o projeto explicitamente. Cada projeto pode ter tarefas soltas e diretórios opcionais; diretórios só agrupam tarefas e não têm status, prazo, prioridade nem subdiretórios. Mover uma tarefa entre diretórios e a lista solta deve preservar seus dados e status.
 - Tarefas recorrentes têm ocorrências independentes e geração idempotente, protegida por unicidade `(rule_id, occurrence_date)`. Editar uma ocorrência não deve alterar a regra; editar uma regra deve preservar ocorrências concluídas e alterar somente as futuras não concluídas.
 - O quadro inicia em “Hoje e atrasadas”, oferece opção para ver todas as tarefas e mantém tarefas sem prazo na visão Projetos quando forem projetos.
 - Tarefas não concluídas de prioridade alta podem ser remanejadas diariamente após vencer o prazo, preservando o horário; prioridades média e baixa permanecem atrasadas. Alterações manuais de prazo devem limpar o marcador de remanejamento automático.
@@ -46,6 +46,7 @@
 - Exija objeto raiz JSON (`{"tasks": [...]}`), limpe cercas Markdown e texto extra antes de validar com Pydantic. Trate resposta truncada e resposta inválida com erros claros; permita continuar manualmente sem IA.
 - O modelo interpreta texto e sugere dados estruturados. O código valida os dados e executa toda regra determinística.
 - Um objetivo amplo como “trabalhar no projeto X” deve ser apresentado como projeto sem prazo e sem subtarefas inventadas. A pessoa define e vincula as próximas tarefas manualmente.
+- Sugestões de projeto e diretório da captura são apenas prévias; só crie ou vincule esses itens depois da confirmação explícita.
 - Nunca dependa de resposta real do provedor nos testes unitários. Simule a integração; chamadas reais são testes manuais de diagnóstico e não devem exibir credenciais ou respostas sensíveis.
 
 ## Qualidade e validação
@@ -65,4 +66,3 @@
   Execute apenas os comandos relevantes para a mudança; `docker compose config` é especialmente importante ao alterar Compose ou variáveis de ambiente.
 - Não aplique correções automáticas abrangentes de dependências sem necessidade e sem explicar o impacto.
 - Atualize o README em português quando houver mudança de comandos, configuração, fluxo ou comportamento visível para o usuário.
-

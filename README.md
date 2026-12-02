@@ -54,7 +54,7 @@ No quadro, a visualização inicial mostra tarefas de hoje e tarefas em atraso; 
 
 ## Projetos
 
-Use **Projetos** para registrar objetivos amplos sem prazo, como “Trabalhar no projeto X”. Esses objetivos ficam numa visão separada. Cada projeto pode ter tarefas principais expansíveis e, opcionalmente, tarefas menores agrupadas abaixo delas em um único nível: projeto → tarefa principal → tarefa menor. As tarefas menores são adicionadas manualmente; não há níveis adicionais. Pela captura, confirme a opção **Projeto principal (sem prazo)**; ou crie o projeto diretamente nessa visão. O status do projeto é controlado separadamente e nunca é concluído automaticamente ao concluir as tarefas vinculadas.
+Use **Projetos** para registrar objetivos amplos sem prazo, como “Trabalhar no projeto X”. Esses objetivos ficam numa visão separada. Cada projeto pode ter tarefas soltas e diretórios opcionais para agrupá-las; diretórios não têm status, prazo ou prioridade e não podem conter outros diretórios. Crie tarefas diretamente em um diretório ou mova-as entre um diretório e a lista de tarefas soltas sem perder seu status. Pela captura, confirme a opção **Projeto principal (sem prazo)**; a IA também pode sugerir tarefas e diretórios na prévia, mas nada é criado até a confirmação. O status do projeto é controlado separadamente e nunca é concluído automaticamente ao concluir as tarefas vinculadas.
 
 ## Recorrência e calendário
 

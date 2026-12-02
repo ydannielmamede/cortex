@@ -54,7 +54,7 @@ def validate_due_dates(response: AIResponse, today: date) -> AIResponse:
     return response
 
 
-async def capture_tasks(text: str, categories: list[str]) -> AIResponse:
+async def capture_tasks(text: str, categories: list[str], projects: list[dict] | None = None) -> AIResponse:
     if not settings.ai_base_url or not settings.ai_api_key:
         raise AICaptureError("A captura por IA não está configurada no backend.")
 
@@ -62,8 +62,14 @@ async def capture_tasks(text: str, categories: list[str]) -> AIResponse:
     prompt = (
         "Interprete o texto em português em tarefas. Hoje é " + today + ", fuso " + settings.tz + ". "
         "Categorias existentes: " + json.dumps(categories, ensure_ascii=False) + ". "
+        "Projetos e diretórios existentes: " + json.dumps(projects or [], ensure_ascii=False) + ". "
         "Devolva exclusivamente JSON no formato {\"tasks\":[{\"title\",\"description\",\"category\","
-        "\"is_project\",\"priority\",\"due_at\",\"estimated_minutes\",\"status\",\"subtasks\"}]}. "
+        "\"is_project\",\"project_name\",\"directory_name\",\"priority\",\"due_at\","
+        "\"estimated_minutes\",\"status\",\"subtasks\"}],\"directories\":[{\"project_name\",\"name\"}]}. "
+        "Se o texto pedir tarefas dentro de um projeto/diretório, preencha project_name e, quando "
+        "aplicável, directory_name em cada tarefa. Se pedir para criar um diretório sem detalhar "
+        "tarefas, devolva-o em directories. Sugestões são apenas prévias e serão salvas após confirmação. "
+        "Use o nome exato de projetos existentes quando possível. "
         "priority: baixa, média ou alta. status: A fazer, Em andamento ou Concluído. "
         "Para objetivos amplos de trabalho em projeto sem passos concretos (por exemplo, "
         "'trabalhar no projeto X'), devolva uma única tarefa com is_project=true, sem prazo "

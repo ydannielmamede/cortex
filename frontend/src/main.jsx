@@ -76,6 +76,7 @@ function TaskCard({ task, categories, onUpdate }) {
 function Capture({ categories, onSaved }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState([])
+  const [directoryPreview, setDirectoryPreview] = useState([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -87,6 +88,7 @@ function Capture({ categories, onSaved }) {
     try {
       const result = await api('/api/v1/capture/preview', { method: 'POST', body: JSON.stringify({ text }) })
       setPreview(result.tasks)
+      setDirectoryPreview(result.directories || [])
     } catch (error) {
       setError(error.message)
     } finally {
@@ -97,9 +99,10 @@ function Capture({ categories, onSaved }) {
   async function confirm() {
     setError('')
     try {
-      await api('/api/v1/capture/confirm', { method: 'POST', body: JSON.stringify({ tasks: preview }) })
+      await api('/api/v1/capture/confirm', { method: 'POST', body: JSON.stringify({ tasks: preview, directories: directoryPreview }) })
       setText('')
       setPreview([])
+      setDirectoryPreview([])
       onSaved()
     } catch (error) {
       setError(error.message)
@@ -111,7 +114,7 @@ function Capture({ categories, onSaved }) {
   }
 
   return <section className="capture"><h1><span aria-hidden="true">📝 </span>Despejo rápido</h1><textarea maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva todas as tarefas bagunçadas aqui..." /><div className="capture-meta"><span>{text.length}/4000</span><button onClick={organize} disabled={loading}>{loading ? '⏳ Organizando...' : '✨ Organizar com IA'}</button></div>{error && <p className="error">{error}</p>}
-    {preview.length > 0 && <div className="preview"><h2><span aria-hidden="true">👀 </span>Prévia — nada foi salvo</h2>{preview.map((task, index) => <article key={index}><label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label><label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label><label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label><label className="project-preview-toggle"><input type="checkbox" checked={task.is_project || false} onChange={(event) => updatePreview(index, { is_project: event.target.checked, ...(event.target.checked ? { due_at: null, subtasks: [] } : {}) })} />Projeto principal (sem prazo)</label><button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>🗑️ Remover</button></article>) }<datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist><button onClick={confirm}>✅ Confirmar e salvar</button></div>}
+    {(preview.length > 0 || directoryPreview.length > 0) && <div className="preview"><h2><span aria-hidden="true">👀 </span>Prévia — nada foi salvo</h2>{preview.map((task, index) => <article key={index}><label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label><label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label><label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label><label className="project-preview-toggle"><input type="checkbox" checked={task.is_project || false} onChange={(event) => updatePreview(index, { is_project: event.target.checked, ...(event.target.checked ? { due_at: null, subtasks: [], project_name: null, directory_name: null } : {}) })} />Projeto principal (sem prazo)</label>{!task.is_project && <><label>Projeto (opcional)<input value={task.project_name || ''} onChange={(event) => updatePreview(index, { project_name: event.target.value || null })} placeholder="Nome exato do projeto" /></label><label>Diretório (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criado após confirmar" /></label></>}<button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>🗑️ Remover</button></article>)}{directoryPreview.map((directory, index) => <article key={`directory-${index}`}><h3>🗂️ Sugestão de diretório</h3><label>Projeto<input value={directory.project_name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value } : item))} /></label><label>Diretório<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label><button className="remove" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>🗑️ Remover sugestão</button></article>)}<datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist><button onClick={confirm}>✅ Confirmar e salvar</button></div>}
   </section>
 }
 
@@ -137,76 +140,104 @@ function CalendarView() {
   </main>
 }
 
-function ProjectCard({ project, onRefresh }) {
-  const [taskTitle, setTaskTitle] = useState('')
-  const [taskDate, setTaskDate] = useState('')
-  const [taskTime, setTaskTime] = useState('')
-  const [expandedTasks, setExpandedTasks] = useState({})
-  const [childTitles, setChildTitles] = useState({})
-  const [childDates, setChildDates] = useState({})
-  const [error, setError] = useState('')
-
-  async function addTask(event) {
-    event.preventDefault()
-    setError('')
+function ProjectTaskRow({ project, task, onRefresh, onError }) {
+  const completed = task.status === 'Concluído'
+  async function setTaskStatus(status) {
     try {
-      await api(`/api/v1/projects/${project.id}/tasks`, {
-        method: 'POST',
-        body: JSON.stringify({
-          title: taskTitle,
-          due_at: taskDate ? `${taskDate}T${taskTime || '09:00'}:00` : null,
-        }),
+      await api(`/api/v1/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
       })
-      setTaskTitle('')
-      setTaskDate('')
-      setTaskTime('')
       await onRefresh()
     } catch (requestError) {
-      setError(requestError.message)
+      onError(requestError.message)
     }
+  }
+
+  async function moveToDirectory(directoryId) {
+    try {
+      await api(`/api/v1/projects/${project.id}/tasks/${task.id}/location`, {
+        method: 'PATCH',
+        body: JSON.stringify({ directory_id: directoryId ? Number(directoryId) : null }),
+      })
+      await onRefresh()
+    } catch (requestError) {
+      onError(requestError.message)
+    }
+  }
+
+  return <li className={completed ? 'completed' : ''}>
+    <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
+    <div className="project-task-actions">
+      <select aria-label={`Status de ${task.title}`} value={task.status} onChange={(event) => setTaskStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
+      <select aria-label={`Diretório de ${task.title}`} value={task.directory_id || ''} onChange={(event) => moveToDirectory(event.target.value)}>
+        <option value="">Tarefas soltas</option>
+        {project.directories.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
+      </select>
+    </div>
+  </li>
+}
+
+function ProjectTaskForm({ projectId, directoryId = null, onAdded }) {
+  const [title, setTitle] = useState('')
+  const [date, setDate] = useState('')
+  const [time, setTime] = useState('')
+
+  async function submit(event) {
+    event.preventDefault()
+    await api(directoryId
+      ? `/api/v1/projects/${projectId}/directories/${directoryId}/tasks`
+      : `/api/v1/projects/${projectId}/tasks`, {
+      method: 'POST',
+      body: JSON.stringify({
+        title,
+        due_at: date ? `${date}T${time || '09:00'}:00` : null,
+      }),
+    })
+    setTitle('')
+    setDate('')
+    setTime('')
+    await onAdded()
+  }
+
+  return <form className="project-task-form" onSubmit={(event) => submit(event).catch((error) => onAdded(error.message))}>
+    <label>Nova tarefa<input required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
+    <label>Data (opcional)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+    {date && <label>Hora<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>}
+    <button type="submit">➕ Adicionar tarefa</button>
+  </form>
+}
+
+function ProjectCard({ project, onRefresh }) {
+  const [directoryName, setDirectoryName] = useState('')
+  const [expandedDirectories, setExpandedDirectories] = useState({})
+  const [error, setError] = useState('')
+
+  async function refreshOrShowError(message) {
+    if (message) return setError(message)
+    setError('')
+    await onRefresh()
   }
 
   async function setProjectStatus(status) {
     setError('')
     try {
-      await api(`/api/v1/tasks/${project.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      })
+      await api(`/api/v1/tasks/${project.id}`, { method: 'PATCH', body: JSON.stringify({ status }) })
       await onRefresh()
     } catch (requestError) {
       setError(requestError.message)
     }
   }
 
-  async function setTaskStatus(taskId, status) {
-    setError('')
-    try {
-      await api(`/api/v1/tasks/${taskId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      })
-      await onRefresh()
-    } catch (requestError) {
-      setError(requestError.message)
-    }
-  }
-
-  async function addChildTask(taskId, event) {
+  async function createDirectory(event) {
     event.preventDefault()
-    const title = childTitles[taskId]?.trim()
-    if (!title) return
     setError('')
     try {
-      await api(`/api/v1/projects/${project.id}/tasks/${taskId}/children`, {
+      await api(`/api/v1/projects/${project.id}/directories`, {
         method: 'POST',
-        body: JSON.stringify({
-          title,
-          due_at: childDates[taskId] ? `${childDates[taskId]}T09:00:00` : null,
-        }),
+        body: JSON.stringify({ name: directoryName.trim() }),
       })
-      setChildTitles((current) => ({ ...current, [taskId]: '' }))
-      setExpandedTasks((current) => ({ ...current, [taskId]: true }))
+      setDirectoryName('')
       await onRefresh()
     } catch (requestError) {
       setError(requestError.message)
@@ -218,48 +249,21 @@ function ProjectCard({ project, onRefresh }) {
       <div><h2><span aria-hidden="true">📁 </span>{project.title}</h2><p>{project.description || project.category.name}</p></div>
       <label>Status do projeto<select value={project.status} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
     </div>
-    <h3><span aria-hidden="true">📌 </span>Tarefas vinculadas</h3>
-    {project.tasks.length === 0 ? <p>Ainda não há tarefas neste projeto.</p> : <ul className="project-task-list">{project.tasks.map((task) => {
-      const completed = task.status === 'Concluído'
-      return <li key={task.id} className={completed ? 'completed' : ''}>
-      <div className="project-task-main">
-        <div className="project-task-row">
-          <div className="project-task-leading">
-          <div className="project-task-actions">
-            <button type="button" className="expand-task-button" aria-label={`${expandedTasks[task.id] ? 'Recolher' : 'Expandir'} tarefas de ${task.title}`} aria-expanded={Boolean(expandedTasks[task.id])} onClick={() => setExpandedTasks((current) => ({ ...current, [task.id]: !current[task.id] }))}>
-              <span className={expandedTasks[task.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span>
-              <span className="disclosure-count">{task.children.length}</span>
-            </button>
-          </div>
-          <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
-          </div>
-          <div className="project-task-actions">
-            <select aria-label={`Status de ${task.title}`} value={task.status} onChange={(event) => setTaskStatus(task.id, event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
-          </div>
-        </div>
-        {expandedTasks[task.id] && <div className="child-task-panel">
-          {task.children.length > 0 && <ul className="child-task-list">{task.children.map((child) => {
-            const childCompleted = child.status === 'Concluído'
-            return <li key={child.id} className={childCompleted ? 'completed' : ''}>
-              <span className="project-task-title">{childCompleted && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{child.title}</span>{child.due_at && <small> · {child.due_at.slice(0, 10)} {child.due_at.slice(11, 16)}</small>}</span>
-              <select aria-label={`Status de ${child.title}`} value={child.status} onChange={(event) => setTaskStatus(child.id, event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
-            </li>
-          })}</ul>}
-          <form className="child-task-form" onSubmit={(event) => addChildTask(task.id, event)}>
-            <label>Tarefa menor<input required maxLength={200} value={childTitles[task.id] || ''} onChange={(event) => setChildTitles((current) => ({ ...current, [task.id]: event.target.value }))} placeholder="Ex.: ajustar navegação mobile" /></label>
-            <label>Data (opcional)<input type="date" value={childDates[task.id] || ''} onChange={(event) => setChildDates((current) => ({ ...current, [task.id]: event.target.value }))} /></label>
-            <button type="submit">➕ Adicionar</button>
-          </form>
-        </div>}
-      </div>
-    </li>
-    })}</ul>}
-    <form className="project-task-form" onSubmit={addTask}>
-      <label>Nova tarefa<input required maxLength={200} value={taskTitle} onChange={(event) => setTaskTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
-      <label>Data (opcional)<input type="date" value={taskDate} onChange={(event) => setTaskDate(event.target.value)} /></label>
-      {taskDate && <label>Hora<input type="time" value={taskTime} onChange={(event) => setTaskTime(event.target.value)} /></label>}
-      <button type="submit">➕ Adicionar tarefa</button>
+    <h3><span aria-hidden="true">🗂️ </span>Diretórios</h3>
+    {project.directories.map((directory) => <section key={directory.id} className="project-directory">
+      <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><span className={expandedDirectories[directory.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button> {directory.name} <small>({directory.tasks.length})</small></h4>
+      {expandedDirectories[directory.id] && <>
+        {directory.tasks.length ? <ul className="project-task-list">{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Este diretório ainda está vazio.</p>}
+        <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
+      </>}
+    </section>)}
+    <form className="project-task-form" onSubmit={createDirectory}>
+      <label>Novo diretório<input required maxLength={100} value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
+      <button type="submit">🗂️ Criar diretório</button>
     </form>
+    <h3><span aria-hidden="true">📌 </span>Tarefas soltas</h3>
+    {project.tasks.length ? <ul className="project-task-list">{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} />)}</ul> : <p>Ainda não há tarefas soltas.</p>}
+    <ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} />
     {error && <p className="error">{error}</p>}
   </article>
 }

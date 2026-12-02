@@ -242,21 +242,24 @@ function CalendarView() {
 
 function HomeProjectCarousel({ projects, onOpenProject }) {
   const carouselRef = useRef(null)
-  const dragRef = useRef({ pointerId: null, startX: 0, startScrollLeft: 0, moved: false })
+  const dragRef = useRef({ pointerId: null, startX: 0, startScrollLeft: 0, moved: false, captureTarget: null })
   const suppressClickRef = useRef(false)
   const [dragging, setDragging] = useState(false)
   const activeProjects = projects.filter((project) => project.status !== 'Concluído')
 
   function startDragging(event) {
     if (event.pointerType !== 'mouse' || event.button !== 0) return
+    const captureTarget = event.target.closest('.home-project-card')
+    if (!captureTarget) return
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
       startScrollLeft: carouselRef.current.scrollLeft,
       moved: false,
+      captureTarget,
     }
     suppressClickRef.current = false
-    event.currentTarget.setPointerCapture(event.pointerId)
+    captureTarget.setPointerCapture(event.pointerId)
   }
 
   function dragProjects(event) {
@@ -276,9 +279,10 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
     suppressClickRef.current = drag.moved
     dragRef.current.pointerId = null
     setDragging(false)
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId)
+    if (drag.captureTarget?.hasPointerCapture(event.pointerId)) {
+      drag.captureTarget.releasePointerCapture(event.pointerId)
     }
+    drag.captureTarget = null
     if (drag.moved) window.setTimeout(() => { suppressClickRef.current = false }, 300)
   }
 
@@ -492,7 +496,11 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
 
 function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false }) {
   const [directoryName, setDirectoryName] = useState('')
-  const [expandedDirectories, setExpandedDirectories] = useState({})
+  const [expandedDirectories, setExpandedDirectories] = useState(() => (
+    expandOnMount
+      ? Object.fromEntries(project.directories.map((directory) => [directory.id, true]))
+      : {}
+  ))
   const [projectExpanded, setProjectExpanded] = useState(expandOnMount)
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)

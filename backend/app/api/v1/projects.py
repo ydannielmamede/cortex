@@ -76,6 +76,23 @@ def update_project_archive(
     return get_project(db, project.id)
 
 
+@router.delete(
+    "/{project_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_auth)],
+)
+def delete_project(project_id: int, db: Session = Depends(get_db)):
+    project = get_project(db, project_id)
+    for task in project.project_tasks:
+        task.parent_task_id = None
+    for directory in project.directories:
+        for task in directory.tasks:
+            task.directory_id = None
+        db.delete(directory)
+    db.delete(project)
+    db.commit()
+
+
 @router.post(
     "/{project_id}/directories",
     response_model=ProjectOut,

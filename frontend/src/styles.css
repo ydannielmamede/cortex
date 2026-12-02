@@ -103,7 +103,8 @@ textarea { min-height: 180px; resize: vertical; }
 .project-preview-toggle input { width: auto; }
 .preview .remove { background: #dc2626; }
 .projects-view { display: grid; gap: 16px; min-width: 0; }
-.project-card { display: grid; min-width: 0; min-height: 164px; grid-template-rows: auto 1fr; gap: 12px; scroll-margin-top: 84px; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; }
+.project-card { display: grid; min-width: 0; min-height: 164px; grid-template-rows: auto 1fr; gap: 12px; scroll-margin-top: 84px; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; cursor: pointer; }
+.project-card:hover { box-shadow: 0 3px 12px #17203312; }
 .project-card-footer { display: flex; justify-content: flex-end; margin-top: 20px; }
 .project-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
 .project-card .project-heading { min-width: 0; align-items: flex-start; }
@@ -113,7 +114,16 @@ textarea { min-height: 180px; resize: vertical; }
 .project-category-badge { flex: 0 0 auto; margin: 0 0 0 2px; white-space: nowrap; }
 .project-collapse-toggle { flex: 0 0 auto; }
 .project-heading p { margin: 4px 0 0 48px; overflow: hidden; color: #64748b; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.project-card .project-action-button { flex: 0 0 auto; }
+.project-card .project-content { cursor: default; }
+.project-actions-menu { position: relative; flex: 0 0 auto; }
+.project-menu-trigger { display: grid; width: 38px; height: 38px; place-items: center; padding: 0; border: 1px solid #cbd5e1; border-radius: 8px; background: transparent; color: #475569; }
+.project-menu-trigger:hover { border-color: #94a3b8; background: #f1f5f9; }
+.project-menu-trigger .ui-icon { width: 20px; height: 20px; }
+.project-menu-popover { position: absolute; z-index: 15; top: calc(100% + 6px); right: 0; display: grid; min-width: 176px; gap: 2px; padding: 5px; border: 1px solid #dde3ef; border-radius: 10px; background: white; box-shadow: 0 8px 24px #17203324; }
+.project-menu-popover button { display: flex; min-height: 38px; align-items: center; padding: 8px 10px; border: 0; border-radius: 6px; background: transparent; color: #334155; text-align: left; }
+.project-menu-popover button:hover { background: #f1f5f9; }
+.project-menu-popover button.danger { color: #b91c1c; }
+.project-menu-popover button:disabled { cursor: wait; opacity: .6; }
 .project-progress-summary { display: grid; min-width: 0; align-content: end; gap: 6px; }
 .project-progress-meta { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .project-deadline { overflow: hidden; color: #475569; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
@@ -254,6 +264,7 @@ textarea { min-height: 180px; resize: vertical; }
   .preview article { grid-template-columns: 1fr; }
   .project-card { padding: 12px; }
   .project-heading { align-items: flex-start; flex-direction: column; }
+  .project-card .project-heading { flex-direction: row; }
   .project-heading > div { max-width: 100%; overflow-wrap: anywhere; }
   .projects-page-heading, .project-section-heading { align-items: stretch; flex-direction: column; }
   .projects-page-heading .project-action-button, .project-section-heading > .project-action-button { width: 100%; }
@@ -341,11 +352,18 @@ textarea { min-height: 180px; resize: vertical; }
   .login form,
   .preview article,
   .project-card,
+  .project-menu-popover,
   .task-card,
   .task-modal,
   .summary,
   .calendar { color: #e2e8f0; background-color: #1e293b; }
   .home-projects-controls button { border-color: #475569; }
+  .project-menu-trigger { color: #cbd5e1; border-color: #475569; }
+  .project-menu-trigger:hover,
+  .project-menu-popover button:hover { background: #273449; }
+  .project-menu-popover { border-color: #334155; background: #1e293b; }
+  .project-menu-popover button { color: #cbd5e1; }
+  .project-menu-popover button.danger { color: #fca5a5; }
   .home-projects-controls button:hover { background: #312e81; }
   .home-project-card { border-color: #334155; border-left-color: var(--category-color, #64748b); }
   .home-project-card:hover,

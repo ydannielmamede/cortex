@@ -27,6 +27,7 @@ import {
   LayoutDashboard,
   LoaderCircle,
   LockKeyhole,
+  MoreHorizontal,
   Pin,
   Play,
   Plus,
@@ -871,6 +872,7 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
 
 function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false }) {
   const projectCardRef = useRef(null)
+  const projectMenuRef = useRef(null)
   const shouldReduceMotion = useReducedMotion()
   const [directoryName, setDirectoryName] = useState('')
   const [expandedDirectories, setExpandedDirectories] = useState(() => (
@@ -881,6 +883,8 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
   const [projectExpanded, setProjectExpanded] = useState(expandOnMount)
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false)
+  const [deletingProject, setDeletingProject] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
   const [error, setError] = useState('')
 
@@ -891,6 +895,28 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
       block: 'start',
     })
   }, [expandOnMount, shouldReduceMotion])
+
+  useEffect(() => {
+    if (!projectMenuOpen) return
+    function closeMenu(event) {
+      if (event.type === 'keydown' && event.key === 'Escape') {
+        setProjectMenuOpen(false)
+      } else if (event.type === 'pointerdown' && !projectMenuRef.current?.contains(event.target)) {
+        setProjectMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeMenu)
+    document.addEventListener('keydown', closeMenu)
+    return () => {
+      document.removeEventListener('pointerdown', closeMenu)
+      document.removeEventListener('keydown', closeMenu)
+    }
+  }, [projectMenuOpen])
+
+  function toggleProjectFromCard(event) {
+    if (event.target.closest('button, input, select, textarea, a, [role="dialog"], .project-content')) return
+    setProjectExpanded((expanded) => !expanded)
+  }
 
   async function refreshOrShowError(message) {
     if (message) return setError(message)
@@ -918,9 +944,22 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
         body: JSON.stringify({ is_archived: !project.is_archived }),
       })
       await onRefresh()
-      setProjectDialogOpen(false)
+      setProjectMenuOpen(false)
     } catch (requestError) {
       setError(requestError.message)
+    }
+  }
+
+  async function deleteProject() {
+    if (!window.confirm(`Excluir o projeto "${project.title}"? As tarefas vinculadas serão mantidas como tarefas soltas.`)) return
+    setError('')
+    setDeletingProject(true)
+    try {
+      await api(`/api/v1/projects/${project.id}`, { method: 'DELETE' })
+      await onRefresh()
+    } catch (requestError) {
+      setError(requestError.message)
+      setDeletingProject(false)
     }
   }
 
@@ -953,13 +992,22 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
   const progress = taskCount ? completedTasks / taskCount : 0
   const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
 
-  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }}>
+  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }} onClick={toggleProjectFromCard}>
     <div className="project-heading">
       <div>
         <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><span className="category-badge project-category-badge">{project.category.name}</span></h2>
         {project.description && <p>{project.description}</p>}
       </div>
-      <button type="button" className="project-action-button" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true) }}><IconText icon={Settings}> Gerenciar projeto</IconText></button>
+      <div className="project-actions-menu" ref={projectMenuRef}>
+        <button type="button" className="project-menu-trigger" aria-label={`Ações do projeto ${project.title}`} aria-haspopup="menu" aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen((open) => !open)}>
+          <MoreHorizontal className="ui-icon" aria-hidden="true" />
+        </button>
+        {projectMenuOpen && <div className="project-menu-popover" role="menu" aria-label={`Ações do projeto ${project.title}`}>
+          <button type="button" role="menuitem" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={Settings}> Gerenciar</IconText></button>
+          <button type="button" role="menuitem" onClick={updateProjectArchive}><IconText icon={project.is_archived ? ArchiveRestore : Archive}>{project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText></button>
+          <button type="button" role="menuitem" className="danger" disabled={deletingProject} onClick={deleteProject}><IconText icon={Trash2}> Excluir</IconText></button>
+        </div>}
+      </div>
     </div>
     <div className="project-progress-summary">
       <div className="project-progress-meta">
@@ -1005,14 +1053,7 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
       <form className="project-dialog-form" onSubmit={saveProjectStatus}>
         <label>Status do projeto<select value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
         {error && <p className="error">{error}</p>}
-        <div className="project-dialog-actions">
-          <button type="button" className="project-archive-button" onClick={updateProjectArchive}>
-            {project.is_archived
-              ? <IconText icon={ArchiveRestore}> Restaurar projeto</IconText>
-              : <IconText icon={Archive}> Arquivar projeto</IconText>}
-          </button>
-          <button type="submit"><IconText icon={Check}> Salvar status</IconText></button>
-        </div>
+        <button type="submit"><IconText icon={Check}> Salvar status</IconText></button>
       </form>
     </Dialog>
   </m.article>

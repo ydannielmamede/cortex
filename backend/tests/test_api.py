@@ -249,6 +249,55 @@ def test_archiving_projects_hides_them_from_active_lists_and_preserves_tasks():
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
 
 
+def test_deleting_project_preserves_linked_tasks_as_standalone_tasks():
+    headers = {}
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"title": "Projeto para excluir preservando tarefas", "category_id": category["id"]},
+    ).json()
+    standalone = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Tarefa solta preservada", "due_at": "2026-12-09T18:30:00"},
+    ).json()["tasks"][0]
+    directory = client.post(
+        f"/api/v1/projects/{project['id']}/directories",
+        headers=headers,
+        json={"name": "Diretório para excluir"},
+    ).json()["directories"][0]
+    grouped = client.post(
+        f"/api/v1/projects/{project['id']}/directories/{directory['id']}/tasks",
+        headers=headers,
+        json={"title": "Tarefa de diretório preservada", "due_at": "2026-12-10T09:00:00"},
+    ).json()["directories"][0]["tasks"][0]
+
+    deleted = client.delete(f"/api/v1/projects/{project['id']}", headers=headers)
+    assert deleted.status_code == 204
+    remaining_projects = (
+        client.get("/api/v1/projects", headers=headers).json()
+        + client.get("/api/v1/projects?archived=true", headers=headers).json()
+    )
+    assert project["id"] not in {item["id"] for item in remaining_projects}
+    tasks = {
+        task["id"]: task
+        for task in client.get("/api/v1/tasks", headers=headers).json()
+    }
+    for task_id in (standalone["id"], grouped["id"]):
+        assert tasks[task_id]["parent_task_id"] is None
+        assert tasks[task_id]["due_at"] is not None
+    assert tasks[standalone["id"]]["title"] == "Tarefa solta preservada"
+    assert tasks[grouped["id"]]["title"] == "Tarefa de diretório preservada"
+
+    client.delete(f"/api/v1/tasks/{standalone['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{grouped['id']}", headers=headers)
+
+
 def test_project_completes_when_all_linked_tasks_are_done_and_reopens_when_needed():
     headers = {}
     assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200

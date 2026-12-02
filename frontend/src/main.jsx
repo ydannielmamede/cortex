@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
-import { addDays, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
+import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
 import './styles.css'
 
 const STATUSES = ['A fazer', 'Em andamento', 'Concluído']
@@ -207,7 +207,7 @@ function Capture({ categories, onSaved }) {
     setPreview((current) => current.map((task, taskIndex) => taskIndex === index ? { ...task, ...patch } : task))
   }
 
-  return <section className="capture"><h1><span aria-hidden="true">📝 </span>Despejo rápido</h1><textarea maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva todas as tarefas bagunçadas aqui..." /><div className="capture-meta"><span>{text.length}/4000</span><button onClick={organize} disabled={loading}>{loading ? '⏳ Organizando...' : '✨ Organizar com IA'}</button></div>{error && <p className="error">{error}</p>}
+  return <section className="capture"><h1><span aria-hidden="true">📝 </span>Despejo rápido</h1><textarea maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva todas as tarefas bagunçadas aqui..." /><div className="capture-meta"><span>{text.length}/4000</span><button className="organize-button" onClick={organize} disabled={loading}>{loading ? '⏳ Organizando...' : '✨ Organizar com IA'}</button></div>{error && <p className="error">{error}</p>}
     {(preview.length > 0 || directoryPreview.length > 0) && <div className="preview"><h2><span aria-hidden="true">👀 </span>Prévia — nada foi salvo</h2>{preview.map((task, index) => <article key={index}><label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label><label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label><label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label><label className="project-preview-toggle"><input type="checkbox" checked={task.is_project || false} onChange={(event) => updatePreview(index, { is_project: event.target.checked, ...(event.target.checked ? { due_at: null, subtasks: [], project_name: null, directory_name: null } : {}) })} />Projeto principal (sem prazo)</label>{!task.is_project && <><label>Projeto (opcional)<input value={task.project_name || ''} onChange={(event) => updatePreview(index, { project_name: event.target.value || null })} placeholder="Nome exato do projeto" /></label><label>Diretório (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criado após confirmar" /></label></>}<button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>🗑️ Remover</button></article>)}{directoryPreview.map((directory, index) => <article key={`directory-${index}`}><h3>🗂️ Sugestão de diretório</h3><label>Projeto<input value={directory.project_name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value } : item))} /></label><label>Diretório<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label><button className="remove" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>🗑️ Remover sugestão</button></article>)}<datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist><button onClick={confirm}>✅ Confirmar e salvar</button></div>}
   </section>
 }
@@ -218,19 +218,36 @@ function CalendarView() {
   const [occurrences, setOccurrences] = useState([])
 
   useEffect(() => {
-    const start = view === 'month' ? startOfMonth(month) : startOfWeek(month, { weekStartsOn: 0 })
-    const end = view === 'month' ? endOfMonth(month) : endOfWeek(month, { weekStartsOn: 0 })
+    const start = view === 'month' ? startOfMonth(month) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
+    const end = view === 'month' ? endOfMonth(month) : view === 'week' ? endOfWeek(month, { weekStartsOn: 0 }) : month
     api(`/api/v1/recurrence/occurrences?start=${format(start, 'yyyy-MM-dd')}&end=${format(end, 'yyyy-MM-dd')}`)
       .then(setOccurrences)
       .catch(() => setOccurrences([]))
   }, [month, view])
 
-  const start = view === 'month' ? startOfWeek(startOfMonth(month), { weekStartsOn: 0 }) : startOfWeek(month, { weekStartsOn: 0 })
-  const end = view === 'month' ? endOfWeek(endOfMonth(month), { weekStartsOn: 0 }) : endOfWeek(month, { weekStartsOn: 0 })
+  const start = view === 'month' ? startOfWeek(startOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
+  const end = view === 'month' ? endOfWeek(endOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? endOfWeek(month, { weekStartsOn: 0 }) : month
   const days = eachDayOfInterval({ start, end })
 
-  return <section className="home-calendar"><div className="board-toolbar"><h1><span aria-hidden="true">🗓️ </span>Calendário</h1><div><button onClick={() => setMonth(view === 'month' ? addDays(month, -30) : addDays(month, -7))}>◀ Anterior</button><button onClick={() => setMonth(new Date())}>📍 Hoje</button><button onClick={() => setMonth(view === 'month' ? addDays(month, 30) : addDays(month, 7))}>Próximo ▶</button><button onClick={() => setView((current) => current === 'month' ? 'week' : 'month')}>{view === 'month' ? '📆 Semana' : '🗓️ Mês'}</button></div></div>
-    <div className={view === 'month' ? 'calendar month' : 'calendar week'}>{days.map((day) => {
+  function movePeriod(direction) {
+    setMonth((current) => view === 'month'
+      ? addMonths(current, direction)
+      : view === 'week'
+        ? addWeeks(current, direction)
+        : addDays(current, direction))
+  }
+
+  return <section className="home-calendar"><div className="board-toolbar"><h1><span aria-hidden="true">🗓️ </span>Calendário</h1><div className="calendar-controls">
+      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior">‹</button>
+      <button type="button" className="calendar-today-button" onClick={() => setMonth(new Date())}>Hoje</button>
+      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período">›</button>
+      <select aria-label="Visualização do calendário" value={view} onChange={(event) => setView(event.target.value)}>
+        <option value="day">Dia</option>
+        <option value="week">Semana</option>
+        <option value="month">Mês</option>
+      </select>
+    </div></div>
+    <div className={`calendar ${view}`}>{days.map((day) => {
       const isToday = format(day, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
       return <section key={day.toISOString()} className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}`} aria-current={isToday ? 'date' : undefined}>
         <h3>{format(day, 'EEE d')}{isToday && <span className="today-label">Hoje</span>}</h3>
@@ -759,7 +776,7 @@ function App() {
     tasks: visibleTasks.filter((task) => groupBy === 'status' ? task.status === group.id : task.category.name === group.id),
   }))
 
-  return <div className="app"><header><strong><span aria-hidden="true">🧠 </span>Cortex</strong><nav><button onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}>🏠 Início</button><button onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}>📋 Quadro</button><button onClick={() => setPage('projects')}>🚀 Projetos</button><button onClick={showSummary}>📊 Resumo</button></nav></header>
+  return <div className="app"><header><strong><span aria-hidden="true">🧠 </span>Cortex</strong><nav aria-label="Navegação principal"><button className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}>🏠 Início</button><button className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}>📋 Quadro</button><button className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}>🚀 Projetos</button><button onClick={showSummary}>📊 Resumo</button></nav></header>
     {summary && <aside className="summary"><button onClick={() => setSummary(null)}>✖ Fechar</button><h2>📊 Resumo do dia</h2><p>📅 Hoje: {summary.today}</p><p>⚠️ Atrasadas: {summary.overdue}</p><p>⏭️ Próximas: {summary.upcoming}</p><p>🔥 Alta prioridade: {summary.high_priority}</p><p>⏱️ Tempo hoje: {summary.estimated_minutes_today} min</p></aside>}
     {page === 'capture' ? <main className="home-view"><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView /></main> : page === 'projects' ? <ProjectsView categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} onStartTask={startProjectTask} /> : <main><div className="board-toolbar"><h1><span aria-hidden="true">📋 </span>Quadro</h1><label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}><option value="relevant">📅 Hoje e atrasadas</option><option value="all">🗂️ Todas as tarefas</option></select></label><label>Projeto<select value={boardProjectId} onChange={(event) => { setBoardProjectId(event.target.value); setGroupBy('status') }}><option value="">Todos os projetos</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>↔️ Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
   </div>

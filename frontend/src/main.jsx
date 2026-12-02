@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
 import { addDays, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
@@ -40,10 +40,33 @@ function Column({ id, title, children }) {
 
 function TaskCard({ task, categories, onUpdate }) {
   const [error, setError] = useState('')
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const cardRef = useRef(null)
+  const closeButtonRef = useRef(null)
   const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: String(task.id), data: task })
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
+
+  useEffect(() => {
+    if (!detailsOpen) return
+    closeButtonRef.current?.focus()
+    function closeOnEscape(event) {
+      if (event.key === 'Escape') setDetailsOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [detailsOpen])
+
+  function openDetails() {
+    setError('')
+    setDetailsOpen(true)
+  }
+
+  function closeDetails() {
+    setDetailsOpen(false)
+    cardRef.current?.focus()
+  }
 
   async function save(patch) {
     setError('')
@@ -54,23 +77,66 @@ function TaskCard({ task, categories, onUpdate }) {
     }
   }
 
-  return <article ref={setNodeRef} style={{ ...style, '--category-color': task.category.color }} className="task-card">
-    <button className="drag-handle" {...listeners} {...attributes} aria-label="Arrastar tarefa">⠿</button>
-    <h3>{task.title}</h3>
-    <span className="category-badge">{task.category.name}</span>
-    {task.description && <p>{task.description}</p>}
-    {task.due_at && <p className={overdue ? 'task-deadline overdue' : 'task-deadline'}>{overdue ? 'Atrasada · ' : 'Prazo · '}{dueDate} {task.due_at.slice(11, 16)}</p>}
-    {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
-    <div className="quick-controls">
-      <label>Status<select value={task.status} onChange={(event) => save({ status: event.target.value })}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
-      <label>Categoria<select value={task.category.name} onChange={(event) => save({ category_id: categories.find((category) => category.name === event.target.value)?.id })}>{categories.map((category) => <option key={category.id}>{category.name}</option>)}</select></label>
-      <label>Remanejar prazo<input aria-label={`Remanejar prazo de ${task.title}`} type="date" value={dueDate || ''} onChange={(event) => {
-        const time = task.due_at?.slice(11, 16) || '09:00'
-        save({ due_at: event.target.value ? `${event.target.value}T${time}:00` : null })
-      }} /></label>
-    </div>
-    {error && <p className="error">{error}</p>}
-  </article>
+  return <>
+    <article
+      ref={(node) => {
+        setNodeRef(node)
+        cardRef.current = node
+      }}
+      style={{ ...style, '--category-color': task.category.color }}
+      className="task-card"
+      role="button"
+      tabIndex={0}
+      aria-haspopup="dialog"
+      aria-label={`Abrir detalhes da tarefa: ${task.title}`}
+      onClick={openDetails}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          openDetails()
+        }
+      }}
+    >
+      <button
+        className="drag-handle"
+        {...listeners}
+        {...attributes}
+        aria-label="Arrastar tarefa"
+        onClick={(event) => event.stopPropagation()}
+      >⠿</button>
+      <h3>{task.title}</h3>
+      <span className="category-badge">{task.category.name}</span>
+      {task.description && <p>{task.description}</p>}
+      {task.due_at && <p className={overdue ? 'task-deadline overdue' : 'task-deadline'}>{overdue ? 'Atrasada · ' : 'Prazo · '}{dueDate} {task.due_at.slice(11, 16)}</p>}
+      {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
+      <p className="task-card-hint">Clique para editar status, categoria e prazo</p>
+    </article>
+    {detailsOpen && <div className="task-modal-backdrop" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) closeDetails()
+    }}>
+      <section className="task-modal" role="dialog" aria-modal="true" aria-labelledby={`task-modal-title-${task.id}`}>
+        <div className="task-modal-header">
+          <div>
+            <span className="category-badge">{task.category.name}</span>
+            <h2 id={`task-modal-title-${task.id}`}>{task.title}</h2>
+          </div>
+          <button ref={closeButtonRef} className="task-modal-close" onClick={closeDetails} aria-label="Fechar detalhes">×</button>
+        </div>
+        {task.description && <p className="task-modal-description">{task.description}</p>}
+        {task.due_at && <p className={overdue ? 'task-deadline overdue' : 'task-deadline'}>{overdue ? 'Atrasada · ' : 'Prazo atual · '}{dueDate} {task.due_at.slice(11, 16)}</p>}
+        {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
+        <div className="task-modal-controls">
+          <label>Status<select value={task.status} onChange={(event) => save({ status: event.target.value })}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+          <label>Categoria<select value={task.category.name} onChange={(event) => save({ category_id: categories.find((category) => category.name === event.target.value)?.id })}>{categories.map((category) => <option key={category.id}>{category.name}</option>)}</select></label>
+          <label>Remanejar prazo<input aria-label={`Remanejar prazo de ${task.title}`} type="date" value={dueDate || ''} onChange={(event) => {
+            const time = task.due_at?.slice(11, 16) || '09:00'
+            save({ due_at: event.target.value ? `${event.target.value}T${time}:00` : null })
+          }} /></label>
+        </div>
+        {error && <p className="error">{error}</p>}
+      </section>
+    </div>}
+  </>
 }
 
 function Capture({ categories, onSaved }) {

@@ -103,7 +103,7 @@ textarea { min-height: 180px; resize: vertical; }
 .project-preview-toggle input { width: auto; }
 .preview .remove { background: #dc2626; }
 .projects-view { display: grid; gap: 16px; min-width: 0; }
-.project-card { min-width: 0; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; }
+.project-card { min-width: 0; scroll-margin-top: 84px; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; }
 .project-card-footer { display: flex; justify-content: flex-end; margin-top: 20px; }
 .project-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
 .project-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; }

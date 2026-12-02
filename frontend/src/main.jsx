@@ -870,6 +870,8 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
 }
 
 function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false }) {
+  const projectCardRef = useRef(null)
+  const shouldReduceMotion = useReducedMotion()
   const [directoryName, setDirectoryName] = useState('')
   const [expandedDirectories, setExpandedDirectories] = useState(() => (
     expandOnMount
@@ -881,6 +883,14 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!expandOnMount || !projectCardRef.current) return
+    projectCardRef.current.scrollIntoView({
+      behavior: shouldReduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    })
+  }, [expandOnMount, shouldReduceMotion])
 
   async function refreshOrShowError(message) {
     if (message) return setError(message)
@@ -934,7 +944,7 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
     }
   }
 
-  return <m.article className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }}>
+  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div>
         <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon icon-tone-amber" aria-hidden="true" />{project.title}</h2>

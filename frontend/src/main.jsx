@@ -136,12 +136,12 @@ function Column({ id, title, children }) {
   return <section ref={setNodeRef} className={'column ' + (isOver ? 'over' : '')}><h2>{title}</h2>{children}</section>
 }
 
-function TaskCard({ task, categories, onUpdate }) {
+function TaskCard({ task, categories, onUpdate, compact = false }) {
   const [error, setError] = useState('')
   const [detailsOpen, setDetailsOpen] = useState(false)
   const cardRef = useRef(null)
   const closeButtonRef = useRef(null)
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: String(task.id), data: task })
+  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: String(task.id), data: task, disabled: compact })
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
@@ -182,7 +182,7 @@ function TaskCard({ task, categories, onUpdate }) {
         cardRef.current = node
       }}
       style={{ ...style, '--category-color': task.category.color }}
-      className="task-card"
+      className={`task-card${compact ? ' home-today-task' : ''}`}
       role="button"
       tabIndex={0}
       aria-haspopup="dialog"
@@ -195,19 +195,30 @@ function TaskCard({ task, categories, onUpdate }) {
         }
       }}
     >
-      <button
-        className="drag-handle"
-        {...listeners}
-        {...attributes}
-        aria-label="Arrastar tarefa"
-        onClick={(event) => event.stopPropagation()}
-      >⠿</button>
+      {compact
+        ? <button
+          type="button"
+          className={task.status === 'Concluído' ? 'today-task-complete completed' : 'today-task-complete'}
+          aria-label={`${task.status === 'Concluído' ? 'Reabrir' : 'Concluir'} ${task.title}`}
+          aria-pressed={task.status === 'Concluído'}
+          onClick={(event) => {
+            event.stopPropagation()
+            save({ status: task.status === 'Concluído' ? 'A fazer' : 'Concluído' })
+          }}
+        ><Check className="ui-icon" aria-hidden="true" /></button>
+        : <button
+          className="drag-handle"
+          {...listeners}
+          {...attributes}
+          aria-label="Arrastar tarefa"
+          onClick={(event) => event.stopPropagation()}
+        >⠿</button>}
       <h3>{task.title}</h3>
       <span className="category-badge">{task.category.name}</span>
       {task.description && <p>{task.description}</p>}
       {task.due_at && <p className={overdue ? 'task-deadline overdue' : 'task-deadline'}>{overdue ? 'Atrasada · ' : 'Prazo · '}{dueDate} {task.due_at.slice(11, 16)}</p>}
       {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
-      <p className="task-card-hint">Clique para editar status, categoria e prazo</p>
+      {!compact && <p className="task-card-hint">Clique para editar status, categoria e prazo</p>}
     </article>
     {detailsOpen && <div className="task-modal-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) closeDetails()
@@ -277,9 +288,11 @@ function Capture({ categories, onSaved }) {
     setPreview((current) => current.map((task, taskIndex) => taskIndex === index ? { ...task, ...patch } : task))
   }
 
-  return <section className="capture">
+  const hasContent = Boolean(text || preview.length || directoryPreview.length)
+
+  return <section className={`capture${hasContent ? ' has-content' : ''}`}>
     <h1><IconText icon={ClipboardList}> Despejo rápido</IconText></h1>
-    <textarea maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva todas as tarefas bagunçadas aqui..." />
+    <textarea rows={2} maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva suas tarefas..." />
     <div className="capture-meta">
       <span>{text.length}/4000</span>
       <button className="organize-button" onClick={organize} disabled={loading}>
@@ -311,6 +324,40 @@ function Capture({ categories, onSaved }) {
       <datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist>
       <button onClick={confirm}><IconText icon={Check}> Confirmar e salvar</IconText></button>
     </div>}
+  </section>
+}
+
+function HomeToday({ tasks, categories, onUpdate }) {
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const todayTasks = tasks
+    .filter((task) => {
+      if (task.is_project || !task.due_at) return false
+      const dueDate = task.due_at.slice(0, 10)
+      return dueDate === today || (dueDate < today && task.status !== 'Concluído')
+    })
+    .sort((left, right) => {
+      const leftDate = left.due_at.slice(0, 10)
+      const rightDate = right.due_at.slice(0, 10)
+      const leftOverdue = leftDate < today
+      const rightOverdue = rightDate < today
+      if (leftOverdue !== rightOverdue) return leftOverdue ? -1 : 1
+      if ((left.status === 'Concluído') !== (right.status === 'Concluído')) {
+        return left.status === 'Concluído' ? 1 : -1
+      }
+      return left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pt-BR')
+    })
+
+  return <section className="home-today" aria-labelledby="home-today-title">
+    <div className="home-today-heading">
+      <div>
+        <h1 id="home-today-title"><IconText icon={CalendarDays}> Hoje</IconText></h1>
+        <p>Suas tarefas de hoje e as que passaram do prazo.</p>
+      </div>
+      <span className="home-today-count">{todayTasks.length}</span>
+    </div>
+    {todayTasks.length
+      ? <DndContext><div className="home-today-list">{todayTasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={onUpdate} compact />)}</div></DndContext>
+      : <p className="home-today-empty">Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.</p>}
   </section>
 }
 
@@ -909,7 +956,7 @@ function App() {
       <p><IconText icon={Timer}> Tempo hoje:</IconText> {summary.estimated_minutes_today} min</p>
     </aside>}
     {page === 'capture'
-      ? <main className="home-view"><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView /></main>
+      ? <main className="home-view"><HomeToday tasks={tasks} categories={categories} onUpdate={updateTask} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView /></main>
       : page === 'projects'
         ? <ProjectsView categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} onStartTask={startProjectTask} />
         : <main>

@@ -30,6 +30,22 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 main, .capture { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
 .home-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 1500px; align-items: start; }
 .home-view > .capture { width: 100%; max-width: none; margin: 0; padding: 0; min-width: 0; }
+.home-today { min-width: 0; }
+.home-today-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.home-today-heading h1 { margin: 0; }
+.home-today-heading p { margin: 4px 0 0; color: #64748b; font-size: 14px; }
+.home-today-count { display: grid; min-width: 32px; height: 32px; place-items: center; padding: 0 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 14px; font-weight: 700; }
+.home-today-list { display: grid; gap: 8px; }
+.task-card.home-today-task { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 58px; margin: 0; padding: 10px 12px; }
+.home-today-task h3, .home-today-task .category-badge, .home-today-task p { grid-column: 2; }
+.home-today-task h3 { margin: 0 0 2px; }
+.home-today-task .category-badge { justify-self: start; margin: 2px 0; }
+.home-today-task p { margin: 3px 0; }
+.home-today-task .today-task-complete { position: static; grid-column: 1; grid-row: 1 / span 5; display: grid; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: transparent; color: transparent; }
+.home-today-task .today-task-complete:hover { border-color: #15803d; background: #f0fdf4; color: #15803d; }
+.home-today-task .today-task-complete.completed { border-color: #15803d; background: #15803d; color: white; }
+.home-today-task .today-task-complete .ui-icon { width: 14px; height: 14px; }
+.home-today-empty { margin: 0; padding: 14px 16px; border: 1px solid #dde3ef; border-radius: 10px; background: white; color: #64748b; }
 .home-projects { min-width: 0; }
 .home-projects-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .home-projects-heading h1 { margin: 0; }
@@ -65,6 +81,8 @@ main, .capture { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
 .login label, .preview article label, .quick-controls label { display: grid; gap: 5px; }
 input, textarea, select { min-width: 0; width: 100%; border: 1px solid #ccd4e3; border-radius: 8px; padding: 9px; background: white; }
 textarea { min-height: 180px; resize: vertical; }
+.capture textarea { height: 4.5em; min-height: 0; transition: height 180ms ease; }
+.capture:focus-within textarea, .capture.has-content textarea { height: 180px; }
 .error { color: #b91c1c; }
 .capture-meta { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
 .preview { display: grid; gap: 10px; margin-top: 24px; }
@@ -278,6 +296,7 @@ textarea { min-height: 180px; resize: vertical; }
   .project-action-button.primary:hover,
   .project-dialog-form button:hover { background: #3730a3; }
   .home-projects-heading p,
+  .home-today-heading p,
   .home-project-card-category,
   .home-project-card-description,
   .home-project-card-footer,
@@ -309,6 +328,8 @@ textarea { min-height: 180px; resize: vertical; }
   .project-action-button:hover,
   .expand-task-button:hover { background: #3730a3; }
   .home-projects-empty { color: #cbd5e1; background: #1e293b; }
+  .home-today-count { color: #e0e7ff; background: #312e81; }
+  .home-today-empty { color: #cbd5e1; border-color: #334155; background: #1e293b; }
   input,
   textarea,
   select { color: #e2e8f0; border-color: #475569; background-color: #0f172a; }

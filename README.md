@@ -1,1 +1,49 @@
-# cortex
+# Cortex
+
+Aplicação de tarefas com IA. Esta etapa entrega o backend, o banco SQLite, login por cookie e autorização Bearer.
+
+## Instalação local
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e .
+mkdir -p data
+cp .env.example .env
+python -c "from argon2 import PasswordHasher; print(PasswordHasher().hash('troque-a-senha'))"
+```
+
+Coloque o hash gerado no `.env` em `AUTH_PASSWORD_HASH`. Em um arquivo `.env`, hashes com `$` devem ficar entre aspas simples. Aspas duplas não impedem a interpretação pelo Docker Compose.
+
+Execute as migrações e o servidor:
+
+```bash
+alembic upgrade head
+uvicorn backend.app.main:app --reload --port 8000
+```
+
+## Testar
+
+```bash
+pip install pytest httpx
+pytest
+```
+
+## API
+
+- `POST /api/v1/auth/login` com `{"password":"..."}` cria um cookie HttpOnly.
+- `POST /api/v1/auth/logout` encerra a sessão.
+- `GET /api/v1/auth/me` verifica a sessão.
+- Clientes futuros podem enviar `Authorization: Bearer <senha>`.
+
+## Banco e backup
+
+O SQLite usa WAL e `busy_timeout=5000`. Os arquivos auxiliares ficam na mesma pasta que o banco, por isso o volume Docker deve ser `/data`, não o arquivo isolado.
+
+Nunca use `cp` no `.db` enquanto o aplicativo roda. A cópia consistente usa a API de backup do Python:
+
+```bash
+python scripts/backup_database.py
+```
+
+Para restaurar, pare o aplicativo, substitua `data/cortex.db` pelo arquivo de backup e reinicie.

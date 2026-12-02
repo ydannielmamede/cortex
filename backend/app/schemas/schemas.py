@@ -1,0 +1,55 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from backend.app.models.models import TaskPriority, TaskStatus
+
+
+class CategoryOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    name: str
+    color: str
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+
+
+class TaskCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    category_id: int
+    priority: TaskPriority = TaskPriority.MEDIUM
+    due_at: datetime | None = None
+    estimated_minutes: int = Field(default=0, ge=0, le=10080)
+    status: TaskStatus = TaskStatus.TODO
+
+
+class TaskUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    category_id: int | None = None
+    priority: TaskPriority | None = None
+    due_at: datetime | None = None
+    estimated_minutes: int | None = Field(default=None, ge=0, le=10080)
+    status: TaskStatus | None = None
+
+
+class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    description: str | None
+    category: CategoryOut
+    priority: TaskPriority
+    due_at: datetime | None
+    estimated_minutes: int
+    status: TaskStatus
+    created_at: datetime
+    completed_at: datetime | None
+
+
+class LoginRequest(BaseModel):
+    password: str = Field(min_length=1)

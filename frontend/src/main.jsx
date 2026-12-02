@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { animate, AnimatePresence, LazyMotion, MotionConfig, domAnimation, useIsPresent, useReducedMotion } from 'motion/react'
+import * as m from 'motion/react-m'
 import {
   Archive,
   ArchiveRestore,
@@ -36,6 +38,7 @@ import {
   TriangleAlert,
   X,
 } from 'lucide-react'
+import { loadLayoutFeatures, motionDurations, motionEasings, motionTransitions, motionVariants } from './motion.js'
 import './styles.css'
 
 const STATUSES = ['A fazer', 'Em andamento', 'Concluído']
@@ -103,32 +106,79 @@ function Login({ onLoggedIn }) {
   return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
 }
 
-function Dialog({ title, onClose, children }) {
+function Dialog({ title, onClose, children, open }) {
   const titleId = useId()
   const closeRef = useRef(null)
   const onCloseRef = useRef(onClose)
   onCloseRef.current = onClose
 
   useEffect(() => {
+    if (!open) return
     closeRef.current?.focus()
     function closeOnEscape(event) {
       if (event.key === 'Escape') onCloseRef.current()
     }
     window.addEventListener('keydown', closeOnEscape)
     return () => window.removeEventListener('keydown', closeOnEscape)
-  }, [])
+  }, [open])
 
-  return <div className="task-modal-backdrop" onMouseDown={(event) => {
-    if (event.target === event.currentTarget) onClose()
-  }}>
-    <section className="task-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
-      <div className="task-modal-header">
-        <h2 id={titleId}>{title}</h2>
-        <button ref={closeRef} type="button" className="task-modal-close" onClick={onClose} aria-label="Fechar janela">×</button>
-      </div>
-      {children}
-    </section>
-  </div>
+  return <AnimatePresence>
+    {open && <m.div
+      className="task-modal-backdrop"
+      variants={motionVariants.backdrop}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose()
+      }}
+    >
+      <m.section className="task-modal" variants={motionVariants.modal} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <div className="task-modal-header">
+          <h2 id={titleId}>{title}</h2>
+          <button ref={closeRef} type="button" className="task-modal-close" onClick={onClose} aria-label="Fechar janela">×</button>
+        </div>
+        {children}
+      </m.section>
+    </m.div>}
+  </AnimatePresence>
+}
+
+function AnimatedCount({ value }) {
+  const elementRef = useRef(null)
+  const shouldReduceMotion = useReducedMotion()
+
+  useEffect(() => {
+    if (!elementRef.current) return
+    if (shouldReduceMotion) {
+      elementRef.current.textContent = value.toLocaleString('pt-BR')
+      return
+    }
+    const animation = animate(0, value, {
+      duration: motionDurations.progress,
+      ease: motionEasings.enter,
+      onUpdate: (current) => {
+        if (elementRef.current) elementRef.current.textContent = Math.round(current).toLocaleString('pt-BR')
+      },
+    })
+    return () => animation.stop()
+  }, [shouldReduceMotion, value])
+
+  return <span ref={elementRef}>{shouldReduceMotion ? value.toLocaleString('pt-BR') : '0'}</span>
+}
+
+function CalendarAnimatedFrame({ view, children }) {
+  const isPresent = useIsPresent()
+  return <m.div
+    className={`calendar ${view}`}
+    variants={motionVariants.calendar}
+    initial="initial"
+    animate="animate"
+    exit="exit"
+    style={{ pointerEvents: isPresent ? 'auto' : 'none' }}
+  >
+    {children}
+  </m.div>
 }
 
 function Column({ id, title, children }) {
@@ -220,10 +270,19 @@ function TaskCard({ task, categories, onUpdate, compact = false }) {
       {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
       {!compact && <p className="task-card-hint">Clique para editar status, categoria e prazo</p>}
     </article>
-    {detailsOpen && <div className="task-modal-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) closeDetails()
-    }}>
-      <section className="task-modal" role="dialog" aria-modal="true" aria-labelledby={`task-modal-title-${task.id}`}>
+    <AnimatePresence>
+    {detailsOpen && <m.div
+      key={`task-modal-${task.id}`}
+      className="task-modal-backdrop"
+      variants={motionVariants.backdrop}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) closeDetails()
+      }}
+    >
+      <m.section className="task-modal" variants={motionVariants.modal} role="dialog" aria-modal="true" aria-labelledby={`task-modal-title-${task.id}`}>
         <div className="task-modal-header">
           <div>
             <span className="category-badge">{task.category.name}</span>
@@ -243,8 +302,9 @@ function TaskCard({ task, categories, onUpdate, compact = false }) {
           }} /></label>
         </div>
         {error && <p className="error">{error}</p>}
-      </section>
-    </div>}
+      </m.section>
+    </m.div>}
+    </AnimatePresence>
   </>
 }
 
@@ -314,9 +374,11 @@ function Capture({ categories, onSaved }) {
       </button>
     </div>
     {error && <p className="error">{error}</p>}
-    {(preview.length > 0 || directoryPreview.length > 0) && <div className="preview">
+    <AnimatePresence>
+    {(preview.length > 0 || directoryPreview.length > 0) && <LazyMotion features={loadLayoutFeatures}><m.div className="preview" variants={motionVariants.list} initial="initial" animate="animate" exit="exit">
       <h2><IconText icon={Eye}> Prévia — nada foi salvo</IconText></h2>
-      {preview.map((task, index) => <article key={index}>
+      <AnimatePresence initial={false}>
+      {preview.map((task, index) => <m.article key={`task-${index}`} layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
         <label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label>
         <label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label>
         <label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label>
@@ -326,16 +388,18 @@ function Capture({ categories, onSaved }) {
           <label>Diretório (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criado após confirmar" /></label>
         </>}
         <button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover</IconText></button>
-      </article>)}
-      {directoryPreview.map((directory, index) => <article key={`directory-${index}`}>
+      </m.article>)}
+      {directoryPreview.map((directory, index) => <m.article key={`directory-${index}`} layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
         <h3><IconText icon={FolderTree}> Sugestão de diretório</IconText></h3>
         <label>Projeto<input value={directory.project_name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value } : item))} /></label>
         <label>Diretório<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label>
         <button className="remove" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover sugestão</IconText></button>
-      </article>)}
+      </m.article>)}
+      </AnimatePresence>
       <datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist>
       <button onClick={confirm}><IconText icon={Check}> Confirmar e salvar</IconText></button>
-    </div>}
+    </m.div></LazyMotion>}
+    </AnimatePresence>
   </section>
 }
 
@@ -368,7 +432,7 @@ function HomeToday({ tasks, categories, onUpdate }) {
       <span className="home-today-count">{todayTasks.length}</span>
     </div>
     {todayTasks.length
-      ? <DndContext><div className="home-today-list">{todayTasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={onUpdate} compact />)}</div></DndContext>
+      ? <DndContext><LazyMotion features={loadLayoutFeatures}><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} categories={categories} onUpdate={onUpdate} compact /></m.div>)}</AnimatePresence></m.div></LazyMotion></DndContext>
       : <p className="home-today-empty">Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.</p>}
   </section>
 }
@@ -384,6 +448,7 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
   const [newTaskTime, setNewTaskTime] = useState('')
   const [savingTask, setSavingTask] = useState(false)
   const [taskError, setTaskError] = useState('')
+  const navigationDirection = useRef(1)
 
   useEffect(() => {
     const start = view === 'month' ? startOfMonth(month) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
@@ -398,6 +463,7 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
   const days = eachDayOfInterval({ start, end })
 
   function movePeriod(direction) {
+    navigationDirection.current = direction
     setMonth((current) => view === 'month'
       ? addMonths(current, direction)
       : view === 'week'
@@ -443,15 +509,16 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
 
   return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><h2 className="calendar-period-title">{periodTitle}</h2><div className="calendar-controls">
       <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
-      <button type="button" className="calendar-today-button" onClick={() => setMonth(new Date())}>Hoje</button>
+      <button type="button" className="calendar-today-button" onClick={() => { navigationDirection.current = 0; setMonth(new Date()) }}>Hoje</button>
       <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período"><ChevronRight className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
-      <select aria-label="Visualização do calendário" value={view} onChange={(event) => setView(event.target.value)}>
+      <select aria-label="Visualização do calendário" value={view} onChange={(event) => { navigationDirection.current = 1; setView(event.target.value) }}>
         <option value="day">Dia</option>
         <option value="week">Semana</option>
         <option value="month">Mês</option>
       </select>
     </div></div>
-    <div className={`calendar ${view}`}>{days.map((day) => {
+    <div className="calendar-transition-container"><AnimatePresence initial={false} custom={navigationDirection.current}>
+    <CalendarAnimatedFrame key={`${view}-${format(start, 'yyyy-MM-dd')}`} view={view}>{days.map((day) => {
       const dayKey = format(day, 'yyyy-MM-dd')
       const isToday = dayKey === today
       return <section
@@ -484,8 +551,9 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
           </article>
         })}
       </section>
-    })}</div>
-    {selectedDate && <Dialog title={`Nova tarefa — ${format(selectedDate, 'd MMMM yyyy', { locale: ptBR })}`} onClose={() => !savingTask && setSelectedDate(null)}>
+    })}</CalendarAnimatedFrame>
+    </AnimatePresence></div>
+    <Dialog open={Boolean(selectedDate)} title={selectedDate ? `Nova tarefa — ${format(selectedDate, 'd MMMM yyyy', { locale: ptBR })}` : ''} onClose={() => !savingTask && setSelectedDate(null)}>
       <form className="project-dialog-form" onSubmit={createCalendarTask}>
         <label>Título<input required maxLength={200} autoFocus value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="Ex.: estudar para a prova" /></label>
         <label>Categoria<select required value={newTaskCategoryId} onChange={(event) => setNewTaskCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
@@ -495,7 +563,7 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
           {savingTask ? <><LoaderCircle className="ui-icon spinning-icon" aria-hidden="true" /> Salvando...</> : <IconText icon={Check}> Salvar tarefa</IconText>}
         </button>
       </form>
-    </Dialog>}
+    </Dialog>
   </section>
 }
 
@@ -570,9 +638,18 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
     const completedCount = projectTasks.filter((task) => task.status === 'Concluído').length
     const progress = taskCount ? Math.round((completedCount / taskCount) * 100) : 0
 
-    return <button
+    return <m.button
       type="button"
       key={project.id}
+      layout
+      layoutId={`home-project-${project.id}`}
+      transition={motionTransitions.button}
+      variants={motionVariants.listItem}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.97 }}
       className="home-project-card"
       style={{ '--category-color': project.category.color }}
       onClick={() => onOpenProject(project.id)}
@@ -592,10 +669,10 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
           aria-valuenow={completedCount}
           aria-valuetext={`${completedCount} de ${taskCount} tarefas concluídas`}
         >
-          <span className="home-project-progress-fill" style={{ width: `${progress}%` }} />
+          <m.span className="home-project-progress-fill" initial={{ scaleX: 0 }} animate={{ scaleX: progress / 100 }} transition={motionTransitions.progress} />
         </span>
       </span>
-    </button>
+    </m.button>
   })
 
   return <section className="home-projects" aria-labelledby="home-projects-title">
@@ -612,7 +689,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
     {activeProjects.length === 0
       ? <p className="home-projects-empty">Nenhum projeto em andamento.</p>
       : activeProjects.length === 1
-        ? <div className="home-project-grid" aria-label="Projetos ativos">{projectCards}</div>
+        ? <LazyMotion features={loadLayoutFeatures}><div className="home-project-grid" aria-label="Projetos ativos"><AnimatePresence initial={false}>{projectCards}</AnimatePresence></div></LazyMotion>
         : <div
           className={`home-project-carousel${dragging ? ' dragging' : ''}`}
           ref={carouselRef}
@@ -624,7 +701,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
           onClickCapture={preventClickAfterDrag}
           onDragStart={(event) => event.preventDefault()}
         >
-          {projectCards}
+          <LazyMotion features={loadLayoutFeatures}><AnimatePresence initial={false}>{projectCards}</AnimatePresence></LazyMotion>
         </div>}
   </section>
 }
@@ -694,7 +771,15 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
   }
 
   return <>
-    <li className={completed ? 'completed' : ''}>
+    <m.li
+      layout
+      transition={motionTransitions.enter}
+      variants={motionVariants.listItem}
+      initial="initial"
+      animate="animate"
+      exit="exit"
+      className={completed ? 'completed' : ''}
+    >
       <button
         type="button"
         className={completed ? 'task-completion-toggle completed' : 'task-completion-toggle'}
@@ -712,8 +797,8 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
         <span className="project-task-title">{task.title}</span>
         {task.due_at && <small>{task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}
       </button>
-    </li>
-    {dialogOpen && <Dialog title={task.title} onClose={() => setDialogOpen(false)}>
+    </m.li>
+    <Dialog open={dialogOpen} title={task.title} onClose={() => setDialogOpen(false)}>
       <div className="project-dialog-fields">
         <label>Status<select value={task.status} onChange={(event) => setTaskStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
         <label>Local da tarefa<select aria-label={`Diretório de ${task.title}`} value={task.directory_id || ''} onChange={(event) => moveToDirectory(event.target.value)}>
@@ -730,7 +815,7 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
         </button>
       </div>
       {error && <p className="error">{error}</p>}
-    </Dialog>}
+    </Dialog>
   </>
 }
 
@@ -766,7 +851,7 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
 
   return <>
     <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> {buttonLabel}</IconText></button>
-    {dialogOpen && <Dialog title={directoryId ? 'Adicionar tarefa ao diretório' : 'Adicionar tarefa solta'} onClose={() => setDialogOpen(false)}>
+    <Dialog open={dialogOpen} title={directoryId ? 'Adicionar tarefa ao diretório' : 'Adicionar tarefa solta'} onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={submit}>
         <label>Nova tarefa<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
         <label>Data (opcional)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
@@ -774,7 +859,7 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
         {error && <p className="error">{error}</p>}
         <button type="submit"><IconText icon={Check}> Salvar tarefa</IconText></button>
       </form>
-    </Dialog>}
+    </Dialog>
   </>
 }
 
@@ -843,7 +928,7 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
     }
   }
 
-  return <article className="project-card" style={{ '--category-color': project.category.color }}>
+  return <m.article className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div>
         <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon icon-tone-amber" aria-hidden="true" />{project.title}</h2>
@@ -859,22 +944,22 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
           <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="Tarefa" />
         </div>
         {expandedDirectories[directory.id] && <>
-          {directory.tasks.length ? <ul className="project-task-list">{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</ul> : <p>Este diretório ainda está vazio.</p>}
+          {directory.tasks.length ? <ul className="project-task-list"><AnimatePresence initial={false}>{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</AnimatePresence></ul> : <p>Este diretório ainda está vazio.</p>}
         </>}
       </section>)}
       <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas soltas</IconText></h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
-      {project.tasks.length ? <ul className="project-task-list">{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</ul> : <p>Ainda não há tarefas soltas.</p>}
+      {project.tasks.length ? <ul className="project-task-list"><AnimatePresence initial={false}>{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</AnimatePresence></ul> : <p>Ainda não há tarefas soltas.</p>}
       <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Criar diretório</IconText></button></div>
     </div>
     {error && <p className="error">{error}</p>}
-    {directoryDialogOpen && <Dialog title="Criar diretório" onClose={() => setDirectoryDialogOpen(false)}>
+    <Dialog open={directoryDialogOpen} title="Criar diretório" onClose={() => setDirectoryDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createDirectory}>
         <label>Nome do diretório<input required maxLength={100} autoFocus value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
         {error && <p className="error">{error}</p>}
         <button type="submit"><IconText icon={Check}> Criar diretório</IconText></button>
       </form>
-    </Dialog>}
-    {projectDialogOpen && <Dialog title={`Gerenciar projeto: ${project.title}`} onClose={() => setProjectDialogOpen(false)}>
+    </Dialog>
+    <Dialog open={projectDialogOpen} title={`Gerenciar projeto: ${project.title}`} onClose={() => setProjectDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={saveProjectStatus}>
         <label>Status do projeto<select value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
         {error && <p className="error">{error}</p>}
@@ -887,8 +972,8 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
           <button type="submit"><IconText icon={Check}> Salvar status</IconText></button>
         </div>
       </form>
-    </Dialog>}
-  </article>
+    </Dialog>
+  </m.article>
 }
 
 function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProjectSelectionHandled, onStartTask }) {
@@ -938,15 +1023,17 @@ function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProject
     }
   }
 
-  return <main className="projects-view">
+  return <m.main className="projects-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
       <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Ativos</button>
       <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Arquivados</button>
     </div>
     {error && <p className="error">{error}</p>}
-    {projects.length === 0 ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p> : projects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={loadProjects} onStartTask={onStartTask} expandOnMount={project.id === selectedProjectId} />)}
-    {dialogOpen && <Dialog title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
+    {projects.length === 0
+      ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
+      : <LazyMotion features={loadLayoutFeatures}><AnimatePresence initial={false}>{projects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={loadProjects} onStartTask={onStartTask} expandOnMount={project.id === selectedProjectId} />)}</AnimatePresence></LazyMotion>}
+    <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
         <label>Descrição (opcional)<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
@@ -954,8 +1041,8 @@ function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProject
         {error && <p className="error">{error}</p>}
         <button type="submit"><IconText icon={Check}> Criar projeto</IconText></button>
       </form>
-    </Dialog>}
-  </main>
+    </Dialog>
+  </m.main>
 }
 
 function App() {
@@ -1050,27 +1137,39 @@ function App() {
   return <div className="app">
     <header>
       <strong><IconText icon={Brain}> Cortex</IconText></strong>
-      <nav aria-label="Navegação principal">
-        <button className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}><IconText icon={House}> Início</IconText></button>
-        <button className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}><IconText icon={LayoutDashboard}> Quadro</IconText></button>
-        <button className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}><IconText icon={FolderKanban}> Projetos</IconText></button>
-        <button onClick={showSummary}><IconText icon={ChartColumn}> Resumo</IconText></button>
-      </nav>
+      <LazyMotion features={loadLayoutFeatures}>
+        <nav aria-label="Navegação principal">
+          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}>
+            {page === 'capture' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
+            <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
+          </m.button>
+          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}>
+            {page === 'board' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
+            <span className="nav-button-content"><IconText icon={LayoutDashboard}> Quadro</IconText></span>
+          </m.button>
+          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}>
+            {page === 'projects' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
+            <span className="nav-button-content"><IconText icon={FolderKanban}> Projetos</IconText></span>
+          </m.button>
+          <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} onClick={showSummary}><span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span></m.button>
+        </nav>
+      </LazyMotion>
     </header>
     {summary && <aside className="summary">
       <button className="summary-close" onClick={() => setSummary(null)}><IconText icon={X}> Fechar</IconText></button>
       <h2><IconText icon={ChartColumn}> Resumo do dia</IconText></h2>
-      <p><IconText icon={CalendarDays}> Hoje:</IconText> {summary.today}</p>
-      <p><IconText icon={TriangleAlert}> Atrasadas:</IconText> {summary.overdue}</p>
-      <p><IconText icon={Clock3}> Próximas:</IconText> {summary.upcoming}</p>
-      <p><IconText icon={Flame}> Alta prioridade:</IconText> {summary.high_priority}</p>
-      <p><IconText icon={Timer}> Tempo hoje:</IconText> {summary.estimated_minutes_today} min</p>
+      <p><IconText icon={CalendarDays}> Hoje:</IconText> <AnimatedCount value={summary.today} /></p>
+      <p><IconText icon={TriangleAlert}> Atrasadas:</IconText> <AnimatedCount value={summary.overdue} /></p>
+      <p><IconText icon={Clock3}> Próximas:</IconText> <AnimatedCount value={summary.upcoming} /></p>
+      <p><IconText icon={Flame}> Alta prioridade:</IconText> <AnimatedCount value={summary.high_priority} /></p>
+      <p><IconText icon={Timer}> Tempo hoje:</IconText> <AnimatedCount value={summary.estimated_minutes_today} /> min</p>
     </aside>}
+    <AnimatePresence mode="wait" initial={false}>
     {page === 'capture'
-      ? <main className="home-view"><HomeToday tasks={tasks} categories={categories} onUpdate={updateTask} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></main>
+      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} categories={categories} onUpdate={updateTask} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></m.main>
       : page === 'projects'
-        ? <ProjectsView categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} onStartTask={startProjectTask} />
-        : <main>
+        ? <ProjectsView key="projects" categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} onStartTask={startProjectTask} />
+        : <m.main key="board" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
             <label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}>
@@ -1083,11 +1182,26 @@ function App() {
             </select></label>
             <button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}><IconText icon={ArrowLeftRight}> Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</IconText></button>
           </div>
-          <DndContext onDragEnd={handleDragEnd}>
-            <div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div>
-          </DndContext>
-        </main>}
+          <LazyMotion features={loadLayoutFeatures}>
+            <DndContext onDragEnd={handleDragEnd}>
+              <div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>
+                <AnimatePresence initial={false}>
+                  {group.tasks.map((task) => <m.div key={task.id} className="task-card-layout" layout layoutId={`board-task-${task.id}`} transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
+                    <TaskCard task={task} categories={categories} onUpdate={updateTask} />
+                  </m.div>)}
+                </AnimatePresence>
+              </Column>)}</div>
+            </DndContext>
+          </LazyMotion>
+        </m.main>}
+    </AnimatePresence>
   </div>
 }
 
-createRoot(document.getElementById('root')).render(<App />)
+createRoot(document.getElementById('root')).render(
+  <MotionConfig reducedMotion="user">
+    <LazyMotion features={domAnimation}>
+      <App />
+    </LazyMotion>
+  </MotionConfig>,
+)

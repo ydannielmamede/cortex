@@ -483,50 +483,71 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
     carousel.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: 'smooth' })
   }
 
+  const projectCards = activeProjects.map((project) => {
+    const projectTasks = [
+      ...project.tasks,
+      ...project.directories.flatMap((directory) => directory.tasks),
+    ]
+    const taskCount = projectTasks.length
+    const completedCount = projectTasks.filter((task) => task.status === 'Concluído').length
+    const progress = taskCount ? Math.round((completedCount / taskCount) * 100) : 0
+
+    return <button
+      type="button"
+      key={project.id}
+      className="home-project-card"
+      style={{ '--category-color': project.category.color }}
+      onClick={() => onOpenProject(project.id)}
+      aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
+    >
+      <span className="home-project-card-category">{project.category.name}</span>
+      <strong>{project.title}</strong>
+      {project.description && <span className="home-project-card-description">{project.description}</span>}
+      <span className="home-project-card-footer">
+        <span className="home-project-progress-label">{completedCount} de {taskCount} concluídas</span>
+        <span
+          className="home-project-progress-track"
+          role="progressbar"
+          aria-label={`Tarefas concluídas de ${project.title}`}
+          aria-valuemin={0}
+          aria-valuemax={taskCount || 1}
+          aria-valuenow={completedCount}
+          aria-valuetext={`${completedCount} de ${taskCount} tarefas concluídas`}
+        >
+          <span className="home-project-progress-fill" style={{ width: `${progress}%` }} />
+        </span>
+      </span>
+    </button>
+  })
+
   return <section className="home-projects" aria-labelledby="home-projects-title">
     <div className="home-projects-heading">
       <div>
         <h1 id="home-projects-title"><IconText icon={Folder}> Projetos</IconText></h1>
         <p>Acompanhe seus projetos e acesse suas tarefas.</p>
       </div>
-      {activeProjects.length > 0 && <div className="home-projects-controls">
+      {activeProjects.length > 1 && <div className="home-projects-controls">
         <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores"><ChevronLeft className="ui-icon icon-tone-violet" aria-hidden="true" /></button>
         <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos"><ChevronRight className="ui-icon icon-tone-violet" aria-hidden="true" /></button>
       </div>}
     </div>
     {activeProjects.length === 0
       ? <p className="home-projects-empty">Nenhum projeto em andamento.</p>
-      : <div
-        className={`home-project-carousel${dragging ? ' dragging' : ''}`}
-        ref={carouselRef}
-        aria-label="Carrossel de projetos"
-        onPointerDown={startDragging}
-        onPointerMove={dragProjects}
-        onPointerUp={stopDragging}
-        onPointerCancel={stopDragging}
-        onClickCapture={preventClickAfterDrag}
-        onDragStart={(event) => event.preventDefault()}
-      >
-        {activeProjects.map((project) => {
-          const taskCount = project.tasks.length + project.directories.reduce((count, directory) => count + directory.tasks.length, 0)
-          return <button
-            type="button"
-            key={project.id}
-            className="home-project-card"
-            style={{ '--category-color': project.category.color }}
-            onClick={() => onOpenProject(project.id)}
-            aria-label={`Abrir projetos: ${project.title}, ${taskCount} tarefas, status ${project.status}`}
-          >
-            <span className="home-project-card-category">{project.category.name}</span>
-            <strong>{project.title}</strong>
-            {project.description && <span className="home-project-card-description">{project.description}</span>}
-            <span className="home-project-card-footer">
-              <span>{taskCount} {taskCount === 1 ? 'tarefa' : 'tarefas'}</span>
-              <span className="home-project-status">{project.status}</span>
-            </span>
-          </button>
-        })}
-      </div>}
+      : activeProjects.length === 1
+        ? <div className="home-project-grid" aria-label="Projetos ativos">{projectCards}</div>
+        : <div
+          className={`home-project-carousel${dragging ? ' dragging' : ''}`}
+          ref={carouselRef}
+          aria-label="Carrossel de projetos"
+          onPointerDown={startDragging}
+          onPointerMove={dragProjects}
+          onPointerUp={stopDragging}
+          onPointerCancel={stopDragging}
+          onClickCapture={preventClickAfterDrag}
+          onDragStart={(event) => event.preventDefault()}
+        >
+          {projectCards}
+        </div>}
   </section>
 }
 

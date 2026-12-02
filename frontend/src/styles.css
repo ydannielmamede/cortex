@@ -105,7 +105,6 @@ textarea { min-height: 180px; resize: vertical; }
 .projects-view { display: grid; gap: 16px; min-width: 0; }
 .project-card { display: grid; min-width: 0; min-height: 164px; grid-template-rows: auto 1fr; gap: 12px; scroll-margin-top: 84px; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; cursor: pointer; }
 .project-card:hover { box-shadow: 0 3px 12px #17203312; }
-.project-card-footer { display: flex; justify-content: flex-end; margin-top: 20px; }
 .project-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
 .project-card .project-heading { min-width: 0; align-items: flex-start; }
 .project-heading h2 { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; }
@@ -133,6 +132,7 @@ textarea { min-height: 180px; resize: vertical; }
 .project-progress-track { display: block; width: 100%; height: 5px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
 .project-progress-fill { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left center; border-radius: inherit; background: var(--category-color, #4f46e5); }
 .projects-page-heading, .project-section-heading, .project-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.project-content-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .projects-page-heading h1, .project-section-heading h3 { margin: 0; }
 .project-section-heading { margin-top: 20px; }
 .project-directory-heading { margin-bottom: 10px; }
@@ -278,6 +278,8 @@ textarea { min-height: 180px; resize: vertical; }
   .project-card .project-heading { flex-direction: row; }
   .project-heading > div { max-width: 100%; overflow-wrap: anywhere; }
   .projects-page-heading, .project-section-heading { align-items: stretch; flex-direction: column; }
+  .project-content-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .project-content-actions .project-action-button { width: 100%; }
   .projects-page-heading .project-action-button, .project-section-heading > .project-action-button { width: 100%; }
   .project-directory-heading { align-items: flex-start; }
   .project-task-list > li { align-items: center; }

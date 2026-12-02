@@ -393,14 +393,14 @@ function Capture({ categories, onSaved }) {
         <label className="project-preview-toggle"><input type="checkbox" checked={task.is_project || false} onChange={(event) => updatePreview(index, { is_project: event.target.checked, ...(event.target.checked ? { due_at: null, subtasks: [], project_name: null, directory_name: null } : {}) })} />Projeto principal (sem prazo)</label>
         {!task.is_project && <>
           <label>Projeto (opcional)<input value={task.project_name || ''} onChange={(event) => updatePreview(index, { project_name: event.target.value || null })} placeholder="Nome exato do projeto" /></label>
-          <label>Diretório (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criado após confirmar" /></label>
+          <label>Seção (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criada após confirmar" /></label>
         </>}
         <button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover</IconText></button>
       </m.article>)}
       {directoryPreview.map((directory, index) => <m.article key={`directory-${index}`} layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
-        <h3><IconText icon={FolderTree}> Sugestão de diretório</IconText></h3>
+        <h3><IconText icon={FolderTree}> Sugestão de seção</IconText></h3>
         <label>Projeto<input value={directory.project_name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value } : item))} /></label>
-        <label>Diretório<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label>
+        <label>Seção<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label>
         <button className="remove" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover sugestão</IconText></button>
       </m.article>)}
       </AnimatePresence>
@@ -811,8 +811,8 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
     <Dialog open={dialogOpen} title={task.title} onClose={() => setDialogOpen(false)}>
       <div className="project-dialog-fields">
         <label>Status<select value={task.status} onChange={(event) => setTaskStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
-        <label>Local da tarefa<select aria-label={`Diretório de ${task.title}`} value={task.directory_id || ''} onChange={(event) => moveToDirectory(event.target.value)}>
-          <option value="">Tarefas soltas</option>
+        <label>Seção da tarefa<select aria-label={`Seção de ${task.title}`} value={task.directory_id || ''} onChange={(event) => moveToDirectory(event.target.value)}>
+          <option value="">Sem seção</option>
           {project.directories.map((directory) => <option key={directory.id} value={directory.id}>{directory.name}</option>)}
         </select></label>
       </div>
@@ -892,7 +892,7 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
 
   return <>
     <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> {buttonLabel}</IconText></button>
-    <Dialog open={dialogOpen} title={directoryId ? 'Adicionar tarefa ao diretório' : 'Adicionar tarefa solta'} onClose={() => setDialogOpen(false)}>
+    <Dialog open={dialogOpen} title={directoryId ? 'Adicionar tarefa à seção' : 'Adicionar tarefa ao projeto'} onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={submit}>
         <label>Nova tarefa<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
         <label>Data (opcional)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
@@ -1002,7 +1002,7 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
     setError('')
     try {
       if (!directoryName.trim()) {
-        setError('Informe um nome para o diretório.')
+        setError('Informe um nome para a seção.')
         return
       }
       await api(`/api/v1/projects/${project.id}/directories`, {
@@ -1066,26 +1066,29 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
       </span>
     </div>
     <div id={`project-content-${project.id}`} className="project-content" hidden={!projectExpanded}>
-      {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Diretórios</IconText></h3></div>}
+      <div className="project-content-actions">
+        <button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Nova seção</IconText></button>
+        <ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} />
+      </div>
+      {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Seções</IconText></h3></div>}
       {project.directories.map((directory) => <section key={directory.id} className="project-directory">
         <div className="project-directory-heading">
           <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small>({directory.tasks.length})</small></h4>
-          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="Tarefa" />
+          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
         </div>
         {expandedDirectories[directory.id] && <>
-          {directory.tasks.length ? <ProjectTaskList project={project} tasks={directory.tasks} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} /> : <p>Este diretório ainda está vazio.</p>}
+          {directory.tasks.length ? <ProjectTaskList project={project} tasks={directory.tasks} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} /> : <p>Esta seção ainda está vazia.</p>}
         </>}
       </section>)}
-      <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas soltas</IconText></h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
-      {project.tasks.length ? <ProjectTaskList project={project} tasks={project.tasks} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} /> : <p>Ainda não há tarefas soltas.</p>}
-      <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Criar diretório</IconText></button></div>
+      <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas sem seção</IconText></h3></div>
+      {project.tasks.length ? <ProjectTaskList project={project} tasks={project.tasks} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} /> : <p>Ainda não há tarefas sem seção.</p>}
     </div>
     {error && <p className="error">{error}</p>}
-    <Dialog open={directoryDialogOpen} title="Criar diretório" onClose={() => setDirectoryDialogOpen(false)}>
+    <Dialog open={directoryDialogOpen} title="Nova seção" onClose={() => setDirectoryDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createDirectory}>
-        <label>Nome do diretório<input required maxLength={100} autoFocus value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
+        <label>Nome da seção<input required maxLength={100} autoFocus value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
         {error && <p className="error">{error}</p>}
-        <button type="submit"><IconText icon={Check}> Criar diretório</IconText></button>
+        <button type="submit"><IconText icon={Check}> Criar seção</IconText></button>
       </form>
     </Dialog>
     <Dialog open={projectDialogOpen} title={`Gerenciar projeto: ${project.title}`} onClose={() => setProjectDialogOpen(false)}>

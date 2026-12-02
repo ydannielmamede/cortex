@@ -817,6 +817,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onStartTask, 
   const [repeatStartDate, setRepeatStartDate] = useState(task.due_at?.slice(0, 10) || localDateToday())
   const [repeatEndDate, setRepeatEndDate] = useState('')
   const [recurrenceRule, setRecurrenceRule] = useState(null)
+  const [initialRecurrence, setInitialRecurrence] = useState(null)
   const [loadingRecurrence, setLoadingRecurrence] = useState(true)
   const [recurrenceLoadFailed, setRecurrenceLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -839,7 +840,15 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onStartTask, 
         if (!active) return
         setRecurrenceRule(rule)
         if (!rule) {
-          setRepeatStartDate(task.due_at?.slice(0, 10) || localDateToday())
+          const startDate = task.due_at?.slice(0, 10) || localDateToday()
+          setRepeatStartDate(startDate)
+          setInitialRecurrence({
+            mode: 'none',
+            interval: '1',
+            weekdays: [],
+            startDate,
+            endDate: '',
+          })
           return
         }
         const weekdays = rule.weekdays?.length
@@ -847,16 +856,21 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onStartTask, 
           : rule.kind === 'weekly'
             ? [new Date(`${rule.start_date}T12:00:00`).getDay() || 7]
             : []
-        setRepeatMode(rule.kind === 'daily' ? 'daily'
+        const mode = rule.kind === 'daily' ? 'daily'
           : rule.kind === 'weekly' ? 'weekly'
           : rule.kind === 'monthly' ? 'monthly'
             : rule.kind === 'every_n_days' ? 'every_n_days'
               : weekdays.length === 5 && weekdays.every((day, index) => day === index + 1) ? 'weekdays'
-                : 'selected_weekdays')
-        setRepeatInterval(String(rule.interval || 1))
+                : 'selected_weekdays'
+        const interval = String(rule.interval || 1)
+        const startDate = rule.start_date
+        const endDate = rule.end_date || ''
+        setRepeatMode(mode)
+        setRepeatInterval(interval)
         setRepeatWeekdays(weekdays)
-        setRepeatStartDate(rule.start_date)
-        setRepeatEndDate(rule.end_date || '')
+        setRepeatStartDate(startDate)
+        setRepeatEndDate(endDate)
+        setInitialRecurrence({ mode, interval, weekdays, startDate, endDate })
       })
       .catch((requestError) => {
         if (active) {
@@ -897,10 +911,44 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onStartTask, 
     }
   }
 
+  const originalTask = useRef(task).current
+  const subtasksChanged = subtasks.length !== (originalTask.subtasks || []).length
+    || subtasks.some((subtask, index) => {
+      const original = originalTask.subtasks?.[index]
+      return !original
+        || subtask.id !== original.id
+        || subtask.title !== original.title
+        || subtask.completed !== original.completed
+    })
+  const recurrenceChanged = initialRecurrence !== null && (
+    repeatMode !== initialRecurrence.mode
+    || (repeatMode !== 'none' && (
+      repeatInterval !== initialRecurrence.interval
+      || repeatWeekdays.join(',') !== initialRecurrence.weekdays.join(',')
+      || repeatStartDate !== initialRecurrence.startDate
+      || repeatEndDate !== initialRecurrence.endDate
+    ))
+  )
+  const hasChanges = title !== originalTask.title
+    || description !== (originalTask.description || '')
+    || status !== originalTask.status
+    || directoryId !== (originalTask.directory_id ? String(originalTask.directory_id) : '')
+    || categoryId !== String(originalTask.category_id)
+    || priority !== originalTask.priority
+    || dueDate !== (originalTask.due_at?.slice(0, 10) || '')
+    || dueTime !== (originalTask.due_at?.slice(11, 16) || '')
+    || Number(estimatedMinutes) !== originalTask.estimated_minutes
+    || subtasksChanged
+    || recurrenceChanged
+
   async function save(event, startAfterSave = false) {
     event?.preventDefault()
     if (!event && !formRef.current?.reportValidity()) return
     setError('')
+    if (!hasChanges) {
+      if (startAfterSave) await onStartTask(project.id, task.id)
+      return
+    }
     if (!title.trim()) {
       setError('Informe um título para a tarefa.')
       return
@@ -1053,7 +1101,12 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onStartTask, 
         </button>
         <span className="project-task-editor-spacer" />
         <button type="button" className="project-task-cancel-button" onClick={onClose} disabled={saving}>Cancelar</button>
-        <button type="submit" className="project-task-save-button" disabled={saving || loadingRecurrence || recurrenceLoadFailed}>
+        <button
+          type="submit"
+          className={`project-task-save-button${!hasChanges ? ' unchanged' : ''}`}
+          disabled={saving || loadingRecurrence || recurrenceLoadFailed || !hasChanges}
+          title={!hasChanges ? 'Faça uma alteração para salvar' : undefined}
+        >
           {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : <IconText icon={Check}> Salvar</IconText>}
         </button>
       </div>

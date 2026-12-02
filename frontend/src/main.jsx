@@ -2,9 +2,78 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowLeftRight,
+  Brain,
+  CalendarDays,
+  ChartColumn,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  ClipboardList,
+  Eye,
+  Flame,
+  Folder,
+  FolderKanban,
+  FolderPlus,
+  FolderTree,
+  House,
+  LayoutDashboard,
+  LoaderCircle,
+  LockKeyhole,
+  Pin,
+  Play,
+  Plus,
+  Rocket,
+  Settings,
+  Sparkles,
+  Timer,
+  Trash2,
+  TriangleAlert,
+  X,
+} from 'lucide-react'
 import './styles.css'
 
 const STATUSES = ['A fazer', 'Em andamento', 'Concluído']
+
+const ICON_TONES = new Map([
+  [Archive, 'amber'],
+  [ArchiveRestore, 'green'],
+  [ArrowLeftRight, 'cyan'],
+  [Brain, 'violet'],
+  [CalendarDays, 'teal'],
+  [ChartColumn, 'blue'],
+  [Check, 'green'],
+  [Clock3, 'orange'],
+  [Eye, 'cyan'],
+  [Flame, 'orange'],
+  [Folder, 'amber'],
+  [FolderKanban, 'amber'],
+  [FolderPlus, 'amber'],
+  [FolderTree, 'orange'],
+  [House, 'blue'],
+  [LayoutDashboard, 'blue'],
+  [LockKeyhole, 'slate'],
+  [Pin, 'orange'],
+  [Play, 'green'],
+  [Plus, 'green'],
+  [Rocket, 'violet'],
+  [Settings, 'slate'],
+  [Sparkles, 'violet'],
+  [Timer, 'teal'],
+  [Trash2, 'red'],
+  [TriangleAlert, 'red'],
+  [X, 'slate'],
+])
+
+function IconText({ icon: Icon, children }) {
+  const label = typeof children === 'string' ? children.trimStart() : children
+  const tone = ICON_TONES.get(Icon) || 'blue'
+  return <span className="icon-text"><Icon className={`ui-icon icon-tone-${tone}`} aria-hidden="true" />{label}</span>
+}
 
 async function api(path, options = {}) {
   const response = await fetch(path, {
@@ -30,7 +99,7 @@ function Login({ onLoggedIn }) {
       setError(error.message)
     }
   }
-  return <main className="login"><form onSubmit={submit}><h1><span aria-hidden="true">🧠 </span>Cortex</h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><span aria-hidden="true">🔐 </span>Entrar</button></form></main>
+  return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
 }
 
 function Dialog({ title, onClose, children }) {
@@ -207,8 +276,40 @@ function Capture({ categories, onSaved }) {
     setPreview((current) => current.map((task, taskIndex) => taskIndex === index ? { ...task, ...patch } : task))
   }
 
-  return <section className="capture"><h1><span aria-hidden="true">📝 </span>Despejo rápido</h1><textarea maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva todas as tarefas bagunçadas aqui..." /><div className="capture-meta"><span>{text.length}/4000</span><button className="organize-button" onClick={organize} disabled={loading}>{loading ? '⏳ Organizando...' : '✨ Organizar com IA'}</button></div>{error && <p className="error">{error}</p>}
-    {(preview.length > 0 || directoryPreview.length > 0) && <div className="preview"><h2><span aria-hidden="true">👀 </span>Prévia — nada foi salvo</h2>{preview.map((task, index) => <article key={index}><label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label><label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label><label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label><label className="project-preview-toggle"><input type="checkbox" checked={task.is_project || false} onChange={(event) => updatePreview(index, { is_project: event.target.checked, ...(event.target.checked ? { due_at: null, subtasks: [], project_name: null, directory_name: null } : {}) })} />Projeto principal (sem prazo)</label>{!task.is_project && <><label>Projeto (opcional)<input value={task.project_name || ''} onChange={(event) => updatePreview(index, { project_name: event.target.value || null })} placeholder="Nome exato do projeto" /></label><label>Diretório (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criado após confirmar" /></label></>}<button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>🗑️ Remover</button></article>)}{directoryPreview.map((directory, index) => <article key={`directory-${index}`}><h3>🗂️ Sugestão de diretório</h3><label>Projeto<input value={directory.project_name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value } : item))} /></label><label>Diretório<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label><button className="remove" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}>🗑️ Remover sugestão</button></article>)}<datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist><button onClick={confirm}>✅ Confirmar e salvar</button></div>}
+  return <section className="capture">
+    <h1><IconText icon={ClipboardList}> Despejo rápido</IconText></h1>
+    <textarea maxLength={4000} value={text} onChange={(event) => setText(event.target.value)} placeholder="Escreva todas as tarefas bagunçadas aqui..." />
+    <div className="capture-meta">
+      <span>{text.length}/4000</span>
+      <button className="organize-button" onClick={organize} disabled={loading}>
+        {loading
+          ? <><LoaderCircle className="ui-icon icon-tone-violet spinning-icon" aria-hidden="true" /> Organizando...</>
+          : <IconText icon={Sparkles}> Organizar com IA</IconText>}
+      </button>
+    </div>
+    {error && <p className="error">{error}</p>}
+    {(preview.length > 0 || directoryPreview.length > 0) && <div className="preview">
+      <h2><IconText icon={Eye}> Prévia — nada foi salvo</IconText></h2>
+      {preview.map((task, index) => <article key={index}>
+        <label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label>
+        <label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label>
+        <label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label>
+        <label className="project-preview-toggle"><input type="checkbox" checked={task.is_project || false} onChange={(event) => updatePreview(index, { is_project: event.target.checked, ...(event.target.checked ? { due_at: null, subtasks: [], project_name: null, directory_name: null } : {}) })} />Projeto principal (sem prazo)</label>
+        {!task.is_project && <>
+          <label>Projeto (opcional)<input value={task.project_name || ''} onChange={(event) => updatePreview(index, { project_name: event.target.value || null })} placeholder="Nome exato do projeto" /></label>
+          <label>Diretório (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criado após confirmar" /></label>
+        </>}
+        <button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover</IconText></button>
+      </article>)}
+      {directoryPreview.map((directory, index) => <article key={`directory-${index}`}>
+        <h3><IconText icon={FolderTree}> Sugestão de diretório</IconText></h3>
+        <label>Projeto<input value={directory.project_name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value } : item))} /></label>
+        <label>Diretório<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label>
+        <button className="remove" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover sugestão</IconText></button>
+      </article>)}
+      <datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist>
+      <button onClick={confirm}><IconText icon={Check}> Confirmar e salvar</IconText></button>
+    </div>}
   </section>
 }
 
@@ -237,10 +338,10 @@ function CalendarView() {
         : addDays(current, direction))
   }
 
-  return <section className="home-calendar"><div className="board-toolbar"><h1><span aria-hidden="true">🗓️ </span>Calendário</h1><div className="calendar-controls">
-      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior">‹</button>
+  return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><div className="calendar-controls">
+      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
       <button type="button" className="calendar-today-button" onClick={() => setMonth(new Date())}>Hoje</button>
-      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período">›</button>
+      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período"><ChevronRight className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
       <select aria-label="Visualização do calendário" value={view} onChange={(event) => setView(event.target.value)}>
         <option value="day">Dia</option>
         <option value="week">Semana</option>
@@ -322,12 +423,12 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
   return <section className="home-projects" aria-labelledby="home-projects-title">
     <div className="home-projects-heading">
       <div>
-        <h1 id="home-projects-title"><span aria-hidden="true">📁 </span>Projetos</h1>
+        <h1 id="home-projects-title"><IconText icon={Folder}> Projetos</IconText></h1>
         <p>Acompanhe seus projetos e acesse suas tarefas.</p>
       </div>
       {activeProjects.length > 0 && <div className="home-projects-controls">
-        <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores">‹</button>
-        <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos">›</button>
+        <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores"><ChevronLeft className="ui-icon icon-tone-violet" aria-hidden="true" /></button>
+        <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos"><ChevronRight className="ui-icon icon-tone-violet" aria-hidden="true" /></button>
       </div>}
     </div>
     {activeProjects.length === 0
@@ -459,15 +560,19 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
         </select></label>
       </div>
       <div className="project-task-dialog-actions">
-        <button type="button" className="project-task-start-button" onClick={startTask}>▶️ Iniciar tarefa</button>
-        <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deletingTask}>{deletingTask ? '⏳ Excluindo...' : '🗑️ Excluir tarefa'}</button>
+        <button type="button" className="project-task-start-button" onClick={startTask}><IconText icon={Play}> Iniciar tarefa</IconText></button>
+        <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deletingTask}>
+          {deletingTask
+            ? <><LoaderCircle className="ui-icon icon-tone-red spinning-icon" aria-hidden="true" /> Excluindo...</>
+            : <IconText icon={Trash2}> Excluir tarefa</IconText>}
+        </button>
       </div>
       {error && <p className="error">{error}</p>}
     </Dialog>}
   </>
 }
 
-function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel = '➕ Adicionar tarefa' }) {
+function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel = 'Adicionar tarefa' }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [date, setDate] = useState('')
@@ -498,14 +603,14 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
   }
 
   return <>
-    <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}>{buttonLabel}</button>
+    <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> {buttonLabel}</IconText></button>
     {dialogOpen && <Dialog title={directoryId ? 'Adicionar tarefa ao diretório' : 'Adicionar tarefa solta'} onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={submit}>
         <label>Nova tarefa<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
         <label>Data (opcional)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
         {date && <label>Hora<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>}
         {error && <p className="error">{error}</p>}
-        <button type="submit">✅ Salvar tarefa</button>
+        <button type="submit"><IconText icon={Check}> Salvar tarefa</IconText></button>
       </form>
     </Dialog>}
   </>
@@ -579,32 +684,32 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
   return <article className="project-card" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div>
-        <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><span className={projectExpanded ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button><span aria-hidden="true">📁 </span>{project.title}</h2>
+        <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon icon-tone-amber" aria-hidden="true" />{project.title}</h2>
         <p>{project.description || project.category.name}</p>
       </div>
-      <button type="button" className="project-action-button" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true) }}>⚙️ Gerenciar projeto</button>
+      <button type="button" className="project-action-button" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true) }}><IconText icon={Settings}> Gerenciar projeto</IconText></button>
     </div>
     <div id={`project-content-${project.id}`} className="project-content" hidden={!projectExpanded}>
-      {project.directories.length > 0 && <div className="project-section-heading"><h3><span aria-hidden="true">🗂️ </span>Diretórios</h3></div>}
+      {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Diretórios</IconText></h3></div>}
       {project.directories.map((directory) => <section key={directory.id} className="project-directory">
         <div className="project-directory-heading">
-          <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><span className={expandedDirectories[directory.id] ? 'disclosure-arrow expanded' : 'disclosure-arrow'} aria-hidden="true">▶</span></button> {directory.name} <small>({directory.tasks.length})</small></h4>
-          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="➕ Tarefa" />
+          <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small>({directory.tasks.length})</small></h4>
+          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="Tarefa" />
         </div>
         {expandedDirectories[directory.id] && <>
           {directory.tasks.length ? <ul className="project-task-list">{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</ul> : <p>Este diretório ainda está vazio.</p>}
         </>}
       </section>)}
-      <div className="project-section-heading"><h3><span aria-hidden="true">📌 </span>Tarefas soltas</h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
+      <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas soltas</IconText></h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
       {project.tasks.length ? <ul className="project-task-list">{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</ul> : <p>Ainda não há tarefas soltas.</p>}
-      <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}>🗂️ Criar diretório</button></div>
+      <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Criar diretório</IconText></button></div>
     </div>
     {error && <p className="error">{error}</p>}
     {directoryDialogOpen && <Dialog title="Criar diretório" onClose={() => setDirectoryDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createDirectory}>
         <label>Nome do diretório<input required maxLength={100} autoFocus value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
         {error && <p className="error">{error}</p>}
-        <button type="submit">✅ Criar diretório</button>
+        <button type="submit"><IconText icon={Check}> Criar diretório</IconText></button>
       </form>
     </Dialog>}
     {projectDialogOpen && <Dialog title={`Gerenciar projeto: ${project.title}`} onClose={() => setProjectDialogOpen(false)}>
@@ -612,8 +717,12 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
         <label>Status do projeto<select value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
         {error && <p className="error">{error}</p>}
         <div className="project-dialog-actions">
-          <button type="button" className="project-archive-button" onClick={updateProjectArchive}>{project.is_archived ? '↩️ Restaurar projeto' : '📦 Arquivar projeto'}</button>
-          <button type="submit">✅ Salvar status</button>
+          <button type="button" className="project-archive-button" onClick={updateProjectArchive}>
+            {project.is_archived
+              ? <IconText icon={ArchiveRestore}> Restaurar projeto</IconText>
+              : <IconText icon={Archive}> Arquivar projeto</IconText>}
+          </button>
+          <button type="submit"><IconText icon={Check}> Salvar status</IconText></button>
         </div>
       </form>
     </Dialog>}
@@ -668,7 +777,7 @@ function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProject
   }
 
   return <main className="projects-view">
-    <div className="projects-page-heading"><h1><span aria-hidden="true">🚀 </span>Projetos</h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}>✨ Criar novo projeto</button>}</div>
+    <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
       <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Ativos</button>
       <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Arquivados</button>
@@ -681,7 +790,7 @@ function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProject
         <label>Descrição (opcional)<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
         <label>Categoria<select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
         {error && <p className="error">{error}</p>}
-        <button type="submit">✅ Criar projeto</button>
+        <button type="submit"><IconText icon={Check}> Criar projeto</IconText></button>
       </form>
     </Dialog>}
   </main>
@@ -776,9 +885,46 @@ function App() {
     tasks: visibleTasks.filter((task) => groupBy === 'status' ? task.status === group.id : task.category.name === group.id),
   }))
 
-  return <div className="app"><header><strong><span aria-hidden="true">🧠 </span>Cortex</strong><nav aria-label="Navegação principal"><button className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}>🏠 Início</button><button className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}>📋 Quadro</button><button className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}>🚀 Projetos</button><button onClick={showSummary}>📊 Resumo</button></nav></header>
-    {summary && <aside className="summary"><button onClick={() => setSummary(null)}>✖ Fechar</button><h2>📊 Resumo do dia</h2><p>📅 Hoje: {summary.today}</p><p>⚠️ Atrasadas: {summary.overdue}</p><p>⏭️ Próximas: {summary.upcoming}</p><p>🔥 Alta prioridade: {summary.high_priority}</p><p>⏱️ Tempo hoje: {summary.estimated_minutes_today} min</p></aside>}
-    {page === 'capture' ? <main className="home-view"><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView /></main> : page === 'projects' ? <ProjectsView categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} onStartTask={startProjectTask} /> : <main><div className="board-toolbar"><h1><span aria-hidden="true">📋 </span>Quadro</h1><label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}><option value="relevant">📅 Hoje e atrasadas</option><option value="all">🗂️ Todas as tarefas</option></select></label><label>Projeto<select value={boardProjectId} onChange={(event) => { setBoardProjectId(event.target.value); setGroupBy('status') }}><option value="">Todos os projetos</option>{projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}</select></label><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>↔️ Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
+  return <div className="app">
+    <header>
+      <strong><IconText icon={Brain}> Cortex</IconText></strong>
+      <nav aria-label="Navegação principal">
+        <button className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}><IconText icon={House}> Início</IconText></button>
+        <button className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}><IconText icon={LayoutDashboard}> Quadro</IconText></button>
+        <button className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}><IconText icon={FolderKanban}> Projetos</IconText></button>
+        <button onClick={showSummary}><IconText icon={ChartColumn}> Resumo</IconText></button>
+      </nav>
+    </header>
+    {summary && <aside className="summary">
+      <button className="summary-close" onClick={() => setSummary(null)}><IconText icon={X}> Fechar</IconText></button>
+      <h2><IconText icon={ChartColumn}> Resumo do dia</IconText></h2>
+      <p><IconText icon={CalendarDays}> Hoje:</IconText> {summary.today}</p>
+      <p><IconText icon={TriangleAlert}> Atrasadas:</IconText> {summary.overdue}</p>
+      <p><IconText icon={Clock3}> Próximas:</IconText> {summary.upcoming}</p>
+      <p><IconText icon={Flame}> Alta prioridade:</IconText> {summary.high_priority}</p>
+      <p><IconText icon={Timer}> Tempo hoje:</IconText> {summary.estimated_minutes_today} min</p>
+    </aside>}
+    {page === 'capture'
+      ? <main className="home-view"><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView /></main>
+      : page === 'projects'
+        ? <ProjectsView categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} onStartTask={startProjectTask} />
+        : <main>
+          <div className="board-toolbar">
+            <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
+            <label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}>
+              <option value="relevant">Hoje e atrasadas</option>
+              <option value="all">Todas as tarefas</option>
+            </select></label>
+            <label>Projeto<select value={boardProjectId} onChange={(event) => { setBoardProjectId(event.target.value); setGroupBy('status') }}>
+              <option value="">Todos os projetos</option>
+              {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
+            </select></label>
+            <button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}><IconText icon={ArrowLeftRight}> Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</IconText></button>
+          </div>
+          <DndContext onDragEnd={handleDragEnd}>
+            <div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div>
+          </DndContext>
+        </main>}
   </div>
 }
 

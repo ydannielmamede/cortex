@@ -52,6 +52,7 @@ main, .capture { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
 .home-calendar { min-width: 0; }
 .home-calendar .board-toolbar { align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
 .home-calendar .board-toolbar h1 { margin: 0; }
+.home-calendar .calendar-period-title { margin: 4px auto 0 0; color: #334155; font-size: 18px; font-weight: 650; text-transform: capitalize; }
 .home-calendar .board-toolbar > .calendar-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .home-calendar .calendar-controls button { min-height: 36px; padding: 6px 10px; }
 .home-calendar .calendar-controls .calendar-nav-button { width: 36px; padding: 0; font-size: 22px; line-height: 1; }
@@ -270,6 +271,7 @@ textarea { min-height: 180px; resize: vertical; }
   .capture-meta .organize-button:hover:not(:disabled) { color: white; border-color: #4f46e5; background: #4f46e5; }
   .capture-meta .organize-button:hover:not(:disabled) { background: #4338ca; }
   .home-calendar .calendar-controls .calendar-today-button { color: #e2e8f0; background: #1e293b; }
+  .home-calendar .calendar-period-title { color: #e2e8f0; }
   .project-action-button.primary,
   .project-dialog-form button,
   .project-task-start-button { color: #c7d2fe; background: #312e81; }

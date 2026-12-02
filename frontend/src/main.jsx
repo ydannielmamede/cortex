@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
+import { ptBR } from 'date-fns/locale'
 import {
   Archive,
   ArchiveRestore,
@@ -338,7 +339,10 @@ function CalendarView() {
         : addDays(current, direction))
   }
 
-  return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><div className="calendar-controls">
+  const formattedMonth = format(month, 'MMMM yyyy', { locale: ptBR })
+  const periodTitle = formattedMonth.charAt(0).toLocaleUpperCase('pt-BR') + formattedMonth.slice(1)
+
+  return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><h2 className="calendar-period-title">{periodTitle}</h2><div className="calendar-controls">
       <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
       <button type="button" className="calendar-today-button" onClick={() => setMonth(new Date())}>Hoje</button>
       <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período"><ChevronRight className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
@@ -351,7 +355,7 @@ function CalendarView() {
     <div className={`calendar ${view}`}>{days.map((day) => {
       const isToday = format(day, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd')
       return <section key={day.toISOString()} className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}`} aria-current={isToday ? 'date' : undefined}>
-        <h3>{format(day, 'EEE d')}{isToday && <span className="today-label">Hoje</span>}</h3>
+        <h3>{`${format(day, 'EEEE', { locale: ptBR }).slice(0, 3).replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))} ${format(day, 'd')}`}{isToday && <span className="today-label">Hoje</span>}</h3>
         {occurrences.filter((item) => item.occurrence_date === format(day, 'yyyy-MM-dd')).map((item) => <article key={item.id}>{item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}</article>)}
       </section>
     })}</div>

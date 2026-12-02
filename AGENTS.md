@@ -1,0 +1,68 @@
+# Instruções para agentes do Cortex
+
+## Contexto e comunicação
+
+- O Cortex é um app pessoal de tarefas, em português, para um único usuário.
+- Responda em português claro. O usuário está aprendendo Python, desenvolvimento web, Docker e deploy.
+- Para tarefas de implementação, explique as decisões e, ao concluir cada etapa, inclua como testar e um resumo didático. Para Docker, Compose, variáveis de ambiente e comandos operacionais, explique o que cada bloco faz.
+- Mudanças maiores devem começar com um plano curto e a estrutura afetada; peça aprovação antes de alterar código. Em mudanças pequenas, localizadas e já especificadas pelo usuário, implemente sem criar burocracia.
+- Preserve alterações preexistentes no worktree. Não reverta mudanças que não fazem parte da solicitação.
+
+## Arquitetura e organização
+
+- Backend: FastAPI em `backend/app/`, Python, SQLAlchemy 2.x, Pydantic e migrações Alembic em `migrations/`.
+- Frontend: React/Vite em `frontend/`; use componentes e CSS simples, `dnd-kit` para arrastar e soltar e `date-fns` para operações de calendário.
+- Mantenha a lógica de negócio reutilizável em serviços de `backend/app/services/`, separada dos endpoints HTTP.
+- Todas as rotas REST pertencem a `/api/v1`. Registre rotas concretas antes do fallback do frontend; o fallback não pode capturar caminhos `/api`.
+- Em produção, o FastAPI serve o build `frontend/dist`. Em desenvolvimento, o proxy do Vite encaminha `/api` ao backend; não introduza CORS sem uma necessidade arquitetural concreta.
+- O deploy usa um único serviço Compose (`app`) e um Dockerfile multi-stage: Node compila o frontend; Python executa o app final. Preserve compatibilidade ARM64 e o worker Uvicorn único.
+
+## Persistência e dados
+
+- Use Alembic para toda alteração de schema; não dependa de `create_all()` para atualizar bancos existentes.
+- SQLite deve manter WAL e `busy_timeout=5000`. Volumes devem montar a pasta inteira do banco para preservar os arquivos auxiliares WAL/SHM.
+- Nunca copie o arquivo `.db` ativo com `cp`. Gere backups pela API `sqlite3.Connection.backup()` e documente como restaurá-los.
+- Prazo sem valor significa “sem prazo”; não invente uma data para preencher o campo.
+- Projetos são tarefas principais sem prazo, mantidas abertas até o usuário concluir o projeto explicitamente. Tarefas de projeto são criadas e vinculadas manualmente; concluir todas as tarefas vinculadas não conclui o projeto.
+- Tarefas recorrentes têm ocorrências independentes e geração idempotente, protegida por unicidade `(rule_id, occurrence_date)`. Editar uma ocorrência não deve alterar a regra; editar uma regra deve preservar ocorrências concluídas e alterar somente as futuras não concluídas.
+- O quadro inicia em “Hoje e atrasadas”, oferece opção para ver todas as tarefas e mantém tarefas sem prazo na visão Projetos quando forem projetos.
+- Tarefas não concluídas de prioridade alta podem ser remanejadas diariamente após vencer o prazo, preservando o horário; prioridades média e baixa permanecem atrasadas. Alterações manuais de prazo devem limpar o marcador de remanejamento automático.
+- Datas relativas, fuso, cálculos, filtros, ordenação e resumos numéricos são determinísticos e pertencem ao código, não ao modelo.
+
+## Segurança e configuração
+
+- Nunca leia em voz alta, registre em logs, exponha em respostas ou grave no Git credenciais e valores sensíveis de `.env`. Não coloque chaves no frontend.
+- `.env` é local e deve permanecer ignorado pelo Git. Mantenha apenas exemplos seguros em `.env.example`.
+- A senha de login deve ser armazenada como hash Argon2 ou bcrypt, nunca em texto puro. Em Compose, hashes com `$` precisam de tratamento correto; valide com `docker compose config` sem divulgar valores do hash.
+- A autenticação web usa cookie HttpOnly, SameSite=Lax e Secure sob HTTPS. A API também pode aceitar Bearer pela mesma dependência de autenticação.
+- O Tailscale é a camada de rede de acesso. Não exponha a aplicação à internet pública. Se houver proxy HTTPS, configure corretamente os cabeçalhos de proxy confiável e cookies Secure.
+- Não inclua tokens de calendário, cookies, senhas, cabeçalhos Authorization ou corpos sensíveis em logs, capturas de tela ou exemplos.
+
+## Comportamento da IA de tarefas
+
+- A integração de IA é exclusivamente no backend. Use `AI_BASE_URL`, `AI_API_KEY` e `AI_MODEL`; nunca compile esses valores no frontend.
+- Uma chamada por captura, prompt curto, temperatura baixa, timeout explícito, limite generoso de saída e no máximo uma nova tentativa.
+- Limite de entrada da captura: 4.000 caracteres, validado tanto na interface quanto no backend.
+- Exija objeto raiz JSON (`{"tasks": [...]}`), limpe cercas Markdown e texto extra antes de validar com Pydantic. Trate resposta truncada e resposta inválida com erros claros; permita continuar manualmente sem IA.
+- O modelo interpreta texto e sugere dados estruturados. O código valida os dados e executa toda regra determinística.
+- Um objetivo amplo como “trabalhar no projeto X” deve ser apresentado como projeto sem prazo e sem subtarefas inventadas. A pessoa define e vincula as próximas tarefas manualmente.
+- Nunca dependa de resposta real do provedor nos testes unitários. Simule a integração; chamadas reais são testes manuais de diagnóstico e não devem exibir credenciais ou respostas sensíveis.
+
+## Qualidade e validação
+
+- Antes de editar, procure padrões existentes e leia os arquivos afetados. Faça mudanças cirúrgicas e preserve o estilo atual.
+- Adicione ou atualize testes para o comportamento alterado. Prefira testes focados e execute também o build do frontend quando ele for afetado.
+- Testes da API devem usar banco e credenciais isolados; não devem operar no banco persistente nem depender do `.env` pessoal.
+- Verifique rotas, permissões, limites e erros no comportamento real, não somente se o código compila.
+- Execute validações apropriadas antes de concluir:
+
+  ```bash
+  .venv/bin/python -m pytest
+  cd frontend && npm run build
+  docker compose config
+  ```
+
+  Execute apenas os comandos relevantes para a mudança; `docker compose config` é especialmente importante ao alterar Compose ou variáveis de ambiente.
+- Não aplique correções automáticas abrangentes de dependências sem necessidade e sem explicar o impacto.
+- Atualize o README em português quando houver mudança de comandos, configuração, fluxo ou comportamento visível para o usuário.
+

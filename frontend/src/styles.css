@@ -26,8 +26,11 @@ textarea { min-height: 180px; resize: vertical; }
 .task-card { position: relative; background: white; border-radius: 9px; padding: 12px; margin-bottom: 10px; box-shadow: 0 2px 8px #0001; }
 .task-card h3 { margin: 0 32px 6px 0; }
 .task-card p { color: #64748b; }
+.task-deadline.overdue { color: #b91c1c; font-weight: 600; }
+.rescheduled-badge { display: inline-block; border-radius: 999px; background: #fef3c7; color: #92400e !important; padding: 4px 8px; font-size: 12px; }
 .drag-handle { position: absolute; right: 8px; top: 8px; border: 0; background: #eef2ff; border-radius: 6px; touch-action: none; }
 .quick-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.board-toolbar label { display: flex; align-items: center; gap: 8px; }
 .summary { position: fixed; right: 16px; top: 64px; z-index: 20; width: min(320px, calc(100vw - 32px)); background: white; border: 1px solid #dde3ef; border-radius: 12px; box-shadow: 0 12px 40px #0002; padding: 16px; }
 .summary button { float: right; }
 .calendar { display: grid; border: 1px solid #dde3ef; background: white; }

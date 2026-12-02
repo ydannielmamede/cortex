@@ -1,5 +1,5 @@
+import asyncio
 from contextlib import asynccontextmanager
-from datetime import datetime
 
 from pathlib import Path
 
@@ -16,6 +16,7 @@ from backend.app.api.v1.recurrence import router as recurrence_router
 from backend.app.core.config import settings
 from backend.app.db.session import SessionLocal
 from backend.app.models.models import Category
+from backend.app.services.task_scheduling import local_now, reschedule_overdue_high_priority_tasks
 
 
 INITIAL_CATEGORIES = {
@@ -40,14 +41,31 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
-    from backend.app.models.models import RecurrenceRule
     from backend.app.services.recurrence import generate_all_occurrences
-    db = SessionLocal()
+
+    async def maintain_tasks():
+        generated_for = None
+        while True:
+            now = local_now()
+            db = SessionLocal()
+            try:
+                reschedule_overdue_high_priority_tasks(db, now)
+                if generated_for != now.date():
+                    generate_all_occurrences(db, now.date())
+                    generated_for = now.date()
+            finally:
+                db.close()
+            await asyncio.sleep(60)
+
+    maintenance_task = asyncio.create_task(maintain_tasks())
     try:
-        generate_all_occurrences(db, datetime.now().date())
+        yield
     finally:
-        db.close()
-    yield
+        maintenance_task.cancel()
+        try:
+            await maintenance_task
+        except asyncio.CancelledError:
+            pass
 
 
 app = FastAPI(title="Cortex", lifespan=lifespan)

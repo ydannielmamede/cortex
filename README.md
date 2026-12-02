@@ -50,6 +50,8 @@ O Vite encaminha `/api` ao backend em `127.0.0.1:8000`. O frontend usa login por
 
 O build de produção é gerado por `npm run build` dentro de `frontend/`; o FastAPI serve `frontend/dist/index.html` para caminhos que não sejam `/api` nem arquivos existentes.
 
+No quadro, a visualização inicial mostra tarefas de hoje e tarefas em atraso; o seletor **Mostrar** permite exibir todas. É possível alterar o prazo diretamente no cartão. Tarefas de prioridade alta não concluídas são remanejadas para o dia seguinte depois que o horário do prazo passa, repetindo diariamente até a conclusão. Tarefas de prioridade média ou baixa permanecem atrasadas. O serviço verifica os prazos em segundo plano e também ao carregar a lista de tarefas.
+
 ## Recorrência e calendário
 
 Regras recorrentes podem ser diárias, em dias específicos da semana, semanais, mensais ou a cada N dias. O backend gera uma janela de 60 dias e usa a restrição única `(rule_id, occurrence_date)` para evitar duplicatas. Ocorrências podem ser editadas individualmente; editar a regra substitui somente ocorrências futuras ainda não concluídas.

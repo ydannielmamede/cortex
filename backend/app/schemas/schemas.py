@@ -56,6 +56,7 @@ class TaskOut(BaseModel):
     status: TaskStatus
     created_at: datetime
     completed_at: datetime | None
+    auto_rescheduled_at: datetime | None = None
     subtasks: list[SubtaskOut] = Field(default_factory=list)
 
 

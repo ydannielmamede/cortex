@@ -38,24 +38,47 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
         end_date = datetime.strptime(end, "%Y-%m-%d").date()
     except ValueError:
         raise HTTPException(422, "Datas devem usar YYYY-MM-DD")
+    if end_date < start_date:
+        raise HTTPException(422, "A data final não pode ser anterior à data inicial")
+
     occurrences = db.query(TaskOccurrence).filter(
         TaskOccurrence.occurrence_date >= start_date,
         TaskOccurrence.occurrence_date <= end_date,
     ).order_by(TaskOccurrence.occurrence_date).all()
+
+    recurring_task_ids = {
+        rule.task_id
+        for rule in db.query(RecurrenceRule.task_id).all()
+    }
     result = []
+    tasks = db.query(Task).filter(Task.due_at.is_not(None)).all()
+    for task in tasks:
+        if task.id in recurring_task_ids or task.due_at.date() < start_date or task.due_at.date() > end_date:
+            continue
+        result.append({
+            "id": f"task-{task.id}",
+            "task_id": task.id,
+            "title": task.title,
+            "occurrence_date": task.due_at.date().isoformat(),
+            "time": task.due_at.strftime("%H:%M") if task.due_at.hour or task.due_at.minute else None,
+            "completed": task.status.value == "Concluído",
+            "status": task.status.value,
+        })
+
     for occurrence in occurrences:
         rule = db.get(RecurrenceRule, occurrence.rule_id)
         task = db.get(Task, rule.task_id)
         result.append({
-            "id": occurrence.id,
+            "id": f"occurrence-{occurrence.id}",
             "rule_id": occurrence.rule_id,
             "task_id": task.id,
             "title": occurrence.title_override or task.title,
             "occurrence_date": occurrence.occurrence_date.isoformat(),
+            "time": occurrence.due_override.strftime("%H:%M") if occurrence.due_override else None,
             "completed": occurrence.completed,
             "status": occurrence.status_override or task.status.value,
         })
-    return result
+    return sorted(result, key=lambda item: (item["occurrence_date"], item["time"] or "", item["title"].casefold()))
 
 
 @router.patch("/occurrences/{occurrence_id}", dependencies=[Depends(require_auth)])

@@ -7,12 +7,14 @@ from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import Category, Task, TaskPriority, TaskStatus
 from backend.app.schemas.schemas import TaskCreate, TaskOut, TaskUpdate
+from backend.app.services.task_scheduling import reschedule_overdue_high_priority_tasks
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
 
 @router.get("", response_model=list[TaskOut], dependencies=[Depends(require_auth)])
 def list_tasks(db: Session = Depends(get_db)):
+    reschedule_overdue_high_priority_tasks(db)
     return db.query(Task).order_by(Task.created_at.desc()).all()
 
 
@@ -53,6 +55,8 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     changes = payload.model_dump(exclude_unset=True)
     if "category_id" in changes and not db.get(Category, changes["category_id"]):
         raise HTTPException(404, "Categoria não encontrada")
+    if "due_at" in changes:
+        task.auto_rescheduled_at = None
     for field, value in changes.items():
         setattr(task, field, value)
     if task.status.value == "Concluído" and task.completed_at is None:

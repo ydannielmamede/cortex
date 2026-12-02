@@ -39,16 +39,36 @@ function Column({ id, title, children }) {
 }
 
 function TaskCard({ task, categories, onUpdate }) {
+  const [error, setError] = useState('')
   const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: String(task.id), data: task })
   const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
+  const dueDate = task.due_at?.slice(0, 10)
+  const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
+
+  async function save(patch) {
+    setError('')
+    try {
+      await onUpdate(task.id, patch)
+    } catch (saveError) {
+      setError(saveError.message)
+    }
+  }
+
   return <article ref={setNodeRef} style={style} className="task-card">
     <button className="drag-handle" {...listeners} {...attributes} aria-label="Arrastar tarefa">⠿</button>
     <h3>{task.title}</h3>
     {task.description && <p>{task.description}</p>}
+    {task.due_at && <p className={overdue ? 'task-deadline overdue' : 'task-deadline'}>{overdue ? 'Atrasada · ' : 'Prazo · '}{dueDate} {task.due_at.slice(11, 16)}</p>}
+    {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
     <div className="quick-controls">
-      <label>Status<select value={task.status} onChange={(event) => onUpdate(task.id, { status: event.target.value })}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
-      <label>Categoria<select value={task.category.name} onChange={(event) => onUpdate(task.id, { category_id: categories.find((category) => category.name === event.target.value)?.id })}>{categories.map((category) => <option key={category.id}>{category.name}</option>)}</select></label>
+      <label>Status<select value={task.status} onChange={(event) => save({ status: event.target.value })}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+      <label>Categoria<select value={task.category.name} onChange={(event) => save({ category_id: categories.find((category) => category.name === event.target.value)?.id })}>{categories.map((category) => <option key={category.id}>{category.name}</option>)}</select></label>
+      <label>Remanejar prazo<input aria-label={`Remanejar prazo de ${task.title}`} type="date" value={dueDate || ''} onChange={(event) => {
+        const time = task.due_at?.slice(11, 16) || '09:00'
+        save({ due_at: event.target.value ? `${event.target.value}T${time}:00` : null })
+      }} /></label>
     </div>
+    {error && <p className="error">{error}</p>}
   </article>
 }
 
@@ -112,7 +132,7 @@ function CalendarView() {
   const days = eachDayOfInterval({ start, end })
 
   return <main><div className="board-toolbar"><h1>Calendário</h1><div><button onClick={() => setMonth(view === 'month' ? addDays(month, -30) : addDays(month, -7))}>Anterior</button><button onClick={() => setMonth(new Date())}>Hoje</button><button onClick={() => setMonth(view === 'month' ? addDays(month, 30) : addDays(month, 7))}>Próximo</button><button onClick={() => setView((current) => current === 'month' ? 'week' : 'month')}>{view === 'month' ? 'Semana' : 'Mês'}</button></div></div>
-    <div className={view === 'month' ? 'calendar month' : 'calendar week'}>{days.map((day) => <section key={day.toISOString()} className={'calendar-day ' + (!isSameMonth(day, month) ? 'muted' : '')}><h3>{format(day, 'EEE d')}</h3>{occurrences.filter((item) => item.occurrence_date === format(day, 'yyyy-MM-dd')).map((item) => <article key={item.id}>{item.title}{item.completed ? ' ✓' : ''}</article>)}</section>)}</div>
+    <div className={view === 'month' ? 'calendar month' : 'calendar week'}>{days.map((day) => <section key={day.toISOString()} className={'calendar-day ' + (!isSameMonth(day, month) ? 'muted' : '')}><h3>{format(day, 'EEE d')}</h3>{occurrences.filter((item) => item.occurrence_date === format(day, 'yyyy-MM-dd')).map((item) => <article key={item.id}>{item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}</article>)}</section>)}</div>
   </main>
 }
 
@@ -121,6 +141,7 @@ function App() {
   const [tasks, setTasks] = useState([])
   const [categories, setCategories] = useState([])
   const [groupBy, setGroupBy] = useState('status')
+  const [boardScope, setBoardScope] = useState('relevant')
   const [summary, setSummary] = useState(null)
   const [page, setPage] = useState('capture')
 
@@ -156,10 +177,22 @@ function App() {
   const groups = groupBy === 'status'
     ? STATUSES.map((name) => ({ id: name, title: name, tasks: tasks.filter((task) => task.status === name) }))
     : categories.map((category) => ({ id: category.name, title: category.name, tasks: tasks.filter((task) => task.category.name === category.name) }))
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const visibleTasks = boardScope === 'all'
+    ? tasks
+    : tasks.filter((task) => {
+      if (!task.due_at) return false
+      const dueDate = task.due_at.slice(0, 10)
+      return dueDate === today || (dueDate < today && task.status !== 'Concluído')
+    })
+  const visibleGroups = groups.map((group) => ({
+    ...group,
+    tasks: visibleTasks.filter((task) => groupBy === 'status' ? task.status === group.id : task.category.name === group.id),
+  }))
 
   return <div className="app"><header><strong>Cortex</strong><nav><button onClick={() => setPage('capture')}>Capturar</button><button onClick={() => setPage('board')}>Quadro</button><button onClick={() => setPage('calendar')}>Calendário</button><button onClick={showSummary}>Resumo</button></nav></header>
     {summary && <aside className="summary"><button onClick={() => setSummary(null)}>Fechar</button><h2>Resumo do dia</h2><p>Hoje: {summary.today}</p><p>Atrasadas: {summary.overdue}</p><p>Próximas: {summary.upcoming}</p><p>Alta prioridade: {summary.high_priority}</p><p>Tempo hoje: {summary.estimated_minutes_today} min</p></aside>}
-    {page === 'capture' ? <Capture categories={categories} onSaved={load} /> : page === 'calendar' ? <CalendarView /> : <main><div className="board-toolbar"><h1>Quadro</h1><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{groups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
+    {page === 'capture' ? <Capture categories={categories} onSaved={load} /> : page === 'calendar' ? <CalendarView /> : <main><div className="board-toolbar"><h1>Quadro</h1><label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}><option value="relevant">Hoje e atrasadas</option><option value="all">Todas as tarefas</option></select></label><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
   </div>
 }
 

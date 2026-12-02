@@ -54,9 +54,10 @@ function TaskCard({ task, categories, onUpdate }) {
     }
   }
 
-  return <article ref={setNodeRef} style={style} className="task-card">
+  return <article ref={setNodeRef} style={{ ...style, '--category-color': task.category.color }} className="task-card">
     <button className="drag-handle" {...listeners} {...attributes} aria-label="Arrastar tarefa">⠿</button>
     <h3>{task.title}</h3>
+    <span className="category-badge">{task.category.name}</span>
     {task.description && <p>{task.description}</p>}
     {task.due_at && <p className={overdue ? 'task-deadline overdue' : 'task-deadline'}>{overdue ? 'Atrasada · ' : 'Prazo · '}{dueDate} {task.due_at.slice(11, 16)}</p>}
     {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
@@ -188,7 +189,7 @@ function ProjectCard({ project, onRefresh }) {
     }
   }
 
-  return <article className="project-card">
+  return <article className="project-card" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div><h2>{project.title}</h2><p>{project.description || project.category.name}</p></div>
       <label>Status do projeto<select value={project.status} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>

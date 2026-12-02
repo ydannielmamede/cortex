@@ -62,6 +62,8 @@ Regras recorrentes podem ser diárias, em dias específicos da semana, semanais,
 
 A tela inicial reúne a captura rápida e o calendário mensal/semanal, sempre empilhados, com o calendário abaixo da captura em qualquer tamanho de tela. A data atual fica destacada e identificada como **Hoje**. Em telas menores, o calendário pode rolar horizontalmente quando necessário. As outras opções de navegação abrem o quadro e os projetos. O calendário é feito com date-fns.
 
+A interface adapta o quadro para três colunas em telas largas, duas em telas intermediárias e uma coluna em celulares. Navegação, formulários de prévia e telas de projetos se reorganizam para caber em telas estreitas; janelas de edição ocupam a largura disponível e ficam acessíveis também em celulares.
+
 ## Docker e Raspberry Pi
 
 Na arquitetura ARM64, todos os serviços usam uma única imagem que contém o frontend compilado e o FastAPI:

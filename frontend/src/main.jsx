@@ -79,6 +79,12 @@ function IconText({ icon: Icon, children }) {
   return <span className="icon-text"><Icon className={`ui-icon icon-tone-${tone}`} aria-hidden="true" />{label}</span>
 }
 
+function SpinnerIcon({ tone = '' }) {
+  return <m.span className="spinning-icon" animate={{ rotate: 360 }} transition={motionTransitions.spinner} aria-hidden="true">
+    <LoaderCircle className={`ui-icon ${tone}`} />
+  </m.span>
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
@@ -369,7 +375,7 @@ function Capture({ categories, onSaved }) {
       <span className="capture-counter" aria-label={`${text.length} de 4000 caracteres`}>{text.length}/4000</span>
       <button className="organize-button" onClick={organize} disabled={loading || !text.trim()} aria-busy={loading}>
         {loading
-          ? <span role="status"><LoaderCircle className="ui-icon icon-tone-violet spinning-icon" aria-hidden="true" /> Organizando...</span>
+          ? <span role="status"><SpinnerIcon tone="icon-tone-violet" /> Organizando...</span>
           : <IconText icon={Sparkles}> Organizar com IA</IconText>}
       </button>
     </div>
@@ -560,7 +566,7 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
         <label>Hora (opcional)<input type="time" value={newTaskTime} onChange={(event) => setNewTaskTime(event.target.value)} /></label>
         {taskError && <p className="error">{taskError}</p>}
         <button type="submit" disabled={savingTask || !newTaskCategoryId}>
-          {savingTask ? <><LoaderCircle className="ui-icon spinning-icon" aria-hidden="true" /> Salvando...</> : <IconText icon={Check}> Salvar tarefa</IconText>}
+          {savingTask ? <><SpinnerIcon /> Salvando...</> : <IconText icon={Check}> Salvar tarefa</IconText>}
         </button>
       </form>
     </Dialog>
@@ -810,7 +816,7 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
         <button type="button" className="project-task-start-button" onClick={startTask}><IconText icon={Play}> Iniciar tarefa</IconText></button>
         <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deletingTask}>
           {deletingTask
-            ? <><LoaderCircle className="ui-icon icon-tone-red spinning-icon" aria-hidden="true" /> Excluindo...</>
+            ? <><SpinnerIcon tone="icon-tone-red" /> Excluindo...</>
             : <IconText icon={Trash2}> Excluir tarefa</IconText>}
         </button>
       </div>
@@ -1155,7 +1161,7 @@ function App() {
         </nav>
       </LazyMotion>
     </header>
-    {summary && <aside className="summary">
+    {summary && <m.aside className="summary" variants={motionVariants.summary} initial="initial" animate="animate">
       <button className="summary-close" onClick={() => setSummary(null)}><IconText icon={X}> Fechar</IconText></button>
       <h2><IconText icon={ChartColumn}> Resumo do dia</IconText></h2>
       <p><IconText icon={CalendarDays}> Hoje:</IconText> <AnimatedCount value={summary.today} /></p>
@@ -1163,7 +1169,7 @@ function App() {
       <p><IconText icon={Clock3}> Próximas:</IconText> <AnimatedCount value={summary.upcoming} /></p>
       <p><IconText icon={Flame}> Alta prioridade:</IconText> <AnimatedCount value={summary.high_priority} /></p>
       <p><IconText icon={Timer}> Tempo hoje:</IconText> <AnimatedCount value={summary.estimated_minutes_today} /> min</p>
-    </aside>}
+    </m.aside>}
     <AnimatePresence mode="wait" initial={false}>
     {page === 'capture'
       ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} categories={categories} onUpdate={updateTask} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></m.main>

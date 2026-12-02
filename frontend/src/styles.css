@@ -30,7 +30,16 @@ textarea { min-height: 180px; resize: vertical; }
 .project-heading p { color: #64748b; }
 .project-heading label { display: grid; gap: 5px; min-width: 180px; }
 .project-task-list { list-style: none; margin: 0 0 16px; padding: 0; }
-.project-task-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #eef2f7; }
+.project-task-list > li { display: block; padding: 8px 0; border-bottom: 1px solid #eef2f7; }
+.project-task-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.project-task-actions { display: flex; align-items: center; gap: 8px; }
+.expand-task-button { border: 0; border-radius: 6px; background: #eef2ff; color: #3730a3; padding: 7px 9px; white-space: nowrap; }
+.child-task-panel { margin: 10px 0 2px 18px; padding: 10px; border-left: 3px solid #c7d2fe; background: #f8faff; border-radius: 0 8px 8px 0; }
+.child-task-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.child-task-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid #e6eaf2; }
+.child-task-form { display: flex; align-items: end; gap: 8px; }
+.child-task-form label { display: grid; flex: 1; gap: 5px; }
+.child-task-form button { border: 0; border-radius: 8px; background: #4f46e5; color: white; padding: 9px 12px; }
 .project-task-title { display: inline-flex; align-items: baseline; gap: 3px; }
 .project-task-list li.completed .project-task-title > span:last-of-type { color: #64748b; text-decoration: line-through; text-decoration-thickness: 2px; }
 .completed-indicator { color: #15803d; font-weight: 800; }
@@ -66,6 +75,8 @@ textarea { min-height: 180px; resize: vertical; }
   .board { grid-template-columns: 1fr; }
   .column { min-height: 160px; }
   .preview article { grid-template-columns: 1fr; }
-  .new-project-form, .project-task-form, .project-heading { align-items: stretch; flex-direction: column; }
+  .new-project-form, .project-task-form, .project-heading, .child-task-form { align-items: stretch; flex-direction: column; }
+  .project-task-row, .child-task-list li { align-items: stretch; flex-direction: column; }
+  .project-task-actions { justify-content: space-between; }
   .quick-controls { grid-template-columns: 1fr; }
 }

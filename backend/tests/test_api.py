@@ -158,6 +158,33 @@ def test_projects_keep_parent_open_and_link_manual_tasks():
         task for task in child_response.json()["tasks"]
         if task["title"] == "Alterar front-end do projeto de testes"
     )
+    assert child["children"] == []
+
+    nested_response = client.post(
+        f"/api/v1/projects/{project['id']}/tasks/{child['id']}/children",
+        headers=headers,
+        json={"title": "Ajustar navegação mobile"},
+    )
+    assert nested_response.status_code == 201
+    refreshed_parent = next(
+        task for task in nested_response.json()["tasks"]
+        if task["id"] == child["id"]
+    )
+    assert refreshed_parent["children"][0]["title"] == "Ajustar navegação mobile"
+
+    too_deep_response = client.post(
+        f"/api/v1/projects/{project['id']}/tasks/{refreshed_parent['children'][0]['id']}/children",
+        headers=headers,
+        json={"title": "Nível não permitido"},
+    )
+    assert too_deep_response.status_code == 404
+
+    move_response = client.patch(
+        f"/api/v1/projects/{project['id']}/tasks/{child['id']}/parent",
+        headers=headers,
+        json={"parent_task_id": project["id"]},
+    )
+    assert move_response.status_code == 404
 
     assert client.patch(
         f"/api/v1/tasks/{child['id']}",
@@ -168,5 +195,58 @@ def test_projects_keep_parent_open_and_link_manual_tasks():
     refreshed = next(item for item in projects if item["id"] == project["id"])
     assert refreshed["status"] == "A fazer"
     assert refreshed["tasks"][0]["status"] == "Concluído"
+    assert refreshed["tasks"][0]["children"][0]["status"] == "A fazer"
 
+    client.delete(f"/api/v1/tasks/{refreshed_parent['children'][0]['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{child['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
+
+
+def test_project_task_can_be_moved_under_another_task_without_changing_status():
+    headers = {"Authorization": f"Bearer {PASSWORD}"}
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"title": "Projeto para reorganizar", "category_id": category["id"]},
+    ).json()
+    parent_result = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Front end"},
+    )
+    parent = parent_result.json()["tasks"][0]
+    child_result = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Adicionar emojis"},
+    )
+    child = next(
+        item for item in child_result.json()["tasks"]
+        if item["title"] == "Adicionar emojis"
+    )
+    client.patch(
+        f"/api/v1/tasks/{child['id']}",
+        headers=headers,
+        json={"status": "Concluído"},
+    )
+
+    moved = client.patch(
+        f"/api/v1/projects/{project['id']}/tasks/{child['id']}/parent",
+        headers=headers,
+        json={"parent_task_id": parent["id"]},
+    )
+    assert moved.status_code == 200
+    refreshed_parent = next(
+        item for item in moved.json()["tasks"]
+        if item["id"] == parent["id"]
+    )
+    assert refreshed_parent["children"][0]["id"] == child["id"]
+    assert refreshed_parent["children"][0]["status"] == "Concluído"
+
+    client.delete(f"/api/v1/tasks/{child['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{parent['id']}", headers=headers)
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)

@@ -77,6 +77,21 @@ class ProjectTaskCreate(BaseModel):
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
 
 
+class ProjectTaskMove(BaseModel):
+    parent_task_id: int
+
+
+class ProjectChildOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    description: str | None
+    priority: TaskPriority
+    due_at: datetime | None
+    estimated_minutes: int
+    status: TaskStatus
+
+
 class ProjectTaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -86,6 +101,7 @@ class ProjectTaskOut(BaseModel):
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus
+    children: list[ProjectChildOut] = Field(default_factory=list, validation_alias="project_tasks")
 
 
 class ProjectOut(BaseModel):

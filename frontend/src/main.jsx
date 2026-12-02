@@ -141,6 +141,9 @@ function ProjectCard({ project, onRefresh }) {
   const [taskTitle, setTaskTitle] = useState('')
   const [taskDate, setTaskDate] = useState('')
   const [taskTime, setTaskTime] = useState('')
+  const [expandedTasks, setExpandedTasks] = useState({})
+  const [childTitles, setChildTitles] = useState({})
+  const [childDates, setChildDates] = useState({})
   const [error, setError] = useState('')
 
   async function addTask(event) {
@@ -189,6 +192,27 @@ function ProjectCard({ project, onRefresh }) {
     }
   }
 
+  async function addChildTask(taskId, event) {
+    event.preventDefault()
+    const title = childTitles[taskId]?.trim()
+    if (!title) return
+    setError('')
+    try {
+      await api(`/api/v1/projects/${project.id}/tasks/${taskId}/children`, {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          due_at: childDates[taskId] ? `${childDates[taskId]}T09:00:00` : null,
+        }),
+      })
+      setChildTitles((current) => ({ ...current, [taskId]: '' }))
+      setExpandedTasks((current) => ({ ...current, [taskId]: true }))
+      await onRefresh()
+    } catch (requestError) {
+      setError(requestError.message)
+    }
+  }
+
   return <article className="project-card" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div><h2><span aria-hidden="true">📁 </span>{project.title}</h2><p>{project.description || project.category.name}</p></div>
@@ -198,8 +222,31 @@ function ProjectCard({ project, onRefresh }) {
     {project.tasks.length === 0 ? <p>Ainda não há tarefas neste projeto.</p> : <ul className="project-task-list">{project.tasks.map((task) => {
       const completed = task.status === 'Concluído'
       return <li key={task.id} className={completed ? 'completed' : ''}>
-      <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
-      <select aria-label={`Status de ${task.title}`} value={task.status} onChange={(event) => setTaskStatus(task.id, event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
+      <div className="project-task-main">
+        <div className="project-task-row">
+          <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
+          <div className="project-task-actions">
+            <button type="button" className="expand-task-button" aria-expanded={Boolean(expandedTasks[task.id])} onClick={() => setExpandedTasks((current) => ({ ...current, [task.id]: !current[task.id] }))}>
+              {expandedTasks[task.id] ? '− Recolher' : `＋ Detalhar (${task.children.length})`}
+            </button>
+            <select aria-label={`Status de ${task.title}`} value={task.status} onChange={(event) => setTaskStatus(task.id, event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
+          </div>
+        </div>
+        {expandedTasks[task.id] && <div className="child-task-panel">
+          {task.children.length > 0 && <ul className="child-task-list">{task.children.map((child) => {
+            const childCompleted = child.status === 'Concluído'
+            return <li key={child.id} className={childCompleted ? 'completed' : ''}>
+              <span className="project-task-title">{childCompleted && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{child.title}</span>{child.due_at && <small> · {child.due_at.slice(0, 10)} {child.due_at.slice(11, 16)}</small>}</span>
+              <select aria-label={`Status de ${child.title}`} value={child.status} onChange={(event) => setTaskStatus(child.id, event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select>
+            </li>
+          })}</ul>}
+          <form className="child-task-form" onSubmit={(event) => addChildTask(task.id, event)}>
+            <label>Tarefa menor<input required maxLength={200} value={childTitles[task.id] || ''} onChange={(event) => setChildTitles((current) => ({ ...current, [task.id]: event.target.value }))} placeholder="Ex.: ajustar navegação mobile" /></label>
+            <label>Data (opcional)<input type="date" value={childDates[task.id] || ''} onChange={(event) => setChildDates((current) => ({ ...current, [task.id]: event.target.value }))} /></label>
+            <button type="submit">➕ Adicionar</button>
+          </form>
+        </div>}
+      </div>
     </li>
     })}</ul>}
     <form className="project-task-form" onSubmit={addTask}>

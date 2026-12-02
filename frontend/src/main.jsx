@@ -238,9 +238,11 @@ function ProjectTaskRow({ project, task, onRefresh, onError }) {
   const completed = task.status === 'Concluído'
   const [dialogOpen, setDialogOpen] = useState(false)
   const [error, setError] = useState('')
+  const [savingStatus, setSavingStatus] = useState(false)
 
   async function setTaskStatus(status) {
     setError('')
+    setSavingStatus(true)
     try {
       await api(`/api/v1/tasks/${task.id}`, {
         method: 'PATCH',
@@ -250,6 +252,8 @@ function ProjectTaskRow({ project, task, onRefresh, onError }) {
     } catch (requestError) {
       setError(requestError.message)
       onError(requestError.message)
+    } finally {
+      setSavingStatus(false)
     }
   }
 
@@ -269,8 +273,23 @@ function ProjectTaskRow({ project, task, onRefresh, onError }) {
 
   return <>
     <li className={completed ? 'completed' : ''}>
-    <span className="project-task-title">{completed && <span className="completed-indicator" aria-label="Concluída">✓ </span>}<span>{task.title}</span>{task.due_at && <small> · {task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}</span>
-      <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}>⚙️ Gerenciar</button>
+      <button
+        type="button"
+        className={completed ? 'task-completion-toggle completed' : 'task-completion-toggle'}
+        onClick={() => setTaskStatus(completed ? 'A fazer' : 'Concluído')}
+        disabled={savingStatus}
+        aria-label={`${completed ? 'Desmarcar' : 'Marcar'} ${task.title} como concluída`}
+        aria-pressed={completed}
+      />
+      <button
+        type="button"
+        className="project-task-name"
+        onClick={() => { setError(''); setDialogOpen(true) }}
+        aria-label={`Abrir detalhes da tarefa: ${task.title}`}
+      >
+        <span className="project-task-title">{task.title}</span>
+        {task.due_at && <small>{task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}
+      </button>
     </li>
     {dialogOpen && <Dialog title={task.title} onClose={() => setDialogOpen(false)}>
       <div className="project-dialog-fields">

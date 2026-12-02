@@ -64,6 +64,34 @@ def test_confirm_preview_and_summary():
     assert summary.status_code == 200
 
 
+def test_capture_can_save_a_project_without_deadline_or_generated_subtasks():
+    headers = {"Authorization": f"Bearer {PASSWORD}"}
+    response = client.post(
+        "/api/v1/capture/confirm",
+        headers=headers,
+        json={"tasks": [{
+            "title": "Trabalhar no projeto amplo",
+            "description": "",
+            "category": "Faculdade",
+            "is_project": True,
+            "priority": "média",
+            "due_at": "2026-12-03T10:00:00-03:00",
+            "estimated_minutes": 0,
+            "status": "A fazer",
+            "subtasks": [{"title": "Não gerar esta etapa", "completed": False}],
+        }]},
+    )
+    assert response.status_code == 200
+
+    project = next(
+        task for task in client.get("/api/v1/tasks", headers=headers).json()
+        if task["title"] == "Trabalhar no projeto amplo"
+    )
+    assert project["is_project"] is True
+    assert project["due_at"] is None
+    assert project["subtasks"] == []
+
+
 def test_calendar_includes_tasks_with_due_dates():
     headers = {"Authorization": f"Bearer {PASSWORD}"}
     category = next(
@@ -97,3 +125,48 @@ def test_calendar_includes_tasks_with_due_dates():
     assert event["time"] == "10:00"
 
     client.delete(f"/api/v1/tasks/{task_id}", headers=headers)
+
+
+def test_projects_keep_parent_open_and_link_manual_tasks():
+    headers = {"Authorization": f"Bearer {PASSWORD}"}
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    project_response = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "title": "Trabalhar no projeto de testes",
+            "category_id": category["id"],
+            "description": "Objetivo amplo sem data",
+        },
+    )
+    assert project_response.status_code == 201
+    project = project_response.json()
+    assert project["is_project"] is True
+    assert project["due_at"] is None
+    assert project["tasks"] == []
+
+    child_response = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Alterar front-end do projeto de testes"},
+    )
+    assert child_response.status_code == 201
+    child = next(
+        task for task in child_response.json()["tasks"]
+        if task["title"] == "Alterar front-end do projeto de testes"
+    )
+
+    assert client.patch(
+        f"/api/v1/tasks/{child['id']}",
+        headers=headers,
+        json={"status": "Concluído"},
+    ).status_code == 200
+    projects = client.get("/api/v1/projects", headers=headers).json()
+    refreshed = next(item for item in projects if item["id"] == project["id"])
+    assert refreshed["status"] == "A fazer"
+    assert refreshed["tasks"][0]["status"] == "Concluído"
+
+    client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)

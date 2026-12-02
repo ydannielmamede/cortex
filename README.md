@@ -52,6 +52,10 @@ O build de produção é gerado por `npm run build` dentro de `frontend/`; o Fas
 
 No quadro, a visualização inicial mostra tarefas de hoje e tarefas em atraso; o seletor **Mostrar** permite exibir todas. É possível alterar o prazo diretamente no cartão. Tarefas de prioridade alta não concluídas são remanejadas para o dia seguinte depois que o horário do prazo passa, repetindo diariamente até a conclusão. Tarefas de prioridade média ou baixa permanecem atrasadas. O serviço verifica os prazos em segundo plano e também ao carregar a lista de tarefas.
 
+## Projetos
+
+Use **Projetos** para registrar objetivos amplos sem prazo, como “Trabalhar no projeto X”. Esses objetivos ficam numa visão separada e não são divididos automaticamente pela IA. Pela captura, confirme a opção **Projeto principal (sem prazo)**; ou crie o projeto diretamente nessa visão. Depois adicione manualmente tarefas vinculadas, por exemplo “Alterar front-end do projeto X”, com prazo opcional. O status do projeto é controlado separadamente e nunca é concluído automaticamente ao concluir as tarefas vinculadas.
+
 ## Recorrência e calendário
 
 Regras recorrentes podem ser diárias, em dias específicos da semana, semanais, mensais ou a cada N dias. O backend gera uma janela de 60 dias e usa a restrição única `(rule_id, occurrence_date)` para evitar duplicatas. Ocorrências podem ser editadas individualmente; editar a regra substitui somente ocorrências futuras ainda não concluídas.

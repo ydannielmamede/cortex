@@ -41,15 +41,16 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
             title=preview.title,
             description=preview.description or None,
             category_id=category.id,
+            is_project=preview.is_project,
             priority=TaskPriority(preview.priority),
-            due_at=preview.due_at,
+            due_at=None if preview.is_project else preview.due_at,
             estimated_minutes=preview.estimated_minutes,
             status=TaskStatus(preview.status),
             completed_at=datetime.utcnow() if preview.status == "Concluído" else None,
         )
         db.add(task)
         db.flush()
-        for subtask in preview.subtasks:
+        for subtask in ([] if preview.is_project else preview.subtasks):
             db.add(Subtask(task_id=task.id, title=subtask.title, completed=subtask.completed))
         saved += 1
     db.commit()

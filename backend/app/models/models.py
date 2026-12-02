@@ -37,6 +37,17 @@ class Task(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
     category: Mapped[Category] = relationship(back_populates="tasks")
+    is_project: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    parent_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"), nullable=True)
+    parent_project: Mapped["Task | None"] = relationship(
+        remote_side="Task.id",
+        back_populates="project_tasks",
+        foreign_keys=[parent_task_id],
+    )
+    project_tasks: Mapped[list["Task"]] = relationship(
+        back_populates="parent_project",
+        foreign_keys=[parent_task_id],
+    )
     priority: Mapped[TaskPriority] = mapped_column(SQLEnum(TaskPriority), default=TaskPriority.MEDIUM, nullable=False)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     estimated_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

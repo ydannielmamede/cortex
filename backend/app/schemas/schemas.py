@@ -50,6 +50,8 @@ class TaskOut(BaseModel):
     title: str
     description: str | None
     category: CategoryOut
+    is_project: bool = False
+    parent_task_id: int | None = None
     priority: TaskPriority
     due_at: datetime | None
     estimated_minutes: int
@@ -58,6 +60,46 @@ class TaskOut(BaseModel):
     completed_at: datetime | None
     auto_rescheduled_at: datetime | None = None
     subtasks: list[SubtaskOut] = Field(default_factory=list)
+
+
+class ProjectCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    category_id: int
+    priority: TaskPriority = TaskPriority.MEDIUM
+
+
+class ProjectTaskCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    priority: TaskPriority = TaskPriority.MEDIUM
+    due_at: datetime | None = None
+    estimated_minutes: int = Field(default=0, ge=0, le=10080)
+
+
+class ProjectTaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    description: str | None
+    priority: TaskPriority
+    due_at: datetime | None
+    estimated_minutes: int
+    status: TaskStatus
+
+
+class ProjectOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    title: str
+    description: str | None
+    category: CategoryOut
+    is_project: bool
+    priority: TaskPriority
+    due_at: datetime | None
+    status: TaskStatus
+    created_at: datetime
+    tasks: list[ProjectTaskOut] = Field(default_factory=list, validation_alias="project_tasks")
 
 
 class LoginRequest(BaseModel):

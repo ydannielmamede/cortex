@@ -63,8 +63,11 @@ async def capture_tasks(text: str, categories: list[str]) -> AIResponse:
         "Interprete o texto em português em tarefas. Hoje é " + today + ", fuso " + settings.tz + ". "
         "Categorias existentes: " + json.dumps(categories, ensure_ascii=False) + ". "
         "Devolva exclusivamente JSON no formato {\"tasks\":[{\"title\",\"description\",\"category\","
-        "\"priority\",\"due_at\",\"estimated_minutes\",\"status\",\"subtasks\"}]}. "
+        "\"is_project\",\"priority\",\"due_at\",\"estimated_minutes\",\"status\",\"subtasks\"}]}. "
         "priority: baixa, média ou alta. status: A fazer, Em andamento ou Concluído. "
+        "Para objetivos amplos de trabalho em projeto sem passos concretos (por exemplo, "
+        "'trabalhar no projeto X'), devolva uma única tarefa com is_project=true, sem prazo "
+        "e sem subtarefas. Não invente etapas nem datas. "
         "due_at em ISO 8601 ou null. Interpretar termos relativos como amanhã e sexta. "
         "Subtasks deve ser uma lista curta de objetos {\"title\",\"completed\"}."
     )

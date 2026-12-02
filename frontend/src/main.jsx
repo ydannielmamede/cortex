@@ -500,8 +500,10 @@ function ProjectCard({ project, onRefresh }) {
       <form className="project-dialog-form" onSubmit={saveProjectStatus}>
         <label>Status do projeto<select value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
         {error && <p className="error">{error}</p>}
-        <button type="submit">✅ Salvar status</button>
-        <button type="button" className="project-archive-button" onClick={updateProjectArchive}>{project.is_archived ? '↩️ Restaurar projeto' : '📦 Arquivar projeto'}</button>
+        <div className="project-dialog-actions">
+          <button type="button" className="project-archive-button" onClick={updateProjectArchive}>{project.is_archived ? '↩️ Restaurar projeto' : '📦 Arquivar projeto'}</button>
+          <button type="submit">✅ Salvar status</button>
+        </div>
       </form>
     </Dialog>}
   </article>

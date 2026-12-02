@@ -240,7 +240,7 @@ function CalendarView() {
   </section>
 }
 
-function HomeProjectCarousel({ projects, onOpenProjects }) {
+function HomeProjectCarousel({ projects, onOpenProject }) {
   const carouselRef = useRef(null)
   const activeProjects = projects.filter((project) => project.status !== 'Concluído')
 
@@ -274,7 +274,7 @@ function HomeProjectCarousel({ projects, onOpenProjects }) {
             key={project.id}
             className="home-project-card"
             style={{ '--category-color': project.category.color }}
-            onClick={onOpenProjects}
+            onClick={() => onOpenProject(project.id)}
             aria-label={`Abrir projetos: ${project.title}, ${taskCount} tarefas, status ${project.status}`}
           >
             <span className="home-project-card-category">{project.category.name}</span>
@@ -404,10 +404,10 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
   </>
 }
 
-function ProjectCard({ project, onRefresh }) {
+function ProjectCard({ project, onRefresh, expandOnMount = false }) {
   const [directoryName, setDirectoryName] = useState('')
   const [expandedDirectories, setExpandedDirectories] = useState({})
-  const [projectExpanded, setProjectExpanded] = useState(false)
+  const [projectExpanded, setProjectExpanded] = useState(expandOnMount)
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
@@ -509,7 +509,7 @@ function ProjectCard({ project, onRefresh }) {
   </article>
 }
 
-function ProjectsView({ categories, onTasksChanged }) {
+function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProjectSelectionHandled }) {
   const [projects, setProjects] = useState([])
   const [showArchived, setShowArchived] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -527,6 +527,12 @@ function ProjectsView({ categories, onTasksChanged }) {
   useEffect(() => {
     loadProjects().catch((requestError) => setError(requestError.message))
   }, [showArchived])
+
+  useEffect(() => {
+    if (selectedProjectId !== null && projects.some((project) => project.id === selectedProjectId)) {
+      onProjectSelectionHandled()
+    }
+  }, [projects, selectedProjectId, onProjectSelectionHandled])
 
   async function createProject(event) {
     event.preventDefault()
@@ -557,7 +563,7 @@ function ProjectsView({ categories, onTasksChanged }) {
       <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Arquivados</button>
     </div>
     {error && <p className="error">{error}</p>}
-    {projects.length === 0 ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p> : projects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={loadProjects} />)}
+    {projects.length === 0 ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p> : projects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={loadProjects} expandOnMount={project.id === selectedProjectId} />)}
     {dialogOpen && <Dialog title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
@@ -579,6 +585,7 @@ function App() {
   const [boardScope, setBoardScope] = useState('relevant')
   const [summary, setSummary] = useState(null)
   const [page, setPage] = useState('capture')
+  const [selectedProjectId, setSelectedProjectId] = useState(null)
 
   async function load() {
     const [taskData, categoryData, projectData] = await Promise.all([
@@ -611,6 +618,11 @@ function App() {
     if (STATUSES.includes(target)) updateTask(taskId, { status: target })
   }
 
+  function openProject(projectId) {
+    setSelectedProjectId(projectId)
+    setPage('projects')
+  }
+
   if (authenticated === null) return <main>Carregando...</main>
   if (!authenticated) return <Login onLoggedIn={() => { setAuthenticated(true); load() }} />
 
@@ -631,9 +643,9 @@ function App() {
     tasks: visibleTasks.filter((task) => groupBy === 'status' ? task.status === group.id : task.category.name === group.id),
   }))
 
-  return <div className="app"><header><strong><span aria-hidden="true">🧠 </span>Cortex</strong><nav><button onClick={() => setPage('capture')}>🏠 Início</button><button onClick={() => setPage('board')}>📋 Quadro</button><button onClick={() => setPage('projects')}>🚀 Projetos</button><button onClick={showSummary}>📊 Resumo</button></nav></header>
+  return <div className="app"><header><strong><span aria-hidden="true">🧠 </span>Cortex</strong><nav><button onClick={() => { setSelectedProjectId(null); setPage('capture') }}>🏠 Início</button><button onClick={() => { setSelectedProjectId(null); setPage('board') }}>📋 Quadro</button><button onClick={() => setPage('projects')}>🚀 Projetos</button><button onClick={showSummary}>📊 Resumo</button></nav></header>
     {summary && <aside className="summary"><button onClick={() => setSummary(null)}>✖ Fechar</button><h2>📊 Resumo do dia</h2><p>📅 Hoje: {summary.today}</p><p>⚠️ Atrasadas: {summary.overdue}</p><p>⏭️ Próximas: {summary.upcoming}</p><p>🔥 Alta prioridade: {summary.high_priority}</p><p>⏱️ Tempo hoje: {summary.estimated_minutes_today} min</p></aside>}
-    {page === 'capture' ? <main className="home-view"><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProjects={() => setPage('projects')} /><CalendarView /></main> : page === 'projects' ? <ProjectsView categories={categories} onTasksChanged={load} /> : <main><div className="board-toolbar"><h1><span aria-hidden="true">📋 </span>Quadro</h1><label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}><option value="relevant">📅 Hoje e atrasadas</option><option value="all">🗂️ Todas as tarefas</option></select></label><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>↔️ Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
+    {page === 'capture' ? <main className="home-view"><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView /></main> : page === 'projects' ? <ProjectsView categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} /> : <main><div className="board-toolbar"><h1><span aria-hidden="true">📋 </span>Quadro</h1><label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}><option value="relevant">📅 Hoje e atrasadas</option><option value="all">🗂️ Todas as tarefas</option></select></label><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>↔️ Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
   </div>
 }
 

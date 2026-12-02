@@ -944,13 +944,39 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
     }
   }
 
+  const projectTasks = [
+    ...project.tasks,
+    ...project.directories.flatMap((directory) => directory.tasks),
+  ]
+  const completedTasks = projectTasks.filter((task) => task.status === 'Concluído').length
+  const taskCount = projectTasks.length
+  const progress = taskCount ? completedTasks / taskCount : 0
+  const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
+
   return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div>
-        <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon icon-tone-amber" aria-hidden="true" />{project.title}</h2>
-        <p>{project.description || project.category.name}</p>
+        <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><span className="category-badge project-category-badge">{project.category.name}</span></h2>
+        {project.description && <p>{project.description}</p>}
       </div>
       <button type="button" className="project-action-button" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true) }}><IconText icon={Settings}> Gerenciar projeto</IconText></button>
+    </div>
+    <div className="project-progress-summary">
+      <div className="project-progress-meta">
+        {projectDeadline && <span className="project-deadline">Prazo · {projectDeadline}</span>}
+      </div>
+      <span className="project-progress-label">{completedTasks} de {taskCount} concluídas</span>
+      <span
+        className="project-progress-track"
+        role="progressbar"
+        aria-label={`Tarefas concluídas de ${project.title}`}
+        aria-valuemin={0}
+        aria-valuemax={taskCount || 1}
+        aria-valuenow={completedTasks}
+        aria-valuetext={`${completedTasks} de ${taskCount} tarefas concluídas`}
+      >
+        <m.span className="project-progress-fill" initial={{ scaleX: 0 }} animate={{ scaleX: progress }} transition={motionTransitions.progress} />
+      </span>
     </div>
     <div id={`project-content-${project.id}`} className="project-content" hidden={!projectExpanded}>
       {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Diretórios</IconText></h3></div>}

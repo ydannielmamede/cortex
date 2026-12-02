@@ -103,12 +103,23 @@ textarea { min-height: 180px; resize: vertical; }
 .project-preview-toggle input { width: auto; }
 .preview .remove { background: #dc2626; }
 .projects-view { display: grid; gap: 16px; min-width: 0; }
-.project-card { min-width: 0; scroll-margin-top: 84px; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; }
+.project-card { display: grid; min-width: 0; min-height: 164px; grid-template-rows: auto 1fr; gap: 12px; scroll-margin-top: 84px; background: white; border: 1px solid #dde3ef; border-left: 6px solid var(--category-color, #64748b); border-radius: 12px; padding: 16px; }
 .project-card-footer { display: flex; justify-content: flex-end; margin-top: 20px; }
 .project-heading { display: flex; justify-content: space-between; gap: 16px; align-items: center; }
-.project-heading h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.project-card .project-heading { min-width: 0; align-items: flex-start; }
+.project-heading h2 { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; }
+.project-category-icon { color: var(--category-color, #64748b); }
+.project-title { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.project-category-badge { flex: 0 0 auto; margin: 0 0 0 2px; white-space: nowrap; }
 .project-collapse-toggle { flex: 0 0 auto; }
-.project-heading p { color: #64748b; }
+.project-heading p { margin: 4px 0 0 48px; overflow: hidden; color: #64748b; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.project-card .project-action-button { flex: 0 0 auto; }
+.project-progress-summary { display: grid; min-width: 0; align-content: end; gap: 6px; }
+.project-progress-meta { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.project-deadline { overflow: hidden; color: #475569; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.project-progress-label { color: #334155; font-size: 12px; font-weight: 650; }
+.project-progress-track { display: block; width: 100%; height: 5px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
+.project-progress-fill { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left center; border-radius: inherit; background: var(--category-color, #4f46e5); }
 .projects-page-heading, .project-section-heading, .project-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .projects-page-heading h1, .project-section-heading h3 { margin: 0; }
 .project-section-heading { margin-top: 20px; }

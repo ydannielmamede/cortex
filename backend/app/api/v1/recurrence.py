@@ -1,15 +1,49 @@
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import RecurrenceRule, Task, TaskOccurrence
-from backend.app.schemas.recurrence import OccurrenceUpdate, RecurrenceRuleIn
+from backend.app.schemas.recurrence import OccurrenceUpdate, RecurrenceRuleIn, RecurrenceRuleOut
 from backend.app.services.recurrence import generate_occurrences
 
 router = APIRouter(prefix="/recurrence", tags=["recurrence"])
+
+
+def recurrence_rule_out(rule: RecurrenceRule) -> RecurrenceRuleOut:
+    return RecurrenceRuleOut(
+        id=rule.id,
+        task_id=rule.task_id,
+        kind=rule.kind,
+        interval=rule.interval,
+        weekdays=[int(day) for day in (rule.weekdays or "").split(",") if day],
+        start_date=rule.start_date,
+        end_date=rule.end_date,
+    )
+
+
+@router.get(
+    "/tasks/{task_id}/rules",
+    response_model=RecurrenceRuleOut | None,
+    dependencies=[Depends(require_auth)],
+)
+@router.get(
+    "/tasks/{task_id}/rule",
+    response_model=RecurrenceRuleOut | None,
+    dependencies=[Depends(require_auth)],
+)
+def get_task_rule(task_id: int, db: Session = Depends(get_db)):
+    if not db.get(Task, task_id):
+        raise HTTPException(404, "Tarefa não encontrada")
+    rule = (
+        db.query(RecurrenceRule)
+        .filter(RecurrenceRule.task_id == task_id)
+        .order_by(RecurrenceRule.id.desc())
+        .first()
+    )
+    return recurrence_rule_out(rule) if rule else None
 
 
 @router.post("/tasks/{task_id}/rules", dependencies=[Depends(require_auth)])
@@ -113,3 +147,17 @@ def edit_rule(rule_id: int, payload: RecurrenceRuleIn, db: Session = Depends(get
     db.commit()
     generate_occurrences(db, rule, today)
     return {"id": rule.id, "task_id": rule.task_id, "kind": rule.kind}
+
+
+@router.delete(
+    "/rules/{rule_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_auth)],
+)
+def delete_rule(rule_id: int, db: Session = Depends(get_db)):
+    rule = db.get(RecurrenceRule, rule_id)
+    if not rule:
+        raise HTTPException(404, "Regra não encontrada")
+    db.query(TaskOccurrence).filter(TaskOccurrence.rule_id == rule.id).delete(synchronize_session=False)
+    db.delete(rule)
+    db.commit()

@@ -20,8 +20,8 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 def project_query(db: Session):
     return db.query(Task).options(
         selectinload(Task.category),
-        selectinload(Task.project_tasks),
-        selectinload(Task.directories).selectinload(ProjectDirectory.tasks),
+        selectinload(Task.project_tasks).selectinload(Task.subtasks),
+        selectinload(Task.directories).selectinload(ProjectDirectory.tasks).selectinload(Task.subtasks),
     )
 
 

@@ -27,6 +27,12 @@ class TaskCreate(BaseModel):
     status: TaskStatus = TaskStatus.TODO
 
 
+class SubtaskUpdate(BaseModel):
+    id: int | None = Field(default=None, gt=0)
+    title: str = Field(min_length=1, max_length=200)
+    completed: bool = False
+
+
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
@@ -35,6 +41,7 @@ class TaskUpdate(BaseModel):
     due_at: datetime | None = None
     estimated_minutes: int | None = Field(default=None, ge=0, le=10080)
     status: TaskStatus | None = None
+    subtasks: list[SubtaskUpdate] | None = None
 
 
 class SubtaskOut(BaseModel):
@@ -90,11 +97,13 @@ class ProjectTaskOut(BaseModel):
     id: int
     title: str
     description: str | None
+    category_id: int
     priority: TaskPriority
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus
     directory_id: int | None = None
+    subtasks: list[SubtaskOut] = Field(default_factory=list)
 
 
 class ProjectDirectoryCreate(BaseModel):

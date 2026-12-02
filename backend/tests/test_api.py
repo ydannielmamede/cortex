@@ -1,8 +1,10 @@
+from datetime import date, timedelta
+
 from fastapi.testclient import TestClient
 
 from backend.app.db.session import Base, engine, SessionLocal
 from backend.app.main import app
-from backend.app.models.models import Category
+from backend.app.models.models import Category, RecurrenceRule, TaskOccurrence
 from backend.app.schemas.capture import AIResponse
 
 PASSWORD = "teste-seguro"
@@ -455,3 +457,231 @@ def test_capture_creates_suggested_directory_only_on_confirmation(monkeypatch):
     )
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
     client.delete(f"/api/v1/tasks/{archived_project['id']}", headers=headers)
+
+
+def test_project_list_exposes_task_category_id_and_subtasks():
+    headers = {}
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"title": "Projeto com checklist na resposta", "category_id": category["id"]},
+    ).json()
+    task = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Etapa com checklist"},
+    ).json()["tasks"][0]
+    updated = client.patch(
+        f"/api/v1/tasks/{task['id']}",
+        headers=headers,
+        json={"subtasks": [{"title": "Checklist recebido pela captura", "completed": True}]},
+    )
+    assert updated.status_code == 200
+
+    listed_project = next(
+        item for item in client.get("/api/v1/projects", headers=headers).json()
+        if item["id"] == project["id"]
+    )
+    listed_task = next(item for item in listed_project["tasks"] if item["id"] == task["id"])
+    assert listed_task["category_id"] == category["id"]
+    assert listed_task["subtasks"] == [{
+        "id": updated.json()["subtasks"][0]["id"],
+        "title": "Checklist recebido pela captura",
+        "completed": True,
+    }]
+
+    assert client.delete(f"/api/v1/tasks/{task['id']}", headers=headers).status_code == 204
+    assert client.delete(f"/api/v1/tasks/{project['id']}", headers=headers).status_code == 204
+
+
+def test_task_patch_synchronizes_subtasks_and_rejects_invalid_ids():
+    headers = {}
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+
+    def create_task(title):
+        response = client.post(
+            "/api/v1/tasks",
+            headers=headers,
+            json={"title": title, "category_id": category["id"]},
+        )
+        assert response.status_code == 201
+        return response.json()
+
+    task = create_task("Tarefa com subtarefas sincronizadas")
+    other_task = create_task("Tarefa dona de outra subtarefa")
+    initial = client.patch(
+        f"/api/v1/tasks/{task['id']}",
+        headers=headers,
+        json={"subtasks": [
+            {"title": "Manter e editar"},
+            {"title": "Remover"},
+        ]},
+    ).json()["subtasks"]
+    foreign = client.patch(
+        f"/api/v1/tasks/{other_task['id']}",
+        headers=headers,
+        json={"subtasks": [{"title": "Subtarefa alheia"}]},
+    ).json()["subtasks"][0]
+    retained = initial[0]
+    omitted = initial[1]
+
+    synchronized = client.patch(
+        f"/api/v1/tasks/{task['id']}",
+        headers=headers,
+        json={"subtasks": [
+            {"id": retained["id"], "title": "Editada sem trocar o ID", "completed": True},
+            {"title": "Nova subtarefa"},
+        ]},
+    )
+    assert synchronized.status_code == 200
+    synchronized_subtasks = synchronized.json()["subtasks"]
+    assert len(synchronized_subtasks) == 2
+    edited = next(item for item in synchronized_subtasks if item["id"] == retained["id"])
+    assert edited["title"] == "Editada sem trocar o ID"
+    assert edited["completed"] is True
+    assert all(item["id"] != omitted["id"] for item in synchronized_subtasks)
+
+    duplicate = client.patch(
+        f"/api/v1/tasks/{task['id']}",
+        headers=headers,
+        json={"subtasks": [
+            {"id": retained["id"], "title": "Duplicada"},
+            {"id": retained["id"], "title": "Duplicada de novo"},
+        ]},
+    )
+    assert duplicate.status_code == 422
+    assert "duplicados" in duplicate.json()["detail"]
+
+    foreign_id = client.patch(
+        f"/api/v1/tasks/{task['id']}",
+        headers=headers,
+        json={"subtasks": [{"id": foreign["id"], "title": "Subtarefa alheia"}]},
+    )
+    assert foreign_id.status_code == 422
+    assert "não pertencem" in foreign_id.json()["detail"]
+
+    unchanged = client.patch(
+        f"/api/v1/tasks/{task['id']}",
+        headers=headers,
+        json={"title": "Sem alterar checklist"},
+    )
+    assert unchanged.status_code == 200
+    assert unchanged.json()["subtasks"] == synchronized_subtasks
+
+    assert client.delete(f"/api/v1/tasks/{task['id']}", headers=headers).status_code == 204
+    assert client.delete(f"/api/v1/tasks/{other_task['id']}", headers=headers).status_code == 204
+
+
+def test_recurrence_rule_get_edit_and_delete_preserve_completed_occurrences():
+    headers = {}
+    assert client.get("/api/v1/recurrence/tasks/999999/rule").status_code == 401
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    task = client.post(
+        "/api/v1/tasks",
+        headers=headers,
+        json={"title": "Tarefa com regra recorrente", "category_id": category["id"]},
+    ).json()
+    task_without_rule = client.post(
+        "/api/v1/tasks",
+        headers=headers,
+        json={"title": "Tarefa sem regra recorrente", "category_id": category["id"]},
+    ).json()
+
+    task_rule_url = f"/api/v1/recurrence/tasks/{task['id']}/rule"
+    empty_rule_url = f"/api/v1/recurrence/tasks/{task_without_rule['id']}/rule"
+    task_rules_url = f"/api/v1/recurrence/tasks/{task['id']}/rules"
+    assert client.get(task_rule_url, headers=headers).json() is None
+    assert client.get(empty_rule_url, headers=headers).json() is None
+    assert client.get("/api/v1/recurrence/tasks/999999/rule", headers=headers).status_code == 404
+    assert client.get(task_rules_url, headers=headers).json() is None
+    assert client.post(
+        "/api/v1/recurrence/tasks/999999/rules",
+        headers=headers,
+        json={"kind": "daily", "start_date": date.today().isoformat()},
+    ).status_code == 404
+
+    today = date.today()
+    weekday = today.isoweekday()
+    rule_payload = {
+        "kind": "weekdays",
+        "interval": 1,
+        "weekdays": [weekday],
+        "start_date": today.isoformat(),
+        "end_date": None,
+    }
+    created = client.post(task_rules_url, headers=headers, json=rule_payload)
+    assert created.status_code == 200
+    rule_id = created.json()["id"]
+    rule = client.get(task_rule_url, headers=headers)
+    assert rule.status_code == 200
+    assert rule.json() == {
+        "id": rule_id,
+        "task_id": task["id"],
+        **rule_payload,
+    }
+
+    events = client.get(
+        "/api/v1/recurrence/occurrences",
+        headers=headers,
+        params={"start": today.isoformat(), "end": (today + timedelta(days=60)).isoformat()},
+    ).json()
+    matching = [event for event in events if event.get("task_id") == task["id"]]
+    assert matching
+    occurrence_id = int(matching[0]["id"].removeprefix("occurrence-"))
+    completed = client.patch(
+        f"/api/v1/recurrence/occurrences/{occurrence_id}",
+        headers=headers,
+        json={"completed": True},
+    )
+    assert completed.status_code == 200
+
+    edited_payload = {
+        **rule_payload,
+        "weekdays": [weekday % 7 + 1],
+    }
+    edited = client.patch(
+        f"/api/v1/recurrence/rules/{rule_id}",
+        headers=headers,
+        json=edited_payload,
+    )
+    assert edited.status_code == 200
+    assert client.get(task_rule_url, headers=headers).json()["weekdays"] == edited_payload["weekdays"]
+
+    db = SessionLocal()
+    try:
+        preserved = db.get(TaskOccurrence, occurrence_id)
+        assert preserved is not None
+        assert preserved.completed is True
+    finally:
+        db.close()
+
+    assert client.post("/api/v1/auth/logout").status_code == 200
+    assert client.delete(f"/api/v1/recurrence/rules/{rule_id}").status_code == 401
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    deleted = client.delete(f"/api/v1/recurrence/rules/{rule_id}", headers=headers)
+    assert deleted.status_code == 204
+    assert client.get(task_rule_url, headers=headers).json() is None
+    db = SessionLocal()
+    try:
+        assert db.get(RecurrenceRule, rule_id) is None
+        assert db.get(TaskOccurrence, occurrence_id) is None
+        assert db.query(TaskOccurrence).filter(TaskOccurrence.rule_id == rule_id).count() == 0
+    finally:
+        db.close()
+    assert client.delete(f"/api/v1/recurrence/rules/{rule_id}", headers=headers).status_code == 404
+
+    assert client.delete(f"/api/v1/tasks/{task['id']}", headers=headers).status_code == 204
+    assert client.delete(f"/api/v1/tasks/{task_without_rule['id']}", headers=headers).status_code == 204

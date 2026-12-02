@@ -49,6 +49,16 @@ export const motionVariants = {
     animate: { opacity: 1, scale: 1, transition: motionTransitions.enter },
     exit: { opacity: 0, scale: 0.98, transition: motionTransitions.exit },
   },
+  drawer: {
+    initial: { opacity: 0, x: 32 },
+    animate: { opacity: 1, x: 0, transition: motionTransitions.enter },
+    exit: { opacity: 0, x: 32, transition: motionTransitions.exit },
+  },
+  sheet: {
+    initial: { opacity: 0, y: 32 },
+    animate: { opacity: 1, y: 0, transition: motionTransitions.enter },
+    exit: { opacity: 0, y: 32, transition: motionTransitions.exit },
+  },
   list: {
     initial: {},
     animate: { transition: motionTransitions.list },

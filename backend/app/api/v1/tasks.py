@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, ProjectDirectory, Task, TaskPriority, TaskStatus
+from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskPriority, TaskStatus
 from backend.app.schemas.schemas import TaskCreate, TaskOut, TaskUpdate
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_scheduling import reschedule_overdue_high_priority_tasks
@@ -62,10 +62,36 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     changes = payload.model_dump(exclude_unset=True)
     if "category_id" in changes and not db.get(Category, changes["category_id"]):
         raise HTTPException(404, "Categoria não encontrada")
+    sync_subtasks = "subtasks" in changes
+    changes.pop("subtasks", None)
+    if sync_subtasks:
+        if payload.subtasks is None:
+            raise HTTPException(422, "A lista de subtarefas não pode ser nula")
+        subtasks = [subtask.model_dump() for subtask in payload.subtasks]
+        supplied_ids = [subtask["id"] for subtask in subtasks if subtask["id"] is not None]
+        if len(supplied_ids) != len(set(supplied_ids)):
+            raise HTTPException(422, "IDs de subtarefas duplicados")
+        existing_subtasks = {subtask.id: subtask for subtask in task.subtasks}
+        if any(subtask_id not in existing_subtasks for subtask_id in supplied_ids):
+            raise HTTPException(422, "Uma ou mais subtarefas não pertencem a esta tarefa")
+
     if "due_at" in changes:
         task.auto_rescheduled_at = None
     for field, value in changes.items():
         setattr(task, field, value)
+    if sync_subtasks:
+        retained_ids = set(supplied_ids)
+        for subtask_id, subtask in existing_subtasks.items():
+            if subtask_id not in retained_ids:
+                db.delete(subtask)
+        for subtask_data in subtasks:
+            subtask_id = subtask_data.pop("id")
+            if subtask_id is None:
+                db.add(Subtask(task_id=task.id, **subtask_data))
+            else:
+                subtask = existing_subtasks[subtask_id]
+                subtask.title = subtask_data["title"]
+                subtask.completed = subtask_data["completed"]
     if task.status.value == "Concluído" and task.completed_at is None:
         task.completed_at = datetime.utcnow()
     elif task.status.value != "Concluído":

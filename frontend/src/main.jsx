@@ -242,6 +242,7 @@ function CalendarView() {
 
 function HomeProjectCarousel({ projects, onOpenProjects }) {
   const carouselRef = useRef(null)
+  const activeProjects = projects.filter((project) => project.status !== 'Concluído')
 
   function scrollProjects(direction) {
     const carousel = carouselRef.current
@@ -258,15 +259,15 @@ function HomeProjectCarousel({ projects, onOpenProjects }) {
         <h1 id="home-projects-title"><span aria-hidden="true">📁 </span>Projetos</h1>
         <p>Acompanhe seus projetos e acesse suas tarefas.</p>
       </div>
-      {projects.length > 0 && <div className="home-projects-controls">
+      {activeProjects.length > 0 && <div className="home-projects-controls">
         <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores">‹</button>
         <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos">›</button>
       </div>}
     </div>
-    {projects.length === 0
-      ? <p className="home-projects-empty">Nenhum projeto cadastrado.</p>
+    {activeProjects.length === 0
+      ? <p className="home-projects-empty">Nenhum projeto em andamento.</p>
       : <div className="home-project-carousel" ref={carouselRef} aria-label="Carrossel de projetos">
-        {projects.map((project) => {
+        {activeProjects.map((project) => {
           const taskCount = project.tasks.length + project.directories.reduce((count, directory) => count + directory.tasks.length, 0)
           return <button
             type="button"

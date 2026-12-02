@@ -9,6 +9,7 @@ from backend.app.models.models import Category, ProjectDirectory, Subtask, Task,
 from backend.app.schemas.capture import CapturePreviewOut, CaptureRequest, DirectoryPreview
 from backend.app.services.ai_capture import AICaptureError, capture_tasks
 from backend.app.services.category_matcher import match_category
+from backend.app.services.project_completion import refresh_project_completion
 
 router = APIRouter(prefix="/capture", tags=["capture"])
 
@@ -48,6 +49,7 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
         for project in db.query(Task).filter(Task.is_project.is_(True)).all()
     }
     saved = 0
+    linked_project_ids = set()
     for preview in payload.tasks:
         if preview.is_project:
             category = db.query(Category).filter(Category.name == preview.category).first()
@@ -135,8 +137,12 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
         )
         db.add(task)
         db.flush()
+        if project:
+            linked_project_ids.add(project.id)
         for subtask in ([] if preview.is_project else preview.subtasks):
             db.add(Subtask(task_id=task.id, title=subtask.title, completed=subtask.completed))
         saved += 1
+    for project_id in linked_project_ids:
+        refresh_project_completion(db, project_id)
     db.commit()
     return {"saved": saved}

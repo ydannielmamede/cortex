@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, Task, TaskPriority, TaskStatus
+from backend.app.models.models import Category, ProjectDirectory, Task, TaskPriority, TaskStatus
 from backend.app.schemas.schemas import TaskCreate, TaskOut, TaskUpdate
+from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_scheduling import reschedule_overdue_high_priority_tasks
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -52,6 +53,12 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(404, "Tarefa não encontrada")
+    project_id = None
+    if not task.is_project:
+        project_id = task.parent_task_id
+        if task.directory_id:
+            directory = db.get(ProjectDirectory, task.directory_id)
+            project_id = directory.project_id if directory else None
     changes = payload.model_dump(exclude_unset=True)
     if "category_id" in changes and not db.get(Category, changes["category_id"]):
         raise HTTPException(404, "Categoria não encontrada")
@@ -63,6 +70,8 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
         task.completed_at = datetime.utcnow()
     elif task.status.value != "Concluído":
         task.completed_at = None
+    if project_id:
+        refresh_project_completion(db, project_id)
     db.commit()
     db.refresh(task)
     return task
@@ -73,5 +82,14 @@ def delete_task(task_id: int, db: Session = Depends(get_db)):
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(404, "Tarefa não encontrada")
+    project_id = None
+    if not task.is_project:
+        project_id = task.parent_task_id
+        if task.directory_id:
+            directory = db.get(ProjectDirectory, task.directory_id)
+            project_id = directory.project_id if directory else None
     db.delete(task)
+    db.flush()
+    if project_id:
+        refresh_project_completion(db, project_id)
     db.commit()

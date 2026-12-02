@@ -200,6 +200,94 @@ def test_projects_support_optional_directories_and_standalone_tasks():
     client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
 
 
+def test_project_completes_when_all_linked_tasks_are_done_and_reopens_when_needed():
+    headers = {}
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    categories_response = client.get("/api/v1/categories", headers=headers)
+    assert categories_response.status_code == 200, categories_response.text
+    category = next(
+        item for item in categories_response.json()
+        if item["name"] == "Faculdade"
+    )
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"title": "Projeto com conclusão automática", "category_id": category["id"]},
+    ).json()
+    directory = client.post(
+        f"/api/v1/projects/{project['id']}/directories",
+        headers=headers,
+        json={"name": "Etapas"},
+    ).json()["directories"][0]
+    standalone = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Tarefa solta para concluir"},
+    ).json()["tasks"][0]
+    grouped = client.post(
+        f"/api/v1/projects/{project['id']}/directories/{directory['id']}/tasks",
+        headers=headers,
+        json={"title": "Tarefa agrupada para concluir"},
+    ).json()["directories"][0]["tasks"][0]
+
+    assert client.patch(
+        f"/api/v1/tasks/{standalone['id']}",
+        headers=headers,
+        json={"status": "Concluído"},
+    ).status_code == 200
+    projects = client.get("/api/v1/projects", headers=headers).json()
+    assert next(item for item in projects if item["id"] == project["id"])["status"] == "A fazer"
+
+    assert client.patch(
+        f"/api/v1/tasks/{grouped['id']}",
+        headers=headers,
+        json={"status": "Concluído"},
+    ).status_code == 200
+    projects = client.get("/api/v1/projects", headers=headers).json()
+    refreshed_project = next(item for item in projects if item["id"] == project["id"])
+    task_states = [
+        (task["id"], task["status"], task["parent_task_id"])
+        for task in client.get("/api/v1/tasks", headers=headers).json()
+        if task["id"] in (standalone["id"], grouped["id"])
+    ]
+    assert refreshed_project["status"] == "Concluído", (refreshed_project, task_states)
+
+    assert client.patch(
+        f"/api/v1/tasks/{standalone['id']}",
+        headers=headers,
+        json={"status": "A fazer"},
+    ).status_code == 200
+    projects = client.get("/api/v1/projects", headers=headers).json()
+    assert next(item for item in projects if item["id"] == project["id"])["status"] == "A fazer"
+
+    for task_id in (standalone["id"], grouped["id"]):
+        assert client.patch(
+            f"/api/v1/tasks/{task_id}",
+            headers=headers,
+            json={"status": "Concluído"},
+        ).status_code == 200
+    refreshed = next(
+        item for item in client.get("/api/v1/projects", headers=headers).json()
+        if item["id"] == project["id"]
+    )
+    assert refreshed["status"] == "Concluído"
+
+    new_task_response = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=headers,
+        json={"title": "Nova etapa reabre projeto"},
+    )
+    assert new_task_response.status_code == 201
+    refreshed = new_task_response.json()
+    assert refreshed["status"] == "A fazer"
+    new_task = next(task for task in refreshed["tasks"] if task["title"] == "Nova etapa reabre projeto")
+
+    assert client.delete(f"/api/v1/tasks/{new_task['id']}", headers=headers).status_code == 204
+    assert client.delete(f"/api/v1/tasks/{standalone['id']}", headers=headers).status_code == 204
+    assert client.delete(f"/api/v1/tasks/{grouped['id']}", headers=headers).status_code == 204
+    client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)
+
+
 def test_capture_creates_suggested_directory_only_on_confirmation(monkeypatch):
     headers = {"Authorization": f"Bearer {PASSWORD}"}
     category = next(

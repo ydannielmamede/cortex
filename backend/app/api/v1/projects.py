@@ -11,6 +11,7 @@ from backend.app.schemas.schemas import (
     ProjectTaskCreate,
     ProjectTaskMove,
 )
+from backend.app.services.project_completion import refresh_project_completion
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -95,6 +96,8 @@ def create_project_task(
         directory_id=directory.id if directory else None,
     )
     db.add(task)
+    db.flush()
+    refresh_project_completion(db, project.id)
     db.commit()
     return get_project(db, project.id)
 

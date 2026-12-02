@@ -60,7 +60,7 @@ Use **Projetos** para registrar objetivos amplos sem prazo, como “Trabalhar no
 
 Regras recorrentes podem ser diárias, em dias específicos da semana, semanais, mensais ou a cada N dias. O backend gera uma janela de 60 dias e usa a restrição única `(rule_id, occurrence_date)` para evitar duplicatas. Ocorrências podem ser editadas individualmente; editar a regra substitui somente ocorrências futuras ainda não concluídas.
 
-A interface oferece calendário mensal e semanal feito com date-fns.
+A tela inicial reúne a captura rápida e o calendário mensal/semanal, sempre empilhados, com o calendário abaixo da captura em qualquer tamanho de tela. Em telas menores, o calendário pode rolar horizontalmente quando necessário. As outras opções de navegação abrem o quadro e os projetos. O calendário é feito com date-fns.
 
 ## Docker e Raspberry Pi
 

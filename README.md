@@ -60,7 +60,7 @@ Use **Projetos** para registrar objetivos amplos sem prazo, como “Trabalhar no
 
 Regras recorrentes podem ser diárias, em dias específicos da semana, semanais, mensais ou a cada N dias. O backend gera uma janela de 60 dias e usa a restrição única `(rule_id, occurrence_date)` para evitar duplicatas. Ocorrências podem ser editadas individualmente; editar a regra substitui somente ocorrências futuras ainda não concluídas.
 
-A tela inicial reúne a captura rápida e o calendário mensal/semanal, sempre empilhados, com o calendário abaixo da captura em qualquer tamanho de tela. A data atual fica destacada e identificada como **Hoje**. Em telas menores, o calendário pode rolar horizontalmente quando necessário. As outras opções de navegação abrem o quadro e os projetos. O calendário é feito com date-fns.
+A tela inicial reúne a captura rápida, um carrossel horizontal dos projetos existentes e o calendário mensal/semanal, sempre empilhados nessa ordem. Em telas largas, o carrossel mostra três cartões inteiros e parte do próximo para indicar que pode ser deslizado; em telas menores, os cartões ficam maiores e continuam navegáveis horizontalmente. A data atual do calendário fica destacada e identificada como **Hoje**; em telas pequenas, o calendário pode rolar horizontalmente quando necessário. As outras opções de navegação abrem o quadro e os projetos. O calendário é feito com date-fns.
 
 A interface adapta o quadro para três colunas em telas largas, duas em telas intermediárias e uma coluna em celulares. Navegação, formulários de prévia e telas de projetos se reorganizam para caber em telas estreitas; janelas de edição ocupam a largura disponível e ficam acessíveis também em celulares.
 

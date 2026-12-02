@@ -240,6 +240,55 @@ function CalendarView() {
   </section>
 }
 
+function HomeProjectCarousel({ projects, onOpenProjects }) {
+  const carouselRef = useRef(null)
+
+  function scrollProjects(direction) {
+    const carousel = carouselRef.current
+    if (!carousel) return
+    const card = carousel.querySelector('.home-project-card')
+    if (!card) return
+    const gap = Number.parseFloat(getComputedStyle(carousel).columnGap) || 0
+    carousel.scrollBy({ left: direction * (card.getBoundingClientRect().width + gap), behavior: 'smooth' })
+  }
+
+  return <section className="home-projects" aria-labelledby="home-projects-title">
+    <div className="home-projects-heading">
+      <div>
+        <h1 id="home-projects-title"><span aria-hidden="true">📁 </span>Projetos</h1>
+        <p>Acompanhe seus projetos e acesse suas tarefas.</p>
+      </div>
+      {projects.length > 0 && <div className="home-projects-controls">
+        <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores">‹</button>
+        <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos">›</button>
+      </div>}
+    </div>
+    {projects.length === 0
+      ? <p className="home-projects-empty">Nenhum projeto cadastrado.</p>
+      : <div className="home-project-carousel" ref={carouselRef} aria-label="Carrossel de projetos">
+        {projects.map((project) => {
+          const taskCount = project.tasks.length + project.directories.reduce((count, directory) => count + directory.tasks.length, 0)
+          return <button
+            type="button"
+            key={project.id}
+            className="home-project-card"
+            style={{ '--category-color': project.category.color }}
+            onClick={onOpenProjects}
+            aria-label={`Abrir projetos: ${project.title}, ${taskCount} tarefas, status ${project.status}`}
+          >
+            <span className="home-project-card-category">{project.category.name}</span>
+            <strong>{project.title}</strong>
+            {project.description && <span className="home-project-card-description">{project.description}</span>}
+            <span className="home-project-card-footer">
+              <span>{taskCount} {taskCount === 1 ? 'tarefa' : 'tarefas'}</span>
+              <span className="home-project-status">{project.status}</span>
+            </span>
+          </button>
+        })}
+      </div>}
+  </section>
+}
+
 function ProjectTaskRow({ project, task, onRefresh, onError }) {
   const completed = task.status === 'Concluído'
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -495,15 +544,21 @@ function App() {
   const [authenticated, setAuthenticated] = useState(null)
   const [tasks, setTasks] = useState([])
   const [categories, setCategories] = useState([])
+  const [projects, setProjects] = useState([])
   const [groupBy, setGroupBy] = useState('status')
   const [boardScope, setBoardScope] = useState('relevant')
   const [summary, setSummary] = useState(null)
   const [page, setPage] = useState('capture')
 
   async function load() {
-    const [taskData, categoryData] = await Promise.all([api('/api/v1/tasks'), api('/api/v1/categories')])
+    const [taskData, categoryData, projectData] = await Promise.all([
+      api('/api/v1/tasks'),
+      api('/api/v1/categories'),
+      api('/api/v1/projects'),
+    ])
     setTasks(taskData)
     setCategories(categoryData)
+    setProjects(projectData)
   }
 
   useEffect(() => {
@@ -548,7 +603,7 @@ function App() {
 
   return <div className="app"><header><strong><span aria-hidden="true">🧠 </span>Cortex</strong><nav><button onClick={() => setPage('capture')}>🏠 Início</button><button onClick={() => setPage('board')}>📋 Quadro</button><button onClick={() => setPage('projects')}>🚀 Projetos</button><button onClick={showSummary}>📊 Resumo</button></nav></header>
     {summary && <aside className="summary"><button onClick={() => setSummary(null)}>✖ Fechar</button><h2>📊 Resumo do dia</h2><p>📅 Hoje: {summary.today}</p><p>⚠️ Atrasadas: {summary.overdue}</p><p>⏭️ Próximas: {summary.upcoming}</p><p>🔥 Alta prioridade: {summary.high_priority}</p><p>⏱️ Tempo hoje: {summary.estimated_minutes_today} min</p></aside>}
-    {page === 'capture' ? <main className="home-view"><Capture categories={categories} onSaved={load} /><CalendarView /></main> : page === 'projects' ? <ProjectsView categories={categories} onTasksChanged={load} /> : <main><div className="board-toolbar"><h1><span aria-hidden="true">📋 </span>Quadro</h1><label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}><option value="relevant">📅 Hoje e atrasadas</option><option value="all">🗂️ Todas as tarefas</option></select></label><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>↔️ Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
+    {page === 'capture' ? <main className="home-view"><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProjects={() => setPage('projects')} /><CalendarView /></main> : page === 'projects' ? <ProjectsView categories={categories} onTasksChanged={load} /> : <main><div className="board-toolbar"><h1><span aria-hidden="true">📋 </span>Quadro</h1><label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}><option value="relevant">📅 Hoje e atrasadas</option><option value="all">🗂️ Todas as tarefas</option></select></label><button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}>↔️ Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</button></div><DndContext onDragEnd={handleDragEnd}><div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>{group.tasks.map((task) => <TaskCard key={task.id} task={task} categories={categories} onUpdate={updateTask} />)}</Column>)}</div></DndContext></main>}
   </div>
 }
 

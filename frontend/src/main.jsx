@@ -14,6 +14,7 @@ import {
   ChartColumn,
   Check,
   ChevronLeft,
+  ChevronDown,
   ChevronRight,
   Clock3,
   ClipboardList,
@@ -794,7 +795,9 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
         disabled={savingStatus}
         aria-label={`${completed ? 'Desmarcar' : 'Marcar'} ${task.title} como concluída`}
         aria-pressed={completed}
-      />
+      >
+        <Check className="ui-icon" aria-hidden="true" />
+      </button>
       <button
         type="button"
         className="project-task-name"
@@ -823,6 +826,37 @@ function ProjectTaskRow({ project, task, onRefresh, onError, onStartTask }) {
       </div>
       {error && <p className="error">{error}</p>}
     </Dialog>
+  </>
+}
+
+function ProjectTaskList({ project, tasks, onRefresh, onError, onStartTask }) {
+  const completedListId = useId()
+  const [completedExpanded, setCompletedExpanded] = useState(false)
+  const pendingTasks = tasks.filter((task) => task.status !== 'Concluído')
+  const completedTasks = tasks.filter((task) => task.status === 'Concluído')
+
+  function renderTasks(taskList) {
+    if (!taskList.length) return null
+    return <ul className="project-task-list"><AnimatePresence initial={false}>{taskList.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={onError} onStartTask={onStartTask} />)}</AnimatePresence></ul>
+  }
+
+  return <>
+    {renderTasks(pendingTasks)}
+    {completedTasks.length > 0 && <>
+      <button
+        type="button"
+        className="project-completed-toggle"
+        aria-expanded={completedExpanded}
+        aria-controls={completedListId}
+        onClick={() => setCompletedExpanded((expanded) => !expanded)}
+      >
+        <ChevronDown className={`ui-icon disclosure-arrow${completedExpanded ? ' expanded' : ''}`} aria-hidden="true" />
+        {completedTasks.length} {completedTasks.length === 1 ? 'concluída' : 'concluídas'}
+      </button>
+      <div id={completedListId} hidden={!completedExpanded}>
+        {renderTasks(completedTasks)}
+      </div>
+    </>}
   </>
 }
 
@@ -990,6 +1024,7 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
   const completedTasks = projectTasks.filter((task) => task.status === 'Concluído').length
   const taskCount = projectTasks.length
   const progress = taskCount ? completedTasks / taskCount : 0
+  const projectComplete = taskCount > 0 && completedTasks === taskCount
   const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
 
   return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }} onClick={toggleProjectFromCard}>
@@ -1013,7 +1048,11 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
       <div className="project-progress-meta">
         {projectDeadline && <span className="project-deadline">Prazo · {projectDeadline}</span>}
       </div>
-      <span className="project-progress-label">{completedTasks} de {taskCount} concluídas</span>
+      <div className="project-progress-meta">
+        <span className="project-progress-label">{completedTasks} de {taskCount} concluídas</span>
+        {projectComplete && <span className="project-complete-badge">Concluído</span>}
+      </div>
+      {projectComplete && !project.is_archived && <p className="project-archive-hint">Se não precisar mais dele, você pode arquivar pelo menu ⋯.</p>}
       <span
         className="project-progress-track"
         role="progressbar"
@@ -1034,11 +1073,11 @@ function ProjectCard({ project, onRefresh, onStartTask, expandOnMount = false })
           <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} buttonLabel="Tarefa" />
         </div>
         {expandedDirectories[directory.id] && <>
-          {directory.tasks.length ? <ul className="project-task-list"><AnimatePresence initial={false}>{directory.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</AnimatePresence></ul> : <p>Este diretório ainda está vazio.</p>}
+          {directory.tasks.length ? <ProjectTaskList project={project} tasks={directory.tasks} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} /> : <p>Este diretório ainda está vazio.</p>}
         </>}
       </section>)}
       <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas soltas</IconText></h3><ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} /></div>
-      {project.tasks.length ? <ul className="project-task-list"><AnimatePresence initial={false}>{project.tasks.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} />)}</AnimatePresence></ul> : <p>Ainda não há tarefas soltas.</p>}
+      {project.tasks.length ? <ProjectTaskList project={project} tasks={project.tasks} onRefresh={onRefresh} onError={setError} onStartTask={onStartTask} /> : <p>Ainda não há tarefas soltas.</p>}
       <div className="project-card-footer"><button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Criar diretório</IconText></button></div>
     </div>
     {error && <p className="error">{error}</p>}

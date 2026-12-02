@@ -128,6 +128,8 @@ textarea { min-height: 180px; resize: vertical; }
 .project-progress-meta { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .project-deadline { overflow: hidden; color: #475569; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .project-progress-label { color: #334155; font-size: 12px; font-weight: 650; }
+.project-complete-badge { flex: 0 0 auto; padding: 2px 7px; border-radius: 999px; background: #dcfce7; color: #166534; font-size: 11px; font-weight: 650; }
+.project-archive-hint { margin: 0; color: #64748b; font-size: 11px; }
 .project-progress-track { display: block; width: 100%; height: 5px; overflow: hidden; border-radius: 999px; background: #e2e8f0; }
 .project-progress-fill { display: block; width: 100%; height: 100%; transform: scaleX(0); transform-origin: left center; border-radius: inherit; background: var(--category-color, #4f46e5); }
 .projects-page-heading, .project-section-heading, .project-directory-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -151,6 +153,11 @@ textarea { min-height: 180px; resize: vertical; }
 .project-dialog-form .project-dialog-actions button { justify-self: auto; }
 .project-task-list { list-style: none; margin: 0 0 16px; padding: 0; }
 .project-task-list > li { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid #eef2f7; transition: border-color 160ms ease, background-color 160ms ease; }
+.project-completed-toggle { display: inline-flex; min-height: 34px; align-items: center; gap: 5px; margin: 2px 0 8px; padding: 4px 7px; border: 0; border-radius: 6px; background: transparent; color: #475569; font-size: 12px; font-weight: 600; cursor: pointer; }
+.project-completed-toggle:hover { background: #f1f5f9; color: #334155; }
+.project-completed-toggle:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
+.project-completed-toggle .disclosure-arrow { width: 12px; height: 12px; transition: transform 140ms ease; }
+.project-completed-toggle .disclosure-arrow.expanded { transform: rotate(180deg); }
 .project-task-name { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .project-task-name:hover .project-task-title > span:last-of-type { color: #4338ca; text-decoration: underline; }
 .project-task-name:focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; border-radius: 3px; }
@@ -164,7 +171,11 @@ textarea { min-height: 180px; resize: vertical; }
 .project-task-delete-button:disabled { cursor: wait; opacity: 0.65; }
 .task-completion-toggle { display: inline-grid; flex: 0 0 22px; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: white; color: white; cursor: pointer; }
 .task-completion-toggle:hover { border-color: #15803d; background: #f0fdf4; }
-.task-completion-toggle.completed { border-color: #15803d; background: #15803d; }
+.task-completion-toggle .ui-icon { width: 14px; height: 14px; color: transparent; stroke-width: 3; }
+.task-completion-toggle:hover .ui-icon,
+.task-completion-toggle:focus-visible .ui-icon { color: #15803d; }
+.task-completion-toggle.completed { border-color: #15803d; background: #15803d; color: white; }
+.task-completion-toggle.completed .ui-icon { color: white; }
 .task-completion-toggle:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 .task-completion-toggle:disabled { cursor: wait; opacity: 0.6; }
 .project-task-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
@@ -395,6 +406,10 @@ textarea { min-height: 180px; resize: vertical; }
   .child-task-list li { border-color: #334155; }
   .project-directory,
   .child-task-panel { border-left-color: #6366f1; background: #172033; }
+  .project-complete-badge { background: #14532d; color: #dcfce7; }
+  .project-archive-hint { color: #94a3b8; }
+  .project-completed-toggle { color: #cbd5e1; }
+  .project-completed-toggle:hover { background: #273449; color: #f1f5f9; }
   .project-task-list li.completed .project-task-name .project-task-title { color: #94a3b8; }
   .column { background: #1e293b; }
   .task-card { box-shadow: 0 2px 8px #0004; }

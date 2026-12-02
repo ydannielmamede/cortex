@@ -6,6 +6,7 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from backend.app.api.v1.auth import router as auth_router
 from backend.app.api.v1.categories import router as categories_router
+from backend.app.api.v1.capture import router as capture_router
 from backend.app.api.v1.tasks import router as tasks_router
 from backend.app.core.config import settings
 from backend.app.db.session import SessionLocal
@@ -47,6 +48,7 @@ app.add_middleware(
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(categories_router, prefix="/api/v1")
 app.include_router(tasks_router, prefix="/api/v1")
+app.include_router(capture_router, prefix="/api/v1")
 
 
 @app.get("/api/v1/health")

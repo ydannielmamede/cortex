@@ -8,6 +8,10 @@ class Settings(BaseSettings):
     auth_password_hash: str = ""
     cookie_secure: bool = False
     tz: str = "America/Belem"
+    ai_base_url: str = ""
+    ai_api_key: str = ""
+    ai_model: str = "gpt-oss-120b"
+    ai_timeout_seconds: float = 60.0
 
 
 settings = Settings()

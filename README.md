@@ -36,6 +36,12 @@ pytest
 - `GET /api/v1/auth/me` verifica a sessão.
 - Clientes futuros podem enviar `Authorization: Bearer <senha>`.
 
+## Captura por IA
+
+A Etapa 2 expõe `POST /api/v1/capture/preview`. Configure `AI_BASE_URL`, `AI_API_KEY` e `AI_MODEL` no `.env`; estes valores são usados apenas pelo backend.
+
+O endpoint aceita no máximo 4.000 caracteres e exige autenticação. Ele cria uma prévia em memória: nenhum resultado é salvo até o frontend confirmar em uma etapa posterior.
+
 ## Banco e backup
 
 O SQLite usa WAL e `busy_timeout=5000`. Os arquivos auxiliares ficam na mesma pasta que o banco, por isso o volume Docker deve ser `/data`, não o arquivo isolado.

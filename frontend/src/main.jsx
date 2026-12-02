@@ -242,7 +242,52 @@ function CalendarView() {
 
 function HomeProjectCarousel({ projects, onOpenProject }) {
   const carouselRef = useRef(null)
+  const dragRef = useRef({ pointerId: null, startX: 0, startScrollLeft: 0, moved: false })
+  const suppressClickRef = useRef(false)
+  const [dragging, setDragging] = useState(false)
   const activeProjects = projects.filter((project) => project.status !== 'Concluído')
+
+  function startDragging(event) {
+    if (event.pointerType !== 'mouse' || event.button !== 0) return
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startScrollLeft: carouselRef.current.scrollLeft,
+      moved: false,
+    }
+    suppressClickRef.current = false
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+
+  function dragProjects(event) {
+    const drag = dragRef.current
+    if (drag.pointerId !== event.pointerId) return
+    const distance = event.clientX - drag.startX
+    if (Math.abs(distance) > 5) {
+      drag.moved = true
+      setDragging(true)
+    }
+    if (drag.moved) carouselRef.current.scrollLeft = drag.startScrollLeft - distance
+  }
+
+  function stopDragging(event) {
+    const drag = dragRef.current
+    if (drag.pointerId !== event.pointerId) return
+    suppressClickRef.current = drag.moved
+    dragRef.current.pointerId = null
+    setDragging(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    if (drag.moved) window.setTimeout(() => { suppressClickRef.current = false }, 300)
+  }
+
+  function preventClickAfterDrag(event) {
+    if (!suppressClickRef.current) return
+    event.preventDefault()
+    event.stopPropagation()
+    suppressClickRef.current = false
+  }
 
   function scrollProjects(direction) {
     const carousel = carouselRef.current
@@ -266,7 +311,17 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
     </div>
     {activeProjects.length === 0
       ? <p className="home-projects-empty">Nenhum projeto em andamento.</p>
-      : <div className="home-project-carousel" ref={carouselRef} aria-label="Carrossel de projetos">
+      : <div
+        className={`home-project-carousel${dragging ? ' dragging' : ''}`}
+        ref={carouselRef}
+        aria-label="Carrossel de projetos"
+        onPointerDown={startDragging}
+        onPointerMove={dragProjects}
+        onPointerUp={stopDragging}
+        onPointerCancel={stopDragging}
+        onClickCapture={preventClickAfterDrag}
+        onDragStart={(event) => event.preventDefault()}
+      >
         {activeProjects.map((project) => {
           const taskCount = project.tasks.length + project.directories.reduce((count, directory) => count + directory.tasks.length, 0)
           return <button

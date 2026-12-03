@@ -73,10 +73,15 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-project-carousel::-webkit-scrollbar { display: none; }
 .home-project-carousel.dragging { scroll-snap-type: none; scroll-behavior: auto; cursor: grabbing; user-select: none; }
 .home-project-grid { display: grid; grid-template-columns: minmax(0, min(100%, 440px)); gap: 12px; }
-.home-project-card { display: flex; flex: 0 0 calc((100% - 36px) / 3.5); min-width: 0; min-height: 156px; flex-direction: column; align-items: flex-start; gap: 9px; padding: 14px; border: 1px solid #dde3ef; border-left: 5px solid var(--category-color, #64748b); border-radius: 10px; background: #fff; color: #172033; text-align: left; scroll-snap-align: start; }
+.home-project-card { display: flex; flex: 0 0 calc((100% - 36px) / 3.5); min-width: 0; min-height: 156px; flex-direction: column; align-items: stretch; gap: 8px; padding: 14px; border: 1px solid #dde3ef; border-left: 5px solid var(--category-color, #64748b); border-radius: 10px; background: #fff; color: #172033; text-align: left; scroll-snap-align: start; }
 .home-project-card { transition: border-color 160ms ease, box-shadow 160ms ease; }
-.home-project-card:hover, .home-project-card:focus-visible { border-color: var(--category-color, #4f46e5); box-shadow: 0 3px 10px #17203314; outline: none; }
-.home-project-card > strong { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.home-project-card:hover, .home-project-card:focus-within { border-color: var(--category-color, #4f46e5); box-shadow: 0 3px 10px #17203314; outline: none; }
+.home-project-card-open { display: flex; width: 100%; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.home-project-card-open:focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; border-radius: 4px; }
+.home-project-card-open > strong { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
+.home-project-card-add-task { align-self: flex-start; padding: 5px 0; border: 0; background: transparent; color: #4f46e5; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.home-project-card-add-task:hover { color: #3730a3; text-decoration: underline; }
+.home-project-card-add-task:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 .home-project-card-category { color: #475569; font-size: 12px; }
 .home-project-card-description { display: -webkit-box; overflow: hidden; color: #475569; font-size: 13px; line-height: 1.35; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .project-next-task { display: block; min-width: 0; overflow: hidden; color: #475569; font-size: 12px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
@@ -210,11 +215,9 @@ textarea { min-height: 180px; resize: vertical; }
 .project-directory h4 .expand-task-button { min-width: 32px; min-height: 30px; }
 .project-directory h4 small { color: #64748b; font-weight: 400; }
 .project-inline-task-form { margin-top: 4px; }
-.project-inline-task-form input { width: 100%; height: 36px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #64748b; font-size: 13px; }
-.project-inline-task-form input::placeholder { color: #64748b; opacity: 1; }
-.project-inline-task-form input:hover { border-color: #cbd5e1; }
-.project-inline-task-form input:focus { border-color: #a5b4fc; background: white; color: #172033; outline: 2px solid #6366f1; outline-offset: 1px; }
-.project-inline-task-form .error { margin: 4px 8px 0; font-size: 12px; }
+.project-inline-task-form button { width: 100%; height: 36px; padding: 6px 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #64748b; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.project-inline-task-form button:hover { border-color: #cbd5e1; }
+.project-inline-task-form button:focus-visible { border-color: #a5b4fc; background: white; color: #172033; outline: 2px solid #6366f1; outline-offset: 1px; }
 .expand-task-button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 38px; min-height: 36px; border: 0; border-radius: 6px; background: #eef2ff; color: #3730a3; padding: 6px 9px; cursor: pointer; }
 .expand-task-button:hover { background: #e0e7ff; }
 .expand-task-button:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
@@ -264,10 +267,9 @@ textarea { min-height: 180px; resize: vertical; }
 .column-tasks { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .column-empty-drop-hint { display: grid; min-height: 130px; flex: 1; place-items: center; padding: 16px; border: 1px dashed #94a3b8; border-radius: 9px; color: #64748b; font-size: 13px; text-align: center; }
 .board-inline-task-form { margin-top: auto; padding-top: 8px; }
-.board-inline-task-form input { width: 100%; min-height: 40px; padding: 8px 4px; border: 0; border-top: 1px solid #cbd5e1; border-radius: 0; background: transparent; color: #3730a3; font-size: 13px; font-weight: 600; }
-.board-inline-task-form input::placeholder { color: #4f46e5; opacity: 1; }
-.board-inline-task-form input:focus { border-top-color: #6366f1; background: #f8fafc; }
-.board-inline-task-form .error { margin: 4px 0 0; font-size: 12px; }
+.board-inline-task-form button { width: 100%; min-height: 40px; padding: 8px 4px; border: 0; border-top: 1px solid #cbd5e1; border-radius: 0; background: transparent; color: #3730a3; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.board-inline-task-form button:hover,
+.board-inline-task-form button:focus-visible { border-top-color: #6366f1; background: #f8fafc; }
 .column-history-toggle { width: 100%; margin-top: 12px; padding: 8px 4px; border: 0; border-top: 1px solid #cbd5e1; border-radius: 0; background: transparent; color: #4f46e5; font-size: 13px; font-weight: 600; text-align: left; }
 .column-history-toggle:hover { background: #dfe5f0; }
 .task-card { position: relative; background: white; border-left: 6px solid var(--category-color, #64748b); border-radius: 9px; padding: 12px; margin-bottom: 10px; box-shadow: 0 2px 8px #0001; cursor: grab; touch-action: pan-y; transition: box-shadow 160ms ease; }
@@ -580,7 +582,10 @@ textarea { min-height: 180px; resize: vertical; }
   .home-projects-controls button:hover { background: #312e81; }
   .home-project-card { border-color: #334155; border-left-color: var(--category-color, #64748b); }
   .home-project-card:hover,
-  .home-project-card:focus-visible { box-shadow: 0 3px 10px #0005; }
+  .home-project-card:focus-within { box-shadow: 0 3px 10px #0005; }
+  .home-project-card-open:focus-visible { outline-color: #818cf8; }
+  .home-project-card-add-task { color: #a5b4fc; }
+  .home-project-card-add-task:hover { color: #c7d2fe; }
   .home-project-progress-track { background: #334155; }
   .project-progress-track { background: #334155; }
   .project-action-button,
@@ -648,10 +653,9 @@ textarea { min-height: 180px; resize: vertical; }
   .child-task-list li { border-color: #334155; }
   .project-directory,
   .child-task-panel { border-left-color: #6366f1; background: #172033; }
-  .project-inline-task-form input { color: #94a3b8; }
-  .project-inline-task-form input::placeholder { color: #94a3b8; }
-  .project-inline-task-form input:hover { border-color: #475569; }
-  .project-inline-task-form input:focus { border-color: #818cf8; background: #0f172a; color: #e2e8f0; }
+  .project-inline-task-form button { color: #94a3b8; }
+  .project-inline-task-form button:hover { border-color: #475569; }
+  .project-inline-task-form button:focus-visible { border-color: #818cf8; background: #0f172a; color: #e2e8f0; }
   .project-complete-badge { background: #14532d; color: #dcfce7; }
   .project-completed-toggle { color: #cbd5e1; }
   .project-completed-toggle:hover { background: #273449; color: #f1f5f9; }
@@ -662,9 +666,9 @@ textarea { min-height: 180px; resize: vertical; }
   .board-category-lane { border-color: #334155; border-left-color: var(--category-color, #64748b); background: #172033; }
   .column.over { background: #273449; box-shadow: 0 0 0 4px #818cf833; }
   .column-empty-drop-hint { border-color: #475569; color: #94a3b8; }
-  .board-inline-task-form input { border-top-color: #475569; color: #c7d2fe; }
-  .board-inline-task-form input::placeholder { color: #a5b4fc; }
-  .board-inline-task-form input:focus { border-top-color: #818cf8; background: #172033; color: #e0e7ff; }
+  .board-inline-task-form button { border-top-color: #475569; color: #c7d2fe; }
+  .board-inline-task-form button:hover,
+  .board-inline-task-form button:focus-visible { border-top-color: #818cf8; background: #172033; color: #e0e7ff; }
   .column-hidden-count { color: #94a3b8; }
   .column-history-toggle { border-top-color: #475569; color: #a5b4fc; }
   .column-history-toggle:hover { background: #273449; }

@@ -1,0 +1,124 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import TaskEditor from './TaskEditor.jsx'
+import { TaskActionsContext } from '../../hooks/useTaskActions.js'
+
+const TaskEditorContext = createContext(null)
+
+export function useTaskEditor() {
+  const editor = useContext(TaskEditorContext)
+  if (!editor) throw new Error('useTaskEditor deve ser usado dentro de TaskEditorProvider.')
+  return editor
+}
+
+function findTaskContext(projects, task) {
+  for (const project of projects) {
+    const projectTask = project.tasks.find((candidate) => candidate.id === task.id)
+      || project.directories.flatMap((directory) => directory.tasks).find((candidate) => candidate.id === task.id)
+    if (projectTask || project.id === task.parent_task_id) {
+      return {
+        project,
+        task: {
+          ...task,
+          category_id: task.category?.id ?? task.category_id,
+          directory_id: projectTask?.directory_id ?? null,
+        },
+      }
+    }
+  }
+  return {
+    project: null,
+    task: { ...task, category_id: task.category?.id ?? task.category_id },
+  }
+}
+
+export default function TaskEditorProvider({
+  children,
+  tasks,
+  projects,
+  categories,
+  api,
+  DialogComponent,
+  IconText,
+  onRefresh,
+  actions,
+  completionHandlerRef,
+  onBoardTaskCreated,
+}) {
+  const [editorState, setEditorState] = useState(null)
+  const triggerRef = useRef(null)
+  const registerTaskCompletedHandler = useCallback((handler) => {
+    completionHandlerRef.current = handler
+    return () => {
+      if (completionHandlerRef.current === handler) completionHandlerRef.current = null
+    }
+  }, [completionHandlerRef])
+  const editor = useMemo(() => ({
+    openTask(taskId) {
+      triggerRef.current = document.activeElement
+      setEditorState({ type: 'task', taskId })
+    },
+    openNewTask(initialValues = {}) {
+      triggerRef.current = document.activeElement
+      setEditorState({ type: 'create', initialValues })
+    },
+    closeTask() {
+      setEditorState(null)
+    },
+    registerTaskCompletedHandler,
+  }), [registerTaskCompletedHandler])
+  const selectedTask = editorState?.type === 'task'
+    ? tasks.find((task) => task.id === editorState.taskId)
+    : null
+  const selectedTaskContext = selectedTask ? findTaskContext(projects, selectedTask) : null
+  const createProject = editorState?.type === 'create'
+    ? projects.find((project) => project.id === Number(editorState.initialValues.projectId)) || null
+    : null
+  const taskContext = selectedTaskContext ? {
+    ...selectedTaskContext,
+    initialError: editorState.initialError || '',
+  } : editorState?.type === 'create' ? {
+    task: null,
+    project: createProject,
+    initialValues: {
+      ...editorState.initialValues,
+      categoryId: editorState.initialValues.categoryId ?? createProject?.category?.id ?? categories[0]?.id,
+      directoryId: editorState.initialValues.directoryId ?? null,
+    },
+    source: editorState.initialValues.source,
+    initialError: '',
+  } : null
+
+  useEffect(() => {
+    if (editorState !== null) return
+    const trigger = triggerRef.current
+    triggerRef.current = null
+    if (trigger?.isConnected && typeof trigger.focus === 'function') {
+      requestAnimationFrame(() => trigger.focus())
+    }
+  }, [editorState])
+
+  function handleCreated(taskId, errorMessage = '') {
+    if (taskContext?.source === 'board') onBoardTaskCreated?.(taskId)
+    if (errorMessage) setEditorState({ type: 'task', taskId, initialError: errorMessage })
+  }
+
+  return <TaskEditorContext.Provider value={editor}>
+    <TaskActionsContext.Provider value={actions}>
+      {children}
+      {taskContext && <TaskEditor
+        key={taskContext.task?.id ?? 'new-task'}
+        task={taskContext.task}
+        project={taskContext.project}
+        initialValues={taskContext.initialValues}
+        initialError={taskContext.initialError}
+        categories={categories}
+        api={api}
+        DialogComponent={DialogComponent}
+        IconText={IconText}
+        onRefresh={onRefresh}
+        onCreated={handleCreated}
+        onClose={editor.closeTask}
+      />}
+    </TaskActionsContext.Provider>
+  </TaskEditorContext.Provider>
+}

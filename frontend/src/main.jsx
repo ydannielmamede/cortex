@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
@@ -34,7 +34,6 @@ import {
   Play,
   Plus,
   Rocket,
-  RotateCcw,
   Settings,
   Sparkles,
   Timer,
@@ -43,29 +42,10 @@ import {
   X,
 } from 'lucide-react'
 import { loadLayoutFeatures, motionDurations, motionEasings, motionTransitions, motionVariants } from './motion.js'
+import TaskEditorProvider, { useTaskEditor } from './components/TaskEditor/TaskEditorProvider.jsx'
+import { PRIORITIES, STATUSES } from './components/TaskEditor/constants.js'
+import { useTaskActions, useTaskActionsController } from './hooks/useTaskActions.js'
 import './styles.css'
-
-const STATUSES = ['A fazer', 'Em andamento', 'Concluído']
-const PRIORITIES = [
-  { value: 'baixa', label: 'Baixa', color: '#22c55e' },
-  { value: 'média', label: 'Média', color: '#f59e0b' },
-  { value: 'alta', label: 'Alta', color: '#ef4444' },
-]
-const ESTIMATED_TIME_OPTIONS = [
-  { value: '15', label: '15 min' },
-  { value: '30', label: '30 min' },
-  { value: '60', label: '1 h' },
-  { value: '120', label: '2 h' },
-]
-const REPEAT_MODE_OPTIONS = [
-  { value: 'none', label: 'Não repetir' },
-  { value: 'daily', label: 'Todo dia' },
-  { value: 'weekdays', label: 'Todo dia útil' },
-  { value: 'selected_weekdays', label: 'Dias da semana escolhidos' },
-  { value: 'weekly', label: 'Toda semana' },
-  { value: 'monthly', label: 'Todo mês' },
-  { value: 'every_n_days', label: 'A cada N dias' },
-]
 
 const ICON_TONES = new Map([
   [Archive, 'amber'],
@@ -250,28 +230,10 @@ function Column({
   onTogglePreviousCompleted,
   showDropHint = false,
   canAddTask = false,
-  onAddTask,
+  newTaskContext,
 }) {
-  const [newTaskTitle, setNewTaskTitle] = useState('')
-  const [savingTask, setSavingTask] = useState(false)
-  const [error, setError] = useState('')
   const { setNodeRef, isOver } = useDroppable({ id })
-
-  async function submitTask(event) {
-    event.preventDefault()
-    const title = newTaskTitle.trim()
-    if (!title || !onAddTask) return
-    setSavingTask(true)
-    setError('')
-    try {
-      await onAddTask(title)
-      setNewTaskTitle('')
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      setSavingTask(false)
-    }
-  }
+  const { openNewTask } = useTaskEditor()
 
   return <section ref={setNodeRef} className={`column${isOver ? ' over' : ''}`}>
     <div className="column-heading">
@@ -281,17 +243,9 @@ function Column({
     <div className="column-tasks">
       {children}
       {showDropHint && <div className="column-empty-drop-hint">Arraste tarefas para cá</div>}
-      {canAddTask && <form className="board-inline-task-form" onSubmit={submitTask}>
-        <input
-          aria-label="Nova tarefa; digite o título e pressione Enter"
-          maxLength={200}
-          value={newTaskTitle}
-          onChange={(event) => setNewTaskTitle(event.target.value)}
-          placeholder="+ Adicionar tarefa"
-          disabled={savingTask}
-        />
-        {error && <p className="error" role="alert">{error}</p>}
-      </form>}
+      {canAddTask && <div className="board-inline-task-form">
+        <button type="button" onClick={() => openNewTask(newTaskContext)}>+ Adicionar tarefa</button>
+      </div>}
     </div>
     {previousCompletedCount > 0 && <button
       type="button"
@@ -322,11 +276,11 @@ function findProjectForTask(projects, task) {
     || project.directories.some((directory) => directory.tasks.some((projectTask) => projectTask.id === task.id))) || null
 }
 
-function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compact = false, animateCompletedCheck = false, onTaskCompleted }) {
+function TaskCard({ task, projects = [], compact = false, animateCompletedCheck = false }) {
   const [error, setError] = useState('')
-  const [detailsOpen, setDetailsOpen] = useState(false)
   const [completionPending, setCompletionPending] = useState(false)
-  const cardRef = useRef(null)
+  const { openTask } = useTaskEditor()
+  const { completeTask } = useTaskActions()
   const shouldReduceMotion = useReducedMotion()
   const wasCompleted = useRef(task.status === 'Concluído')
   const justCompleted = task.status === 'Concluído' && (!wasCompleted.current || animateCompletedCheck)
@@ -336,56 +290,24 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
   const project = findProjectForTask(projects, task)
-  const projectTask = project?.tasks.find((candidate) => candidate.id === task.id)
-    || project?.directories.flatMap((directory) => directory.tasks).find((candidate) => candidate.id === task.id)
   const taskPriority = PRIORITIES.find((priority) => priority.value === task.priority)
   const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
   const taskDueLabel = dueDate
     ? `${formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}${overdue ? ' · atrasada' : ''}`
     : null
-  const editableTask = {
-    ...task,
-    category_id: task.category?.id ?? task.category_id,
-    directory_id: projectTask?.directory_id ?? null,
-  }
   useEffect(() => {
     wasCompleted.current = task.status === 'Concluído'
   }, [task.status])
-
-  function openDetails() {
-    setError('')
-    setDetailsOpen(true)
-  }
-
-  function closeDetails() {
-    setDetailsOpen(false)
-    requestAnimationFrame(() => cardRef.current?.focus())
-  }
-
-  async function save(patch) {
-    setError('')
-    try {
-      await onUpdate(task.id, patch)
-      return true
-    } catch (saveError) {
-      setError(saveError.message)
-      return false
-    }
-  }
 
   async function toggleTodayCompletion(event) {
     event.stopPropagation()
     if (completionPending) return
     setCompletionPending(true)
     try {
-      if (task.status === 'Concluído') {
-        await save({ status: 'A fazer' })
-        return
-      }
-      const previousStatus = task.status
-      if (await save({ status: 'Concluído' })) {
-        onTaskCompleted?.({ id: task.id, title: task.title, previousStatus })
-      }
+      await completeTask(task.id, task.status !== 'Concluído')
+      setError('')
+    } catch (requestError) {
+      setError(requestError.message)
     } finally {
       setCompletionPending(false)
     }
@@ -395,7 +317,6 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
     <m.article
       ref={(node) => {
         setNodeRef(node)
-        cardRef.current = node
       }}
       {...otherDragListeners}
       {...attributes}
@@ -412,13 +333,18 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
       tabIndex={0}
       aria-haspopup="dialog"
       aria-label={`Abrir detalhes da tarefa: ${task.title}`}
-      onClick={openDetails}
+      onClick={(event) => {
+        event.currentTarget.focus()
+        setError('')
+        openTask(task.id)
+      }}
       onKeyDown={(event) => {
         if (event.target === event.currentTarget) onDragKeyDown?.(event)
         if (event.defaultPrevented) return
         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault()
-          openDetails()
+          setError('')
+          openTask(task.id)
         }
       }}
     >
@@ -470,17 +396,8 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
           </div>}
         </>}
       {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
+      {error && <p className="error" role="alert">{error}</p>}
     </m.article>
-    {detailsOpen && <TaskEditorPanel
-      project={project}
-      task={editableTask}
-      categories={categories}
-      onRefresh={onRefresh}
-      onError={setError}
-      onClose={closeDetails}
-      initialError={error}
-      onTaskCompleted={onTaskCompleted}
-    />}
   </>
 }
 
@@ -601,10 +518,11 @@ function Capture({ categories, onSaved }) {
   </section>
 }
 
-function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completedCheckTaskId }) {
+function HomeToday({ tasks, projects, onUpdate, completedCheckTaskId }) {
   const [leavingCompletedIds, setLeavingCompletedIds] = useState(() => new Set())
   const [hasCompletedTodayTask, setHasCompletedTodayTask] = useState(false)
   const [completionToast, setCompletionToast] = useState(null)
+  const { registerTaskCompletedHandler } = useTaskEditor()
   const today = format(new Date(), 'yyyy-MM-dd')
 
   useEffect(() => {
@@ -647,6 +565,8 @@ function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completed
     setCompletionToast({ ...completedTask, expiresAt: Date.now() + 5000, undoing: false, error: '' })
   }
 
+  useEffect(() => registerTaskCompletedHandler(showCompletionToast), [registerTaskCompletedHandler, showCompletionToast])
+
   async function undoCompletion() {
     if (!completionToast || completionToast.undoing) return
     setCompletionToast((current) => current && { ...current, undoing: true, error: '' })
@@ -675,7 +595,7 @@ function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completed
       {hasCompletedTodayTask ? 'Tudo certo por hoje. Você concluiu suas tarefas.' : 'Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.'}
     </p>}
     <LazyMotion features={loadLayoutFeatures}>
-      {todayTasks.length > 0 && <DndContext><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} categories={categories} projects={projects} onUpdate={onUpdate} onRefresh={onRefresh} compact animateCompletedCheck={task.id === completedCheckTaskId} onTaskCompleted={showCompletionToast} /></m.div>)}</AnimatePresence></m.div></DndContext>}
+      {todayTasks.length > 0 && <DndContext><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} projects={projects} compact animateCompletedCheck={task.id === completedCheckTaskId} /></m.div>)}</AnimatePresence></m.div></DndContext>}
       <AnimatePresence>
         {completionToast && <m.div
           className="home-today-toast"
@@ -696,17 +616,11 @@ function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completed
   </section>
 }
 
-function CalendarView({ tasks, categories, onTaskCreated }) {
+function CalendarView({ tasks, categories }) {
+  const { openNewTask } = useTaskEditor()
   const [month, setMonth] = useState(new Date())
   const [view, setView] = useState('month')
   const [occurrences, setOccurrences] = useState([])
-  const [calendarRevision, setCalendarRevision] = useState(0)
-  const [selectedDate, setSelectedDate] = useState(null)
-  const [newTaskTitle, setNewTaskTitle] = useState('')
-  const [newTaskCategoryId, setNewTaskCategoryId] = useState('')
-  const [newTaskTime, setNewTaskTime] = useState('')
-  const [savingTask, setSavingTask] = useState(false)
-  const [taskError, setTaskError] = useState('')
   const navigationDirection = useRef(1)
 
   useEffect(() => {
@@ -715,7 +629,7 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
     api(`/api/v1/recurrence/occurrences?start=${format(start, 'yyyy-MM-dd')}&end=${format(end, 'yyyy-MM-dd')}`)
       .then(setOccurrences)
       .catch(() => setOccurrences([]))
-  }, [month, view, calendarRevision])
+  }, [month, tasks, view])
 
   const start = view === 'month' ? startOfWeek(startOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
   const end = view === 'month' ? endOfWeek(endOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? endOfWeek(month, { weekStartsOn: 0 }) : month
@@ -735,35 +649,11 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
   const today = format(new Date(), 'yyyy-MM-dd')
 
   function openTaskForm(day) {
-    setSelectedDate(day)
-    setNewTaskTitle('')
-    setNewTaskCategoryId(String(categories[0]?.id || ''))
-    setNewTaskTime('')
-    setTaskError('')
-  }
-
-  async function createCalendarTask(event) {
-    event.preventDefault()
-    if (!selectedDate || !newTaskTitle.trim() || !newTaskCategoryId) return
-    setSavingTask(true)
-    setTaskError('')
-    try {
-      await api('/api/v1/tasks', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: newTaskTitle.trim(),
-          category_id: Number(newTaskCategoryId),
-          due_at: `${format(selectedDate, 'yyyy-MM-dd')}T${newTaskTime || '09:00'}:00`,
-        }),
-      })
-      await onTaskCreated()
-      setCalendarRevision((revision) => revision + 1)
-      setSelectedDate(null)
-    } catch (error) {
-      setTaskError(error.message)
-    } finally {
-      setSavingTask(false)
-    }
+    openNewTask({
+      source: 'calendar',
+      categoryId: categories[0]?.id,
+      dueAt: `${format(day, 'yyyy-MM-dd')}T09:00:00`,
+    })
   }
 
   return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><h2 className="calendar-period-title">{periodTitle}</h2><div className="calendar-controls">
@@ -812,17 +702,6 @@ function CalendarView({ tasks, categories, onTaskCreated }) {
       </section>
     })}</CalendarAnimatedFrame>
     </AnimatePresence></div>
-    <Dialog open={Boolean(selectedDate)} title={selectedDate ? `Nova tarefa — ${format(selectedDate, 'd MMMM yyyy', { locale: ptBR })}` : ''} onClose={() => !savingTask && setSelectedDate(null)}>
-      <form className="project-dialog-form" onSubmit={createCalendarTask}>
-        <label>Título<input required maxLength={200} autoFocus value={newTaskTitle} onChange={(event) => setNewTaskTitle(event.target.value)} placeholder="Ex.: estudar para a prova" /></label>
-        <label>Categoria<select required value={newTaskCategoryId} onChange={(event) => setNewTaskCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-        <label>Hora (opcional)<input type="time" value={newTaskTime} onChange={(event) => setNewTaskTime(event.target.value)} /></label>
-        {taskError && <p className="error">{taskError}</p>}
-        <button type="submit" disabled={savingTask || !newTaskCategoryId}>
-          {savingTask ? <><SpinnerIcon /> Salvando...</> : <IconText icon={Check}> Salvar tarefa</IconText>}
-        </button>
-      </form>
-    </Dialog>
   </section>
 }
 
@@ -831,11 +710,12 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
   const dragRef = useRef({ pointerId: null, startX: 0, startScrollLeft: 0, moved: false, captureTarget: null })
   const suppressClickRef = useRef(false)
   const [dragging, setDragging] = useState(false)
+  const { openNewTask } = useTaskEditor()
   const activeProjects = projects.filter((project) => project.status !== 'Concluído')
 
   function startDragging(event) {
     if (event.pointerType !== 'mouse' || event.button !== 0) return
-    const captureTarget = event.target.closest('.home-project-card')
+    const captureTarget = event.target.closest('.home-project-card-open, .home-project-card-add-task, .home-project-card')
     if (!captureTarget) return
     dragRef.current = {
       pointerId: event.pointerId,
@@ -898,8 +778,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
     const progress = taskCount ? Math.round((completedCount / taskCount) * 100) : 0
     const projectComplete = taskCount > 0 && completedCount === taskCount
 
-    return <m.button
-      type="button"
+    return <m.article
       key={project.id}
       layout
       layoutId={`home-project-${project.id}`}
@@ -915,28 +794,38 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
         '--category-color': project.category.color,
         '--project-progress-color': projectComplete ? '#16a34a' : project.category.color,
       }}
-      onClick={() => onOpenProject(project.id)}
-      aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
     >
-      <span className="home-project-card-category">{project.category.name}</span>
-      <strong>{project.title}</strong>
-      {project.description && <span className="home-project-card-description">{project.description}</span>}
-      <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />
-      <span className="home-project-card-footer">
-        <span className="home-project-progress-label">{completedCount} de {taskCount} concluídas</span>
-        <span
-          className="home-project-progress-track"
-          role="progressbar"
-          aria-label={`Tarefas concluídas de ${project.title}`}
-          aria-valuemin={0}
-          aria-valuemax={taskCount || 1}
-          aria-valuenow={completedCount}
-          aria-valuetext={`${completedCount} de ${taskCount} tarefas concluídas`}
-        >
-          <m.span className="home-project-progress-fill" initial={{ scaleX: 0 }} animate={{ scaleX: progress / 100 }} transition={motionTransitions.progress} />
+      <button
+        type="button"
+        className="home-project-card-open"
+        onClick={() => onOpenProject(project.id)}
+        aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
+      >
+        <span className="home-project-card-category">{project.category.name}</span>
+        <strong>{project.title}</strong>
+        {project.description && <span className="home-project-card-description">{project.description}</span>}
+        {taskCount > 0 && <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />}
+        <span className="home-project-card-footer">
+          <span className="home-project-progress-label">{completedCount} de {taskCount} concluídas</span>
+          <span
+            className="home-project-progress-track"
+            role="progressbar"
+            aria-label={`Tarefas concluídas de ${project.title}`}
+            aria-valuemin={0}
+            aria-valuemax={taskCount || 1}
+            aria-valuenow={completedCount}
+            aria-valuetext={`${completedCount} de ${taskCount} tarefas concluídas`}
+          >
+            <m.span className="home-project-progress-fill" initial={{ scaleX: 0 }} animate={{ scaleX: progress / 100 }} transition={motionTransitions.progress} />
+          </span>
         </span>
-      </span>
-    </m.button>
+      </button>
+      {taskCount === 0 && <button
+        type="button"
+        className="home-project-card-add-task"
+        onClick={() => openNewTask({ projectId: project.id, source: 'home' })}
+      >+ Adicionar primeira tarefa</button>}
+    </m.article>
   })
 
   return <section className="home-projects" aria-labelledby="home-projects-title">
@@ -970,14 +859,12 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
   </section>
 }
 
-function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
+function ProjectTaskRow({ task, onError }) {
   const completed = task.status === 'Concluído'
   const shouldReduceMotion = useReducedMotion()
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [error, setError] = useState('')
   const [savingStatus, setSavingStatus] = useState(false)
-  const taskNameButtonRef = useRef(null)
-  const dialogWasOpen = useRef(false)
+  const { openTask } = useTaskEditor()
+  const { moveTaskStatus } = useTaskActions()
   const wasCompleted = useRef(completed)
   const justCompleted = completed && !wasCompleted.current
   const taskDueDate = task.due_at?.slice(0, 10)
@@ -991,26 +878,11 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
     wasCompleted.current = completed
   }, [completed])
 
-  useEffect(() => {
-    if (dialogOpen) {
-      dialogWasOpen.current = true
-    } else if (dialogWasOpen.current) {
-      dialogWasOpen.current = false
-      requestAnimationFrame(() => taskNameButtonRef.current?.focus())
-    }
-  }, [dialogOpen])
-
   async function setTaskStatus(status) {
-    setError('')
     setSavingStatus(true)
     try {
-      await api(`/api/v1/tasks/${task.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      })
-      await onRefresh()
+      await moveTaskStatus(task.id, status)
     } catch (requestError) {
-      setError(requestError.message)
       onError(requestError.message)
     } finally {
       setSavingStatus(false)
@@ -1043,10 +915,9 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
         ><Check className="ui-icon" aria-hidden="true" /></m.span>
       </button>
       <button
-        ref={taskNameButtonRef}
         type="button"
         className="project-task-name"
-        onClick={() => { setError(''); setDialogOpen(true) }}
+        onClick={() => openTask(task.id)}
         aria-label={`Opções da tarefa: ${task.title}${taskDueLabel ? `, prazo ${taskDueLabel}` : ''}, prioridade ${task.priority}`}
       >
         <span className="project-task-title">{task.title}</span>
@@ -1056,15 +927,6 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
         </span>
       </button>
     </m.li>
-    {dialogOpen && <TaskEditorPanel
-      project={project}
-      task={task}
-      categories={categories}
-      onRefresh={onRefresh}
-      onError={onError}
-      onClose={() => setDialogOpen(false)}
-      initialError={error}
-    />}
   </>
 }
 
@@ -1075,194 +937,6 @@ function formatProjectTaskDueDate(date, time) {
   const formattedDate = format(new Date(`${date}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
   return formattedDate.charAt(0).toLocaleUpperCase('pt-BR') + formattedDate.slice(1).replace(/\./g, '')
 }
-
-function TaskStatusPicker({ value, onChange }) {
-  const optionRefs = useRef([])
-
-  function handleKeyDown(event, index) {
-    let nextIndex = index
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % STATUSES.length
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + STATUSES.length) % STATUSES.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = STATUSES.length - 1
-    else return
-    event.preventDefault()
-    onChange(STATUSES[nextIndex])
-    optionRefs.current[nextIndex]?.focus()
-  }
-
-  return <div className="project-task-editor-control">
-    <span className="project-task-editor-label">Status</span>
-    <div className="task-status-segmented" role="radiogroup" aria-label="Status">
-      {STATUSES.map((status, index) => <button
-        key={status}
-        ref={(element) => { optionRefs.current[index] = element }}
-        type="button"
-        role="radio"
-        aria-checked={value === status}
-        tabIndex={value === status ? 0 : -1}
-        className={value === status ? 'active' : ''}
-        onClick={() => onChange(status)}
-        onKeyDown={(event) => handleKeyDown(event, index)}
-      >{status}</button>)}
-    </div>
-  </div>
-}
-
-function ChoiceChips({ label, value, options, onChange, allowEmpty = false, className = '' }) {
-  const optionRefs = useRef([])
-
-  function handleKeyDown(event, index) {
-    let nextIndex = index
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % options.length
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + options.length) % options.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = options.length - 1
-    else return
-    event.preventDefault()
-    onChange(options[nextIndex].value)
-    optionRefs.current[nextIndex]?.focus()
-  }
-
-  return <div className={`project-task-editor-control ${className}`}>
-    <span className="project-task-editor-label">{label}</span>
-    <div className="project-choice-chips" role="radiogroup" aria-label={label}>
-      {options.map((option, index) => {
-        const selected = value === option.value
-        return <button
-          key={option.value}
-          ref={(element) => { optionRefs.current[index] = element }}
-          type="button"
-          role="radio"
-          aria-checked={selected}
-          tabIndex={selected || (!value && index === 0) ? 0 : -1}
-          className={selected ? 'active' : ''}
-          onClick={() => onChange(allowEmpty && selected ? '' : option.value)}
-          onKeyDown={(event) => handleKeyDown(event, index)}
-        >
-          {option.color && <span className="project-choice-dot" style={{ '--choice-color': option.color }} aria-hidden="true" />}
-          {option.label}
-        </button>
-      })}
-    </div>
-  </div>
-}
-
-function ChoicePicker({ label, options, value, onChange }) {
-  const labelId = useId()
-  const pickerRef = useRef(null)
-  const triggerRef = useRef(null)
-  const optionRefs = useRef([])
-  const [open, setOpen] = useState(false)
-  const selectedIndex = options.findIndex((option) => String(option.id) === value)
-  const activeIndex = selectedIndex < 0 ? 0 : selectedIndex
-  const selectedOption = options[activeIndex]
-
-  useEffect(() => {
-    if (!open) return
-    function closePicker(event) {
-      if (event.type === 'keydown' && event.key === 'Escape') {
-        event.stopPropagation()
-        setOpen(false)
-        triggerRef.current?.focus()
-      } else if (event.type === 'pointerdown' && !pickerRef.current?.contains(event.target)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', closePicker)
-    document.addEventListener('keydown', closePicker)
-    return () => {
-      document.removeEventListener('pointerdown', closePicker)
-      document.removeEventListener('keydown', closePicker)
-    }
-  }, [open])
-
-  function openPicker() {
-    setOpen(true)
-    requestAnimationFrame(() => optionRefs.current[activeIndex]?.focus())
-  }
-
-  function moveFocus(event, index) {
-    let nextIndex = index
-    if (event.key === 'ArrowDown') nextIndex = (index + 1) % options.length
-    else if (event.key === 'ArrowUp') nextIndex = (index - 1 + options.length) % options.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = options.length - 1
-    else return
-    event.preventDefault()
-    optionRefs.current[nextIndex]?.focus()
-  }
-
-  function selectOption(option) {
-    onChange(String(option.id))
-    setOpen(false)
-    triggerRef.current?.focus()
-  }
-
-  return <div
-    className="project-task-editor-control section-picker"
-    ref={pickerRef}
-    onBlur={(event) => {
-      if (!pickerRef.current?.contains(event.relatedTarget)) setOpen(false)
-    }}
-  >
-    <span className="project-task-editor-label" id={labelId}>{label}</span>
-    <button
-      ref={triggerRef}
-      type="button"
-      className="section-picker-trigger"
-      aria-labelledby={labelId}
-      aria-haspopup="listbox"
-      aria-expanded={open}
-      onClick={() => open ? setOpen(false) : openPicker()}
-      onKeyDown={(event) => {
-        if (event.key === 'ArrowDown' && !open) {
-          event.preventDefault()
-          openPicker()
-        }
-      }}
-    >
-      <span className="project-picker-value">
-        {selectedOption?.color && <span className="project-choice-dot" style={{ '--choice-color': selectedOption.color }} aria-hidden="true" />}
-        {selectedOption?.name}
-      </span>
-      <ChevronDown className="ui-icon" aria-hidden="true" />
-    </button>
-    {open && <div className="section-picker-options" role="listbox" aria-labelledby={labelId}>
-      {options.map((option, index) => <button
-        key={option.id || 'none'}
-        ref={(element) => { optionRefs.current[index] = element }}
-        type="button"
-        role="option"
-        aria-selected={value === String(option.id)}
-        onClick={() => selectOption(option)}
-        onKeyDown={(event) => moveFocus(event, index)}
-      >
-        {option.color && <span className="project-choice-dot" style={{ '--choice-color': option.color }} aria-hidden="true" />}
-        {option.name}
-      </button>)}
-    </div>}
-  </div>
-}
-
-function SectionPicker({ directories, value, onChange }) {
-  return <ChoicePicker
-    label="Seção"
-    options={[{ id: '', name: 'Sem seção' }, ...directories]}
-    value={value}
-    onChange={onChange}
-  />
-}
-
-const WEEKDAYS = [
-  { value: 1, label: 'Seg' },
-  { value: 2, label: 'Ter' },
-  { value: 3, label: 'Qua' },
-  { value: 4, label: 'Qui' },
-  { value: 5, label: 'Sex' },
-  { value: 6, label: 'Sáb' },
-  { value: 7, label: 'Dom' },
-]
 
 function localDateToday() {
   return format(new Date(), 'yyyy-MM-dd')
@@ -1294,458 +968,7 @@ function ProjectNextTask({ tasks, className = '' }) {
   </span>
 }
 
-function TaskEditorPanel({ project = null, task, categories, onRefresh, onError, onClose, initialError = '', layoutId, onTaskCompleted }) {
-  const formRef = useRef(null)
-  const descriptionRef = useRef(null)
-  const formId = useId()
-  const [isMobile, setIsMobile] = useState(false)
-  const [title, setTitle] = useState(task.title)
-  const [description, setDescription] = useState(task.description || '')
-  const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
-  const [status, setStatus] = useState(task.status)
-  const [persistedStatus, setPersistedStatus] = useState(task.status)
-  const [directoryId, setDirectoryId] = useState(task.directory_id ? String(task.directory_id) : '')
-  const [categoryId, setCategoryId] = useState(String(task.category_id))
-  const [priority, setPriority] = useState(task.priority)
-  const [dueDate, setDueDate] = useState(task.due_at?.slice(0, 10) || '')
-  const [dueTime, setDueTime] = useState(task.due_at?.slice(11, 16) || '')
-  const [estimatedMinutes, setEstimatedMinutes] = useState(task.estimated_minutes ? String(task.estimated_minutes) : '')
-  const [subtasks, setSubtasks] = useState(() => (task.subtasks || []).map((subtask) => ({ ...subtask, key: `existing-${subtask.id}` })))
-  const [repeatMode, setRepeatMode] = useState('none')
-  const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
-  const [repeatInterval, setRepeatInterval] = useState('1')
-  const [repeatWeekdays, setRepeatWeekdays] = useState([])
-  const [repeatStartDate, setRepeatStartDate] = useState(task.due_at?.slice(0, 10) || localDateToday())
-  const [repeatEndDate, setRepeatEndDate] = useState('')
-  const [recurrenceRule, setRecurrenceRule] = useState(null)
-  const [initialRecurrence, setInitialRecurrence] = useState(null)
-  const [loadingRecurrence, setLoadingRecurrence] = useState(true)
-  const [recurrenceLoadFailed, setRecurrenceLoadFailed] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [transitioningStatus, setTransitioningStatus] = useState(false)
-  const [deleting, setDeleting] = useState(false)
-  const [error, setError] = useState(initialError)
-  const [nextSubtaskKey, setNextSubtaskKey] = useState(0)
-  const completedSubtaskCount = subtasks.filter((subtask) => subtask.completed).length
-
-  useEffect(() => {
-    const textarea = descriptionRef.current
-    if (!textarea) return
-    textarea.style.height = 'auto'
-    textarea.style.height = `${textarea.scrollHeight}px`
-  }, [description])
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 760px)')
-    const updateLayout = () => setIsMobile(mediaQuery.matches)
-    updateLayout()
-    mediaQuery.addEventListener('change', updateLayout)
-    return () => mediaQuery.removeEventListener('change', updateLayout)
-  }, [])
-
-  useEffect(() => {
-    let active = true
-    api(`/api/v1/recurrence/tasks/${task.id}/rule`)
-      .then((rule) => {
-        if (!active) return
-        setRecurrenceRule(rule)
-        if (!rule) {
-          const startDate = task.due_at?.slice(0, 10) || localDateToday()
-          setRepeatStartDate(startDate)
-          setInitialRecurrence({
-            mode: 'none',
-            interval: '1',
-            weekdays: [],
-            startDate,
-            endDate: '',
-          })
-          return
-        }
-        const weekdays = rule.weekdays?.length
-          ? rule.weekdays
-          : rule.kind === 'weekly'
-            ? [new Date(`${rule.start_date}T12:00:00`).getDay() || 7]
-            : []
-        const mode = rule.kind === 'daily' ? 'daily'
-          : rule.kind === 'weekly' ? 'weekly'
-          : rule.kind === 'monthly' ? 'monthly'
-            : rule.kind === 'every_n_days' ? 'every_n_days'
-              : weekdays.length === 5 && weekdays.every((day, index) => day === index + 1) ? 'weekdays'
-                : 'selected_weekdays'
-        const interval = String(rule.interval || 1)
-        const startDate = rule.start_date
-        const endDate = rule.end_date || ''
-        setRepeatMode(mode)
-        setRepeatInterval(interval)
-        setRepeatWeekdays(weekdays)
-        setRepeatStartDate(startDate)
-        setRepeatEndDate(endDate)
-        setInitialRecurrence({ mode, interval, weekdays, startDate, endDate })
-      })
-      .catch((requestError) => {
-        if (active) {
-          setRecurrenceLoadFailed(true)
-          setError(`Não foi possível carregar a repetição: ${requestError.message}`)
-        }
-      })
-      .finally(() => {
-        if (active) setLoadingRecurrence(false)
-      })
-    return () => { active = false }
-  }, [task.id])
-
-  function toggleWeekday(day) {
-    setRepeatWeekdays((current) => current.includes(day)
-      ? current.filter((value) => value !== day)
-      : [...current, day].sort((a, b) => a - b))
-  }
-
-  function updateSubtask(key, patch) {
-    setSubtasks((current) => current.map((subtask) => subtask.key === key ? { ...subtask, ...patch } : subtask))
-  }
-
-  function addSubtask(subtaskTitle) {
-    const trimmedTitle = subtaskTitle.trim()
-    if (!trimmedTitle) return false
-    setSubtasks((current) => [...current, { key: `new-${nextSubtaskKey}`, title: trimmedTitle, completed: false }])
-    setNextSubtaskKey((value) => value + 1)
-    setNewSubtaskTitle('')
-    return true
-  }
-
-  function recurrencePayload() {
-    const weekdays = repeatMode === 'weekdays' ? [1, 2, 3, 4, 5]
-      : repeatMode === 'selected_weekdays' ? repeatWeekdays : []
-    return {
-      kind: repeatMode === 'weekdays' || repeatMode === 'selected_weekdays' ? 'weekdays' : repeatMode,
-      interval: ['every_n_days', 'weekly'].includes(repeatMode) ? Number(repeatInterval) : 1,
-      weekdays,
-      start_date: repeatStartDate || dueDate || localDateToday(),
-      end_date: repeatEndDate || null,
-    }
-  }
-
-  const originalTask = useRef(task).current
-  const subtasksChanged = subtasks.length !== (originalTask.subtasks || []).length
-    || subtasks.some((subtask, index) => {
-      const original = originalTask.subtasks?.[index]
-      return !original
-        || subtask.id !== original.id
-        || subtask.title !== original.title
-        || subtask.completed !== original.completed
-    })
-  const recurrenceChanged = initialRecurrence !== null && (
-    repeatMode !== initialRecurrence.mode
-    || (repeatMode !== 'none' && (
-      repeatInterval !== initialRecurrence.interval
-      || repeatWeekdays.join(',') !== initialRecurrence.weekdays.join(',')
-      || repeatStartDate !== initialRecurrence.startDate
-      || repeatEndDate !== initialRecurrence.endDate
-    ))
-  )
-  const hasChanges = title !== originalTask.title
-    || description !== (originalTask.description || '')
-    || status !== persistedStatus
-    || directoryId !== (originalTask.directory_id ? String(originalTask.directory_id) : '')
-    || categoryId !== String(originalTask.category_id)
-    || priority !== originalTask.priority
-    || dueDate !== (originalTask.due_at?.slice(0, 10) || '')
-    || dueTime !== (originalTask.due_at?.slice(11, 16) || '')
-    || Number(estimatedMinutes || 0) !== originalTask.estimated_minutes
-    || subtasksChanged
-    || Boolean(newSubtaskTitle.trim())
-    || recurrenceChanged
-  const selectedDirectoryName = project?.directories.find((directory) => String(directory.id) === directoryId)?.name
-  const repeatModeLabel = REPEAT_MODE_OPTIONS.find((option) => option.value === repeatMode)?.label || 'Não repetir'
-  const dueDateShortcuts = [
-    { label: 'Hoje', date: localDateToday() },
-    { label: 'Amanhã', date: format(addDays(new Date(), 1), 'yyyy-MM-dd') },
-    { label: 'Próxima semana', date: format(addDays(new Date(), 7), 'yyyy-MM-dd') },
-  ]
-
-  function closeEditor() {
-    if (saving || transitioningStatus || deleting) return
-    if (hasChanges && !window.confirm('Há alterações não salvas. Deseja fechar sem salvar?')) return
-    onClose()
-  }
-
-  function saveWithShortcut() {
-    if (saving || transitioningStatus || deleting || loadingRecurrence || recurrenceLoadFailed || !hasChanges) return
-    formRef.current?.requestSubmit()
-  }
-
-  async function save(event) {
-    event?.preventDefault()
-    if (!event && !formRef.current?.reportValidity()) return
-    setError('')
-    if (!hasChanges) return
-    if (!title.trim()) {
-      setError('Informe um título para a tarefa.')
-      return
-    }
-    if (repeatMode === 'selected_weekdays' && !repeatWeekdays.length) {
-      setError('Selecione pelo menos um dia da semana.')
-      return
-    }
-    if (subtasks.some((subtask) => !subtask.title.trim())) {
-      setError('Preencha ou remova os itens sem título da checklist.')
-      return
-    }
-    setSaving(true)
-    try {
-      const subtasksToSave = [
-        ...subtasks,
-        ...(newSubtaskTitle.trim() ? [{ title: newSubtaskTitle.trim(), completed: false }] : []),
-      ]
-      await api(`/api/v1/tasks/${task.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          title: title.trim(),
-          description: description.trim() || null,
-          status,
-          category_id: Number(categoryId),
-          priority,
-          due_at: dueDate ? `${dueDate}T${dueTime || '09:00'}:00` : null,
-          estimated_minutes: Number(estimatedMinutes || 0),
-          subtasks: subtasksToSave
-            .filter((subtask) => subtask.title.trim())
-            .map(({ id, title: subtaskTitle, completed: isCompleted }) => ({
-              ...(id ? { id } : {}),
-              title: subtaskTitle.trim(),
-              completed: isCompleted,
-            })),
-        }),
-      })
-      if (task.status !== 'Concluído' && status === 'Concluído') {
-        onTaskCompleted?.({ id: task.id, title: title.trim(), previousStatus: task.status })
-      }
-      if (project && directoryId !== (task.directory_id ? String(task.directory_id) : '')) {
-        await api(`/api/v1/projects/${project.id}/tasks/${task.id}/location`, {
-          method: 'PATCH',
-          body: JSON.stringify({ directory_id: directoryId ? Number(directoryId) : null }),
-        })
-      }
-
-      if (repeatMode === 'none') {
-        if (recurrenceRule) await api(`/api/v1/recurrence/rules/${recurrenceRule.id}`, { method: 'DELETE' })
-      } else {
-        if (['weekdays', 'selected_weekdays'].includes(repeatMode) && recurrencePayload().weekdays.length === 0) {
-          throw new Error('Selecione pelo menos um dia da semana.')
-        }
-        const endpoint = recurrenceRule
-          ? `/api/v1/recurrence/rules/${recurrenceRule.id}`
-          : `/api/v1/recurrence/tasks/${task.id}/rules`
-        const rule = await api(endpoint, {
-          method: recurrenceRule ? 'PATCH' : 'POST',
-          body: JSON.stringify(recurrencePayload()),
-        })
-        if (!recurrenceRule && rule?.id) setRecurrenceRule(rule)
-      }
-      await onRefresh()
-      onClose()
-    } catch (requestError) {
-      setError(requestError.message)
-      onError(requestError.message)
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function transitionTaskStatus() {
-    const nextStatus = status === 'A fazer'
-      ? 'Em andamento'
-      : status === 'Em andamento'
-        ? 'Concluído'
-        : 'A fazer'
-    setError('')
-    setTransitioningStatus(true)
-    try {
-      await api(`/api/v1/tasks/${task.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: nextStatus }),
-      })
-      if (task.status !== 'Concluído' && nextStatus === 'Concluído') {
-        onTaskCompleted?.({ id: task.id, title: task.title, previousStatus: task.status })
-      }
-      setStatus(nextStatus)
-      setPersistedStatus(nextStatus)
-      await onRefresh()
-      onClose()
-    } catch (requestError) {
-      setError(requestError.message)
-      onError(requestError.message)
-    } finally {
-      setTransitioningStatus(false)
-    }
-  }
-
-  async function deleteTask() {
-    if (!window.confirm(`Excluir a tarefa "${task.title}"? Esta ação não pode ser desfeita.`)) return
-    setError('')
-    setDeleting(true)
-    try {
-      await api(`/api/v1/tasks/${task.id}`, { method: 'DELETE' })
-      await onRefresh()
-      onClose()
-    } catch (requestError) {
-      setError(requestError.message)
-      onError(requestError.message)
-    } finally {
-      setDeleting(false)
-    }
-  }
-
-  return <Dialog
-    open
-    title={<input
-      className="project-task-title-input"
-      type="text"
-      form={formId}
-      required
-      maxLength={200}
-      aria-label="Título da tarefa"
-      value={title}
-      onChange={(event) => setTitle(event.target.value)}
-    />}
-    subtitle={<span aria-label="Localização da tarefa">
-      <span>{project?.title || 'Cortex'}</span>
-      {selectedDirectoryName && <> <span aria-hidden="true">›</span> <span>{selectedDirectoryName}</span></>}
-    </span>}
-    onClose={closeEditor}
-    onSaveShortcut={saveWithShortcut}
-    presentation="drawer"
-    mobile={isMobile}
-    layoutId={layoutId}
-  >
-    <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
-      <TaskStatusPicker value={status} onChange={setStatus} />
-      <section className="project-task-editor-section" aria-labelledby={`${formId}-due-heading`}>
-        <h3 id={`${formId}-due-heading`} className="project-task-editor-section-title">Prazo</h3>
-        <div className="project-due-date-shortcuts" role="group" aria-label="Atalhos de prazo">
-          {dueDateShortcuts.map((shortcut) => <button
-            key={shortcut.label}
-            type="button"
-            className={dueDate === shortcut.date ? 'active' : ''}
-            aria-pressed={dueDate === shortcut.date}
-            onClick={() => setDueDate(shortcut.date)}
-          >{shortcut.label}</button>)}
-        </div>
-        <div className="project-task-editor-grid">
-          <label>Data<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
-          <label>Hora<input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} disabled={!dueDate} /></label>
-        </div>
-      </section>
-      <ChoiceChips label="Prioridade" value={priority} options={PRIORITIES} onChange={setPriority} />
-      <ChoicePicker
-        label="Categoria"
-        options={categories.map((category) => ({ id: String(category.id), name: category.name, color: category.color }))}
-        value={categoryId}
-        onChange={setCategoryId}
-      />
-      {project && <SectionPicker directories={project.directories} value={directoryId} onChange={setDirectoryId} />}
-      <ChoiceChips
-        className="project-task-estimate"
-        label="Tempo estimado"
-        value={estimatedMinutes}
-        options={ESTIMATED_TIME_OPTIONS}
-        onChange={setEstimatedMinutes}
-        allowEmpty
-      />
-      <label>Descrição ou notas<textarea
-        ref={descriptionRef}
-        className="project-task-description"
-        rows="3"
-        value={description}
-        onChange={(event) => setDescription(event.target.value)}
-      /></label>
-      <section className="project-task-editor-section" aria-labelledby={`${formId}-checklist-heading`}>
-        <div className="project-task-checklist-heading">
-          <h3 id={`${formId}-checklist-heading`} className="project-task-editor-section-title">Checklist</h3>
-          <span aria-label={`${completedSubtaskCount} de ${subtasks.length} itens concluídos`}>{completedSubtaskCount}/{subtasks.length}</span>
-        </div>
-        <div className="project-subtask-editor-list">
-          {subtasks.map((subtask) => <div className="project-subtask-editor-row" key={subtask.key}>
-            <input type="checkbox" aria-label={`Marcar ${subtask.title || 'subtarefa'} como concluída`} checked={subtask.completed} onChange={(event) => updateSubtask(subtask.key, { completed: event.target.checked })} />
-            <input aria-label="Título da subtarefa" maxLength={200} value={subtask.title} onChange={(event) => updateSubtask(subtask.key, { title: event.target.value })} placeholder="Item da checklist" />
-            <button type="button" className="project-subtask-remove" aria-label="Remover item da checklist" onClick={() => setSubtasks((current) => current.filter((item) => item.key !== subtask.key))}><Trash2 className="ui-icon" aria-hidden="true" /></button>
-          </div>)}
-        </div>
-        <input
-          className="project-subtask-new-input"
-          aria-label="Adicionar item à checklist"
-          maxLength={200}
-          value={newSubtaskTitle}
-          onChange={(event) => setNewSubtaskTitle(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault()
-              addSubtask(newSubtaskTitle)
-            }
-          }}
-          placeholder="Digite um item e pressione Enter"
-        />
-      </section>
-      <section className="project-task-editor-section project-task-recurrence" aria-label="Repetição">
-        <button
-          type="button"
-          className="project-task-recurrence-toggle"
-          aria-expanded={recurrenceExpanded}
-          aria-controls={`${formId}-recurrence-options`}
-          disabled={loadingRecurrence || recurrenceLoadFailed}
-          onClick={() => setRecurrenceExpanded((expanded) => !expanded)}
-        >
-          <span><strong>Repetir:</strong> {loadingRecurrence ? 'Carregando...' : recurrenceLoadFailed ? 'Indisponível' : repeatModeLabel}</span>
-          <ChevronDown className={`ui-icon disclosure-arrow${recurrenceExpanded ? ' expanded' : ''}`} aria-hidden="true" />
-        </button>
-        {recurrenceExpanded && <div id={`${formId}-recurrence-options`} className="project-task-recurrence-options">
-          {loadingRecurrence
-            ? <p role="status">Carregando regra de repetição...</p>
-            : <>
-            <label>Frequência<select value={repeatMode} onChange={(event) => setRepeatMode(event.target.value)}>
-              {REPEAT_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select></label>
-            {repeatMode === 'selected_weekdays' && <div className="project-weekday-picker" aria-label="Dias da semana">
-              {WEEKDAYS.map((day) => <label key={day.value}><input type="checkbox" checked={repeatWeekdays.includes(day.value)} onChange={() => toggleWeekday(day.value)} />{day.label}</label>)}
-            </div>}
-            {repeatMode === 'weekly' && <p className="project-editor-help">Repete no dia da semana escolhido pela data de início.</p>}
-            {['every_n_days', 'weekly'].includes(repeatMode) && <label>{repeatMode === 'weekly' ? 'Intervalo em semanas' : 'Intervalo em dias'}<input type="number" min="1" max="365" required value={repeatInterval} onChange={(event) => setRepeatInterval(event.target.value)} /></label>}
-            {repeatMode !== 'none' && <div className="project-task-editor-grid">
-              <label>Começa em<input type="date" required value={repeatStartDate} onChange={(event) => setRepeatStartDate(event.target.value)} /></label>
-              <label>Termina em (opcional)<input type="date" min={repeatStartDate} value={repeatEndDate} onChange={(event) => setRepeatEndDate(event.target.value)} /></label>
-            </div>}
-          </>}
-        </div>}
-      </section>
-      {error && <p className="error" role="alert">{error}</p>}
-      <div className="project-task-editor-actions">
-        <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deleting || saving || transitioningStatus}>
-          {deleting ? <><SpinnerIcon tone="icon-tone-red" /> Excluindo...</> : 'Excluir'}
-        </button>
-        <span className="project-task-editor-spacer" />
-        <button type="button" className="project-task-status-action" onClick={transitionTaskStatus} disabled={transitioningStatus || saving || deleting}>
-          {transitioningStatus
-            ? <><SpinnerIcon tone="icon-tone-violet" /> Atualizando...</>
-            : status === 'A fazer'
-              ? <IconText icon={Play}> Iniciar</IconText>
-              : status === 'Em andamento'
-                ? <IconText icon={Check}> Concluir</IconText>
-                : <IconText icon={RotateCcw}> Reabrir</IconText>}
-        </button>
-        <button type="button" className="project-task-cancel-button" onClick={closeEditor} disabled={saving || transitioningStatus}>Cancelar</button>
-        <button
-          type="submit"
-          className={`project-task-save-button${!hasChanges ? ' unchanged' : ''}`}
-          disabled={saving || transitioningStatus || loadingRecurrence || recurrenceLoadFailed || !hasChanges}
-          title={!hasChanges ? 'Faça uma alteração para salvar' : undefined}
-        >
-          {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : <IconText icon={Check}> Salvar</IconText>}
-        </button>
-      </div>
-    </form>
-  </Dialog>
-}
-
-function ProjectTaskList({ project, tasks, categories, onRefresh, onError }) {
+function ProjectTaskList({ tasks, onError }) {
   const completedListId = useId()
   const [completedExpanded, setCompletedExpanded] = useState(false)
   const pendingTasks = tasks.filter((task) => task.status !== 'Concluído')
@@ -1753,7 +976,7 @@ function ProjectTaskList({ project, tasks, categories, onRefresh, onError }) {
 
   function renderTasks(taskList) {
     if (!taskList.length) return null
-    return <ul className="project-task-list"><AnimatePresence initial={false}>{taskList.map((task) => <ProjectTaskRow key={task.id} project={project} task={task} categories={categories} onRefresh={onRefresh} onError={onError} />)}</AnimatePresence></ul>
+    return <ul className="project-task-list"><AnimatePresence initial={false}>{taskList.map((task) => <ProjectTaskRow key={task.id} task={task} onError={onError} />)}</AnimatePresence></ul>
   }
 
   return <>
@@ -1776,70 +999,27 @@ function ProjectTaskList({ project, tasks, categories, onRefresh, onError }) {
   </>
 }
 
-function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel = 'Adicionar tarefa' }) {
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [title, setTitle] = useState('')
-  const [date, setDate] = useState('')
-  const [time, setTime] = useState('')
-  const [error, setError] = useState('')
-  const [savingInline, setSavingInline] = useState(false)
-
-  async function submit(event) {
-    event.preventDefault()
-    setError('')
-    if (!title.trim()) return
-    if (directoryId) setSavingInline(true)
-    try {
-      await api(directoryId
-        ? `/api/v1/projects/${projectId}/directories/${directoryId}/tasks`
-        : `/api/v1/projects/${projectId}/tasks`, {
-        method: 'POST',
-        body: JSON.stringify({
-          title: title.trim(),
-          due_at: date ? `${date}T${time || '09:00'}:00` : null,
-        }),
-      })
-      await onAdded()
-      setTitle('')
-      setDate('')
-      setTime('')
-      if (!directoryId) setDialogOpen(false)
-    } catch (requestError) {
-      setError(requestError.message)
-    } finally {
-      if (directoryId) setSavingInline(false)
-    }
-  }
+function ProjectTaskForm({ projectId, directoryId = null, buttonLabel = 'Adicionar tarefa' }) {
+  const { openNewTask } = useTaskEditor()
 
   if (directoryId) {
-    return <form className="project-inline-task-form" onSubmit={submit}>
-      <input
+    return <div className="project-inline-task-form">
+      <button
+        type="button"
         aria-label="Adicionar tarefa à seção"
-        maxLength={200}
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        placeholder="+ Adicionar tarefa"
-        disabled={savingInline}
-      />
-      {error && <p className="error" role="alert">{error}</p>}
-    </form>
+        onClick={() => openNewTask({ projectId, directoryId, source: 'projects' })}
+      >+ Adicionar tarefa</button>
+    </div>
   }
 
-  return <>
-    <button type="button" className="project-action-button" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> {buttonLabel}</IconText></button>
-    <Dialog open={dialogOpen} title={directoryId ? 'Adicionar tarefa à seção' : 'Adicionar tarefa ao projeto'} onClose={() => setDialogOpen(false)}>
-      <form className="project-dialog-form" onSubmit={submit}>
-        <label>Nova tarefa<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: alterar front-end" /></label>
-        <label>Data (opcional)<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
-        {date && <label>Hora<input type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label>}
-        {error && <p className="error">{error}</p>}
-        <button type="submit"><IconText icon={Check}> Salvar tarefa</IconText></button>
-      </form>
-    </Dialog>
-  </>
+  return <button
+    type="button"
+    className="project-action-button"
+    onClick={() => openNewTask({ projectId, source: 'projects' })}
+  ><IconText icon={Plus}> {buttonLabel}</IconText></button>
 }
 
-function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) {
+function ProjectCard({ project, onRefresh, expandOnMount = false }) {
   const projectCardRef = useRef(null)
   const projectMenuRef = useRef(null)
   const shouldReduceMotion = useReducedMotion()
@@ -1885,12 +1065,6 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
   function toggleProjectFromCard(event) {
     if (event.target.closest('button, input, select, textarea, a, [role="dialog"], .project-content')) return
     setProjectExpanded((expanded) => !expanded)
-  }
-
-  async function refreshOrShowError(message) {
-    if (message) return setError(message)
-    setError('')
-    await onRefresh()
   }
 
   async function saveProjectStatus(event) {
@@ -2004,7 +1178,7 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
     <div id={`project-content-${project.id}`} className="project-content" hidden={!projectExpanded}>
       <div className="project-content-actions">
         <button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Nova seção</IconText></button>
-        <ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} />
+        <ProjectTaskForm projectId={project.id} />
       </div>
       {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Seções</IconText></h3></div>}
       {project.directories.map((directory) => {
@@ -2014,13 +1188,13 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
             <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small aria-label={`${completedDirectoryTasks} de ${directory.tasks.length} tarefas concluídas`}>{completedDirectoryTasks}/{directory.tasks.length}</small></h4>
           </div>
           {expandedDirectories[directory.id] && <>
-            {directory.tasks.length ? <ProjectTaskList project={project} tasks={directory.tasks} categories={categories} onRefresh={onRefresh} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
-            <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
+            {directory.tasks.length ? <ProjectTaskList tasks={directory.tasks} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
+            <ProjectTaskForm projectId={project.id} directoryId={directory.id} />
           </>}
         </section>
       })}
       <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas sem seção</IconText></h3></div>
-      {project.tasks.length ? <ProjectTaskList project={project} tasks={project.tasks} categories={categories} onRefresh={onRefresh} onError={setError} /> : <p>Ainda não há tarefas sem seção.</p>}
+      {project.tasks.length ? <ProjectTaskList tasks={project.tasks} onError={setError} /> : <p>Ainda não há tarefas sem seção.</p>}
     </div>
     {error && <p className="error">{error}</p>}
     <Dialog open={directoryDialogOpen} title="Nova seção" onClose={() => setDirectoryDialogOpen(false)}>
@@ -2040,8 +1214,7 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
   </m.article>
 }
 
-function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProjectSelectionHandled }) {
-  const [projects, setProjects] = useState([])
+function ProjectsView({ projects, categories, onTasksChanged, selectedProjectId, onProjectSelectionHandled }) {
   const [showArchived, setShowArchived] = useState(false)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [title, setTitle] = useState('')
@@ -2049,21 +1222,13 @@ function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProject
   const [categoryId, setCategoryId] = useState('')
   const [error, setError] = useState('')
 
-  async function loadProjects() {
-    const result = await api(`/api/v1/projects?archived=${showArchived}`)
-    setProjects(result)
-    onTasksChanged()
-  }
+  const visibleProjects = projects.filter((project) => project.is_archived === showArchived)
 
   useEffect(() => {
-    loadProjects().catch((requestError) => setError(requestError.message))
-  }, [showArchived])
-
-  useEffect(() => {
-    if (selectedProjectId !== null && projects.some((project) => project.id === selectedProjectId)) {
+    if (selectedProjectId !== null && visibleProjects.some((project) => project.id === selectedProjectId)) {
       onProjectSelectionHandled()
     }
-  }, [projects, selectedProjectId, onProjectSelectionHandled])
+  }, [visibleProjects, selectedProjectId, onProjectSelectionHandled])
 
   async function createProject(event) {
     event.preventDefault()
@@ -2080,7 +1245,7 @@ function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProject
       setTitle('')
       setDescription('')
       setCategoryId('')
-      await loadProjects()
+      await onTasksChanged()
       setDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
@@ -2094,9 +1259,9 @@ function ProjectsView({ categories, onTasksChanged, selectedProjectId, onProject
       <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Arquivados</button>
     </div>
     {error && <p className="error">{error}</p>}
-    {projects.length === 0
+    {visibleProjects.length === 0
       ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
-      : <LazyMotion features={loadLayoutFeatures}><AnimatePresence initial={false}>{projects.map((project) => <ProjectCard key={project.id} project={project} categories={categories} onRefresh={loadProjects} expandOnMount={project.id === selectedProjectId} />)}</AnimatePresence></LazyMotion>}
+      : <LazyMotion features={loadLayoutFeatures}><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={onTasksChanged} expandOnMount={project.id === selectedProjectId} />)}</AnimatePresence></LazyMotion>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
@@ -2125,6 +1290,7 @@ function App() {
   const [page, setPage] = useState('capture')
   const [selectedProjectId, setSelectedProjectId] = useState(null)
   const [boardProjectId, setBoardProjectId] = useState('')
+  const taskCompletionHandlerRef = useRef(null)
 
   async function load() {
     const [taskData, categoryData, projectData, archivedProjectData] = await Promise.all([
@@ -2143,46 +1309,28 @@ function App() {
     api('/api/v1/auth/me').then(() => { setAuthenticated(true); load() }).catch(() => setAuthenticated(false))
   }, [])
 
-  async function updateTask(id, patch) {
-    const previousTask = tasks.find((task) => task.id === id)
-    const updated = await api(`/api/v1/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
-    setTasks((current) => current.map((task) => task.id === id ? updated : task))
-    if (previousTask?.status !== 'Concluído' && updated.status === 'Concluído') {
-      setCompletedCheckTaskId(id)
-      window.setTimeout(() => {
-        setCompletedCheckTaskId((current) => current === id ? null : current)
-      }, 700)
-    }
-    return updated
-  }
+  const applyTaskUpdate = useCallback((updated) => {
+    setTasks((current) => current.map((task) => task.id === updated.id ? updated : task))
+  }, [])
 
-  async function addBoardTask(title, categoryId = null) {
-    const project = projects.find((candidate) => String(candidate.id) === boardProjectId)
-    if (project) {
-      const createdTask = await api(`/api/v1/projects/${project.id}/tasks`, {
-        method: 'POST',
-        body: JSON.stringify({ title }),
-      })
-      if (categoryId !== null && createdTask.category_id !== categoryId) {
-        await api(`/api/v1/tasks/${createdTask.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ category_id: categoryId }),
-        })
-      }
-    } else {
-      const defaultCategory = categories.find((category) => category.id === categoryId) || categories[0]
-      if (!defaultCategory) throw new Error('Cadastre uma categoria antes de criar tarefas.')
-      const createdTask = await api('/api/v1/tasks', {
-        method: 'POST',
-        body: JSON.stringify({
-          title,
-          category_id: defaultCategory.id,
-          status: 'A fazer',
-        }),
-      })
-      setNewlyCreatedBoardTaskIds((current) => new Set(current).add(createdTask.id))
-    }
-    await load()
+  const handleTaskCompleted = useCallback((completedTask) => {
+    setCompletedCheckTaskId(completedTask.id)
+    window.setTimeout(() => {
+      setCompletedCheckTaskId((current) => current === completedTask.id ? null : current)
+    }, 700)
+    taskCompletionHandlerRef.current?.(completedTask)
+  }, [])
+
+  const taskActions = useTaskActionsController({
+    api,
+    tasks,
+    onRefresh: load,
+    onTaskUpdated: applyTaskUpdate,
+    onTaskCompleted: handleTaskCompleted,
+  })
+
+  async function updateTask(id, patch) {
+    return taskActions.saveTask(id, patch)
   }
 
   async function showSummary() {
@@ -2303,7 +1451,12 @@ function App() {
     onTogglePreviousCompleted={column.onTogglePreviousCompleted}
     showDropHint={column.tasks.length === 0}
     canAddTask={column.canAddTask}
-    onAddTask={(title) => addBoardTask(title, column.addCategoryId)}
+    newTaskContext={{
+      projectId: selectedBoardProject?.id ?? null,
+      categoryId: column.addCategoryId ?? selectedBoardProject?.category?.id ?? categories[0]?.id,
+      status: 'A fazer',
+      source: 'board',
+    }}
   >
     <AnimatePresence initial={false}>
       {column.tasks.map((task) => <m.div
@@ -2315,12 +1468,24 @@ function App() {
         variants={motionVariants.boardItem}
         exit="exit"
       >
-        <TaskCard task={task} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} animateCompletedCheck={task.id === completedCheckTaskId} />
+        <TaskCard task={task} projects={projectContexts} animateCompletedCheck={task.id === completedCheckTaskId} />
       </m.div>)}
     </AnimatePresence>
   </Column>
 
-  return <div className="app">
+  return <TaskEditorProvider
+    tasks={tasks}
+    projects={projectContexts}
+    categories={categories}
+    api={api}
+    DialogComponent={Dialog}
+    IconText={IconText}
+    onRefresh={load}
+    actions={taskActions}
+    completionHandlerRef={taskCompletionHandlerRef}
+    onBoardTaskCreated={(taskId) => setNewlyCreatedBoardTaskIds((current) => new Set(current).add(taskId))}
+  >
+  <div className="app">
     <header>
       <div className="app-header-content">
         <strong><IconText icon={Brain}> Cortex</IconText></strong>
@@ -2354,9 +1519,9 @@ function App() {
     </m.aside>}
     <AnimatePresence mode="wait" initial={false}>
     {page === 'capture'
-      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></m.main>
+      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
       : page === 'projects'
-        ? <ProjectsView key="projects" categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} />
+        ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} />
         : <m.main key="board" className="board-page" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
@@ -2413,6 +1578,7 @@ function App() {
         </m.main>}
     </AnimatePresence>
   </div>
+  </TaskEditorProvider>
 }
 
 createRoot(document.getElementById('root')).render(

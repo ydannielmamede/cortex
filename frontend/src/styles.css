@@ -115,6 +115,14 @@ textarea { min-height: 180px; resize: vertical; }
 .project-title { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .project-category-badge { flex: 0 0 auto; margin: 0 0 0 2px; white-space: nowrap; }
 .project-collapse-toggle { flex: 0 0 auto; }
+.project-collapse-toggle .ui-icon,
+.project-directory-heading .ui-icon,
+.project-section-heading .icon-text .ui-icon,
+.project-content-actions .icon-text .ui-icon:not(.icon-tone-red),
+.project-menu-popover .icon-tone-amber,
+.project-menu-popover .icon-tone-green,
+.project-menu-popover .icon-tone-blue,
+.projects-page-heading .project-action-button .icon-tone-green { color: #64748b; }
 .project-heading p { margin: 4px 0 0 48px; overflow: hidden; color: #64748b; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .project-card .project-content { cursor: default; }
 .project-actions-menu { position: relative; flex: 0 0 auto; }
@@ -482,6 +490,14 @@ textarea { min-height: 180px; resize: vertical; }
   .project-menu-popover { border-color: #334155; background: #1e293b; }
   .project-menu-popover button { color: #cbd5e1; }
   .project-menu-popover button.danger { color: #fca5a5; }
+  .project-collapse-toggle .ui-icon,
+  .project-directory-heading .ui-icon,
+  .project-section-heading .icon-text .ui-icon,
+  .project-content-actions .icon-text .ui-icon:not(.icon-tone-red),
+  .project-menu-popover .icon-tone-amber,
+  .project-menu-popover .icon-tone-green,
+  .project-menu-popover .icon-tone-blue,
+  .projects-page-heading .project-action-button .icon-tone-green { color: #94a3b8; }
   .project-progress-label { color: #cbd5e1; }
   .project-inline-archive { color: #94a3b8; }
   .project-inline-archive:hover { background: #273449; color: #e2e8f0; }

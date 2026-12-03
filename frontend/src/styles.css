@@ -33,6 +33,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .app nav button.active { border-color: transparent; background: transparent; color: #3730a3; font-weight: 700; }
 .capture-meta .organize-button, .capture-meta .organize-button:hover:not(:disabled) { border-color: #4f46e5; background: #4f46e5; color: white; }
 .capture-meta .organize-button:hover:not(:disabled) { background: #4338ca; }
+.capture-meta .organize-button .icon-tone-violet { color: #fff; }
 main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-view { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-width: 1500px; align-items: start; }
 .home-view > .capture { width: 100%; max-width: none; margin: 0; padding: 0; min-width: 0; }

@@ -135,20 +135,28 @@ function Login({ onLoggedIn }) {
   return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
 }
 
-function Dialog({ title, subtitle, onClose, children, open, presentation = 'modal', mobile = false }) {
+function Dialog({ title, subtitle, onClose, onSaveShortcut, children, open, presentation = 'modal', mobile = false }) {
   const titleId = useId()
   const closeRef = useRef(null)
   const onCloseRef = useRef(onClose)
+  const onSaveShortcutRef = useRef(onSaveShortcut)
   onCloseRef.current = onClose
+  onSaveShortcutRef.current = onSaveShortcut
 
   useEffect(() => {
     if (!open) return
     closeRef.current?.focus()
-    function closeOnEscape(event) {
-      if (event.key === 'Escape') onCloseRef.current()
+    function handleKeyboardShortcut(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        onCloseRef.current()
+      } else if (event.key === 'Enter' && event.ctrlKey && onSaveShortcutRef.current) {
+        event.preventDefault()
+        onSaveShortcutRef.current()
+      }
     }
-    window.addEventListener('keydown', closeOnEscape)
-    return () => window.removeEventListener('keydown', closeOnEscape)
+    window.addEventListener('keydown', handleKeyboardShortcut)
+    return () => window.removeEventListener('keydown', handleKeyboardShortcut)
   }, [open])
 
   const panelVariants = presentation === 'drawer'
@@ -747,6 +755,17 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [error, setError] = useState('')
   const [savingStatus, setSavingStatus] = useState(false)
+  const taskNameButtonRef = useRef(null)
+  const dialogWasOpen = useRef(false)
+
+  useEffect(() => {
+    if (dialogOpen) {
+      dialogWasOpen.current = true
+    } else if (dialogWasOpen.current) {
+      dialogWasOpen.current = false
+      requestAnimationFrame(() => taskNameButtonRef.current?.focus())
+    }
+  }, [dialogOpen])
 
   async function setTaskStatus(status) {
     setError('')
@@ -786,6 +805,7 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
         <Check className="ui-icon" aria-hidden="true" />
       </button>
       <button
+        ref={taskNameButtonRef}
         type="button"
         className="project-task-name"
         onClick={() => { setError(''); setDialogOpen(true) }}
@@ -1158,6 +1178,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     || dueTime !== (originalTask.due_at?.slice(11, 16) || '')
     || Number(estimatedMinutes || 0) !== originalTask.estimated_minutes
     || subtasksChanged
+    || Boolean(newSubtaskTitle.trim())
     || recurrenceChanged
   const selectedDirectoryName = project.directories.find((directory) => String(directory.id) === directoryId)?.name
   const repeatModeLabel = REPEAT_MODE_OPTIONS.find((option) => option.value === repeatMode)?.label || 'Não repetir'
@@ -1166,6 +1187,17 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     { label: 'Amanhã', date: format(addDays(new Date(), 1), 'yyyy-MM-dd') },
     { label: 'Próxima semana', date: format(addDays(new Date(), 7), 'yyyy-MM-dd') },
   ]
+
+  function closeEditor() {
+    if (saving || transitioningStatus || deleting) return
+    if (hasChanges && !window.confirm('Há alterações não salvas. Deseja fechar sem salvar?')) return
+    onClose()
+  }
+
+  function saveWithShortcut() {
+    if (saving || transitioningStatus || deleting || loadingRecurrence || recurrenceLoadFailed || !hasChanges) return
+    formRef.current?.requestSubmit()
+  }
 
   async function save(event) {
     event?.preventDefault()
@@ -1186,6 +1218,10 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     }
     setSaving(true)
     try {
+      const subtasksToSave = [
+        ...subtasks,
+        ...(newSubtaskTitle.trim() ? [{ title: newSubtaskTitle.trim(), completed: false }] : []),
+      ]
       await api(`/api/v1/tasks/${task.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -1196,7 +1232,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
           priority,
           due_at: dueDate ? `${dueDate}T${dueTime || '09:00'}:00` : null,
           estimated_minutes: Number(estimatedMinutes || 0),
-          subtasks: subtasks
+          subtasks: subtasksToSave
             .filter((subtask) => subtask.title.trim())
             .map(({ id, title: subtaskTitle, completed: isCompleted }) => ({
               ...(id ? { id } : {}),
@@ -1294,7 +1330,8 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
       <span>{project.title}</span>
       {selectedDirectoryName && <> <span aria-hidden="true">›</span> <span>{selectedDirectoryName}</span></>}
     </span>}
-    onClose={onClose}
+    onClose={closeEditor}
+    onSaveShortcut={saveWithShortcut}
     presentation="drawer"
     mobile={isMobile}
   >
@@ -1412,7 +1449,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
                 ? <IconText icon={Check}> Concluir</IconText>
                 : <IconText icon={RotateCcw}> Reabrir</IconText>}
         </button>
-        <button type="button" className="project-task-cancel-button" onClick={onClose} disabled={saving || transitioningStatus}>Cancelar</button>
+        <button type="button" className="project-task-cancel-button" onClick={closeEditor} disabled={saving || transitioningStatus}>Cancelar</button>
         <button
           type="submit"
           className={`project-task-save-button${!hasChanges ? ' unchanged' : ''}`}

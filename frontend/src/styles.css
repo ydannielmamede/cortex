@@ -174,7 +174,7 @@ textarea { min-height: 180px; resize: vertical; }
 .project-task-delete-button { background: #fee2e2; color: #b91c1c; }
 .project-task-delete-button:hover { background: #fecaca; }
 .project-task-delete-button:disabled { cursor: wait; opacity: 0.65; }
-.task-completion-toggle { display: inline-grid; flex: 0 0 22px; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: white; color: white; cursor: pointer; }
+.task-completion-toggle { display: inline-grid; flex: 0 0 22px; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: transparent; color: transparent; cursor: pointer; }
 .task-completion-toggle:hover { border-color: #15803d; background: #f0fdf4; }
 .task-completion-toggle .ui-icon { width: 14px; height: 14px; color: transparent; stroke-width: 3; }
 .task-completion-toggle:hover .ui-icon,

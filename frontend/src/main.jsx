@@ -707,19 +707,47 @@ function CalendarView({ tasks, categories }) {
 
 function HomeProjectCarousel({ projects, onOpenProject }) {
   const carouselRef = useRef(null)
-  const dragRef = useRef({ pointerId: null, startX: 0, startScrollLeft: 0, moved: false, captureTarget: null })
+  const dragRef = useRef({ pointerId: null, startX: 0, startY: 0, startScrollLeft: 0, moved: false, captureTarget: null })
   const suppressClickRef = useRef(false)
   const [dragging, setDragging] = useState(false)
+  const [carouselPosition, setCarouselPosition] = useState({ canScroll: false, atStart: true, atEnd: true })
   const { openNewTask } = useTaskEditor()
   const activeProjects = projects.filter((project) => project.status !== 'Concluído')
 
+  useEffect(() => {
+    const carousel = carouselRef.current
+    if (!carousel) return undefined
+
+    function updatePosition() {
+      const maxScroll = carousel.scrollWidth - carousel.clientWidth
+      setCarouselPosition({
+        canScroll: maxScroll > 2,
+        atStart: carousel.scrollLeft <= 2,
+        atEnd: maxScroll <= 2 || carousel.scrollLeft >= maxScroll - 2,
+      })
+    }
+
+    const resizeObserver = new ResizeObserver(updatePosition)
+    resizeObserver.observe(carousel)
+    Array.from(carousel.children).forEach((child) => resizeObserver.observe(child))
+    carousel.addEventListener('scroll', updatePosition, { passive: true })
+    window.addEventListener('resize', updatePosition)
+    updatePosition()
+    return () => {
+      resizeObserver.disconnect()
+      carousel.removeEventListener('scroll', updatePosition)
+      window.removeEventListener('resize', updatePosition)
+    }
+  }, [activeProjects.length])
+
   function startDragging(event) {
-    if (event.pointerType !== 'mouse' || event.button !== 0) return
+    if (event.pointerType === 'mouse' && event.button !== 0) return
     const captureTarget = event.target.closest('.home-project-card-open, .home-project-card-add-task, .home-project-card')
     if (!captureTarget) return
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
+      startY: event.clientY,
       startScrollLeft: carouselRef.current.scrollLeft,
       moved: false,
       captureTarget,
@@ -731,12 +759,21 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
   function dragProjects(event) {
     const drag = dragRef.current
     if (drag.pointerId !== event.pointerId) return
-    const distance = event.clientX - drag.startX
-    if (Math.abs(distance) > 5) {
+    const distanceX = event.clientX - drag.startX
+    const distanceY = event.clientY - drag.startY
+    if (!drag.moved && Math.max(Math.abs(distanceX), Math.abs(distanceY)) > 5) {
+      if (Math.abs(distanceY) >= Math.abs(distanceX)) {
+        drag.pointerId = null
+        if (drag.captureTarget?.hasPointerCapture(event.pointerId)) {
+          drag.captureTarget.releasePointerCapture(event.pointerId)
+        }
+        drag.captureTarget = null
+        return
+      }
       drag.moved = true
       setDragging(true)
     }
-    if (drag.moved) carouselRef.current.scrollLeft = drag.startScrollLeft - distance
+    if (drag.moved) carouselRef.current.scrollLeft = drag.startScrollLeft - distanceX
   }
 
   function stopDragging(event) {
@@ -801,7 +838,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
         onClick={() => onOpenProject(project.id)}
         aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
       >
-        <span className="home-project-card-category">{project.category.name}</span>
+        <span className="category-badge project-category-badge home-project-card-category">{project.category.name}</span>
         <strong>{project.title}</strong>
         {project.description && <span className="home-project-card-description">{project.description}</span>}
         {taskCount > 0 && <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />}
@@ -834,9 +871,9 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
         <h1 id="home-projects-title"><IconText icon={Folder}> Projetos</IconText></h1>
         <p>Acompanhe seus projetos e acesse suas tarefas.</p>
       </div>
-      {activeProjects.length > 1 && <div className="home-projects-controls">
-        <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores"><ChevronLeft className="ui-icon icon-tone-violet" aria-hidden="true" /></button>
-        <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos"><ChevronRight className="ui-icon icon-tone-violet" aria-hidden="true" /></button>
+      {activeProjects.length > 1 && carouselPosition.canScroll && <div className="home-projects-controls">
+        {!carouselPosition.atStart && <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores"><ChevronLeft className="ui-icon icon-tone-violet" aria-hidden="true" /></button>}
+        {!carouselPosition.atEnd && <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos"><ChevronRight className="ui-icon icon-tone-violet" aria-hidden="true" /></button>}
       </div>}
     </div>
     {activeProjects.length === 0

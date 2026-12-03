@@ -18,7 +18,6 @@ import {
   ChevronDown,
   ChevronRight,
   Clock3,
-  ClipboardList,
   Eye,
   Flame,
   Folder,
@@ -423,7 +422,7 @@ function TaskDragPreview({ task, projects }) {
   </article>
 }
 
-function Capture({ categories, onSaved }) {
+function Capture({ categories, onSaved, inputRef }) {
   const [text, setText] = useState('')
   const [preview, setPreview] = useState([])
   const [directoryPreview, setDirectoryPreview] = useState([])
@@ -466,8 +465,9 @@ function Capture({ categories, onSaved }) {
   const hasContent = Boolean(text || preview.length || directoryPreview.length)
 
   return <section className={`capture${hasContent ? ' has-content' : ''}`}>
-    <h1><IconText icon={ClipboardList}> Despejo rápido</IconText></h1>
+    <h2 className="capture-title">Despejo rápido</h2>
     <textarea
+      ref={inputRef}
       rows={2}
       maxLength={4000}
       value={text}
@@ -478,7 +478,7 @@ function Capture({ categories, onSaved }) {
           if (!loading && text.trim()) organize()
         }
       }}
-      placeholder="Escreva suas tarefas..."
+      placeholder="O que está na sua cabeça?"
     />
     <div className="capture-meta">
       <span className="capture-counter" aria-label={`${text.length} de 4000 caracteres`}>{text.length}/4000</span>
@@ -1291,6 +1291,34 @@ function App() {
   const [selectedProjectId, setSelectedProjectId] = useState(null)
   const [boardProjectId, setBoardProjectId] = useState('')
   const taskCompletionHandlerRef = useRef(null)
+  const captureInputRef = useRef(null)
+  const captureFocusPendingRef = useRef(false)
+  const attachCaptureInput = useCallback((element) => {
+    captureInputRef.current = element
+    if (!element || !captureFocusPendingRef.current) return
+    requestAnimationFrame(() => {
+      element.focus()
+      captureFocusPendingRef.current = false
+    })
+  }, [])
+
+  useEffect(() => {
+    function handleGlobalShortcut(event) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
+      if (document.querySelector('[role="dialog"]')) return
+      event.preventDefault()
+      captureFocusPendingRef.current = true
+      setPage('capture')
+      if (page === 'capture') {
+        requestAnimationFrame(() => {
+          captureInputRef.current?.focus()
+          captureFocusPendingRef.current = false
+        })
+      }
+    }
+    window.addEventListener('keydown', handleGlobalShortcut)
+    return () => window.removeEventListener('keydown', handleGlobalShortcut)
+  }, [page])
 
   async function load() {
     const [taskData, categoryData, projectData, archivedProjectData] = await Promise.all([
@@ -1519,7 +1547,7 @@ function App() {
     </m.aside>}
     <AnimatePresence mode="wait" initial={false}>
     {page === 'capture'
-      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
+      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
       : page === 'projects'
         ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} />
         : <m.main key="board" className="board-page" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">

@@ -237,9 +237,11 @@ textarea { min-height: 180px; resize: vertical; }
 .project-search input:focus-visible { outline: 0; }
 .project-search:focus-within { outline: 2px solid #6366f1; outline-offset: 2px; }
 .project-category-filters { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
-.project-category-filter { min-height: 28px; padding: 3px 9px; border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #475569; font-size: 12px; font-weight: 600; }
-.project-category-filter.category-badge { margin: 0; }
+.project-category-filter { display: inline-flex; min-height: 28px; align-items: center; gap: 6px; padding: 3px 9px; border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #475569; font-size: 12px; font-weight: 600; }
+.project-category-filter-dot { width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--category-color, transparent); }
 .project-category-filter.active { border-color: #4f46e5; background: #eef2ff; color: #3730a3; }
+.project-category-filter.active[style] { border-color: var(--category-color); background: color-mix(in srgb, var(--category-color) 18%, white); color: #172033; }
+.project-category-filter.active[style] .project-category-filter-dot { background: var(--category-color); }
 .project-dialog-fields, .project-dialog-form { display: grid; gap: 14px; margin-top: 20px; }
 .project-dialog-fields label, .project-dialog-form label { display: grid; gap: 6px; font-weight: 600; }
 .project-dialog-form input, .project-dialog-form select, .project-dialog-fields select { font-weight: 400; }
@@ -643,7 +645,8 @@ textarea { min-height: 180px; resize: vertical; }
   .project-search { border-color: #475569; background: #1e293b; color: #94a3b8; }
   .project-search input { color: #e2e8f0; }
   .project-category-filter { border-color: #475569; background: #1e293b; color: #cbd5e1; }
-  .project-category-filter.active { border-color: #818cf8; background: #312e81; color: #e0e7ff; }
+  .project-category-filter.active:not([style]) { border-color: #818cf8; background: #312e81; color: #e0e7ff; }
+  .project-category-filter.active[style] { border-color: var(--category-color); background: color-mix(in srgb, var(--category-color) 25%, #1e293b); color: #f8fafc; }
   .project-not-found p { color: #cbd5e1; }
   .home-projects-heading p,
   .home-today-heading p,

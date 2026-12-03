@@ -1548,11 +1548,11 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
       {categories.map((category) => <button
         key={category.id}
         type="button"
-        className={`category-badge project-category-filter${filterCategoryId === String(category.id) ? ' active' : ''}`}
+        className={`project-category-filter${filterCategoryId === String(category.id) ? ' active' : ''}`}
         style={{ '--category-color': category.color }}
         aria-pressed={filterCategoryId === String(category.id)}
         onClick={() => setFilterCategoryId((current) => current === String(category.id) ? '' : String(category.id))}
-      >{category.name}</button>)}
+      ><span className="project-category-filter-dot" aria-hidden="true" />{category.name}</button>)}
     </div>}
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0

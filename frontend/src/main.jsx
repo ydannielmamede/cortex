@@ -1109,12 +1109,28 @@ function sortProjectSummaries(projects) {
     .map(({ project }) => project)
 }
 
-function ProjectSummaryCard({ project, onOpenProject }) {
+function ProjectSummaryCard({ project, onOpenProject, onArchiveProject }) {
+  const { openNewTask } = useTaskEditor()
   const { completedTasks, taskCount, completed, overdueCount, nextTask } = getProjectSummary(project, localDateToday())
   const progress = taskCount ? completedTasks / taskCount : 0
+  const nextTaskOverdue = Boolean(nextTask?.due_at && nextTask.due_at.slice(0, 10) < localDateToday())
   const nextTaskDeadline = nextTask?.due_at
-    ? format(new Date(`${nextTask.due_at.slice(0, 10)}T12:00:00`), 'EEE d MMM', { locale: ptBR }).replace(/\.$/, '')
+    ? format(new Date(`${nextTask.due_at.slice(0, 10)}T12:00:00`), 'EEE d', { locale: ptBR }).replace(/\.$/, '').replace(/^(\S{3})\S*/, '$1')
     : null
+  const [actionError, setActionError] = useState('')
+  const [savingAction, setSavingAction] = useState(false)
+
+  async function handleArchiveProject() {
+    setSavingAction(true)
+    setActionError('')
+    try {
+      await onArchiveProject(project)
+    } catch (error) {
+      setActionError(error.message)
+    } finally {
+      setSavingAction(false)
+    }
+  }
 
   return <m.article
     layout
@@ -1126,12 +1142,7 @@ function ProjectSummaryCard({ project, onOpenProject }) {
     className={`project-summary-card${completed ? ' is-completed' : ''}`}
     style={{ '--category-color': project.category.color }}
   >
-    <button
-      type="button"
-      className="project-summary-card-open"
-      onClick={() => onOpenProject(project.id)}
-      aria-label={`Abrir projeto ${project.title}`}
-    >
+    <button type="button" className="project-summary-card-open" onClick={() => onOpenProject(project.id)} aria-label={`Abrir projeto ${project.title}`}>
       <span className="project-summary-card-top">
         <span
           className="project-summary-progress"
@@ -1162,12 +1173,24 @@ function ProjectSummaryCard({ project, onOpenProject }) {
         {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
       </span>
       <strong className="project-summary-title">{project.title}</strong>
-      <span className="project-summary-next-task">
-        {nextTask
-          ? <>{nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}</>
-          : taskCount ? 'Todas as tarefas concluídas' : 'Nenhuma tarefa cadastrada'}
-      </span>
     </button>
+    <div className="project-summary-card-footer">
+      {nextTask && <span className={`project-summary-next-task${nextTaskOverdue ? ' overdue' : ''}`}>
+        <strong>Próxima:</strong> {nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}
+      </span>}
+      {taskCount === 0 && <button
+        type="button"
+        className="project-summary-card-action add-task"
+        onClick={() => openNewTask({ projectId: project.id, source: 'projects' })}
+      >+ Adicionar primeira tarefa</button>}
+      {completed && <div className="project-summary-completed-actions">
+        <span>Concluído</span>
+        <button type="button" className="project-summary-card-action" onClick={handleArchiveProject} disabled={savingAction}>
+          {savingAction ? 'Salvando…' : project.is_archived ? 'Restaurar' : 'Arquivar'}
+        </button>
+      </div>}
+      {actionError && <span className="project-summary-card-error" role="alert">{actionError}</span>}
+    </div>
   </m.article>
 }
 
@@ -1377,6 +1400,14 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
     }
   }
 
+  async function archiveProject(project) {
+    await api(`/api/v1/projects/${project.id}/archive`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_archived: !project.is_archived }),
+    })
+    await onTasksChanged()
+  }
+
   return <m.main className="projects-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
@@ -1386,7 +1417,7 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
       ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
-      : <LazyMotion features={loadLayoutFeatures}><div className="project-summary-grid"><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectSummaryCard key={project.id} project={project} onOpenProject={onOpenProject} />)}</AnimatePresence></div></LazyMotion>}
+      : <LazyMotion features={loadLayoutFeatures}><div className="project-summary-grid"><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectSummaryCard key={project.id} project={project} onOpenProject={onOpenProject} onArchiveProject={archiveProject} />)}</AnimatePresence></div></LazyMotion>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>

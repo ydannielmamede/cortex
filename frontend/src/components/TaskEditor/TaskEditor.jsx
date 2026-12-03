@@ -225,6 +225,7 @@ export default function TaskEditor({
   }).current
   const { createTask, saveTask, moveTaskStatus, deleteTask: removeTask } = useTaskActions()
   const formRef = useRef(null)
+  const titleRef = useRef(null)
   const descriptionRef = useRef(null)
   const formId = useId()
   const [isMobile, setIsMobile] = useState(false)
@@ -536,7 +537,9 @@ export default function TaskEditor({
 
   return <Dialog
     open
+    initialFocusRef={isCreating ? titleRef : undefined}
     title={<input
+      ref={titleRef}
       className="project-task-title-input"
       type="text"
       form={formId}
@@ -545,6 +548,7 @@ export default function TaskEditor({
       aria-label="Título da tarefa"
       value={title}
       onChange={(event) => setTitle(event.target.value)}
+      placeholder={isCreating ? 'Digite o nome da tarefa' : ''}
     />}
     subtitle={<span aria-label="Localização da tarefa">
       <span>{project?.title || 'Cortex'}</span>

@@ -148,7 +148,7 @@ function Login({ onLoggedIn }) {
   return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
 }
 
-function Dialog({ title, subtitle, onClose, onSaveShortcut, children, open, presentation = 'modal', mobile = false, layoutId }) {
+function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, children, open, presentation = 'modal', mobile = false, layoutId }) {
   const titleId = useId()
   const closeRef = useRef(null)
   const onCloseRef = useRef(onClose)
@@ -158,7 +158,8 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, children, open, pres
 
   useEffect(() => {
     if (!open) return
-    closeRef.current?.focus()
+    if (initialFocusRef?.current) initialFocusRef.current.focus()
+    else closeRef.current?.focus()
     function handleKeyboardShortcut(event) {
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -170,7 +171,7 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, children, open, pres
     }
     window.addEventListener('keydown', handleKeyboardShortcut)
     return () => window.removeEventListener('keydown', handleKeyboardShortcut)
-  }, [open])
+  }, [initialFocusRef, open])
 
   const panelVariants = presentation === 'drawer'
     ? mobile ? motionVariants.sheet : motionVariants.drawer

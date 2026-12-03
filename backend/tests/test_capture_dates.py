@@ -1,8 +1,6 @@
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-import pytest
-
 from backend.app.schemas.capture import DateReference, InvalidDatePreview, RecurrencePreview, TaskPreview
 from backend.app.services.capture_dates import resolve_task_dates
 
@@ -36,18 +34,20 @@ def test_past_pending_action_keeps_explicit_time_on_today():
     assert item.due_at == datetime(2026, 12, 3, 14, 0, tzinfo=TZ)
 
 
-def test_past_reference_cannot_point_to_today_or_future():
+def test_past_type_does_not_override_a_future_date_expression():
     item = task(date_reference=DateReference(expression="amanhã", type="past"))
 
-    with pytest.raises(ValueError, match="marcada como passada"):
-        resolve_task_dates([item], NOW, "America/Belem")
+    resolve_task_dates([item], NOW, "America/Belem")
+
+    assert item.due_at == datetime(2026, 12, 4, 0, 0, tzinfo=TZ)
 
 
-def test_future_reference_cannot_point_to_a_past_date():
+def test_future_type_does_not_override_a_past_pending_date_expression():
     item = task(date_reference=DateReference(expression="ontem", type="future"))
 
-    with pytest.raises(ValueError, match="marcada como futura"):
-        resolve_task_dates([item], NOW, "America/Belem")
+    resolve_task_dates([item], NOW, "America/Belem")
+
+    assert item.due_at == datetime(2026, 12, 3, 0, 0, tzinfo=TZ)
 
 
 def test_future_date_with_exact_time_is_resolved_deterministically():
@@ -64,6 +64,14 @@ def test_day_of_month_without_month_uses_the_next_matching_date():
     resolve_task_dates([item], NOW, "America/Belem")
 
     assert item.due_at == datetime(2026, 12, 15, 0, 0, tzinfo=TZ)
+
+
+def test_numeric_date_without_year_uses_next_occurrence_even_when_type_says_past():
+    item = task(date_reference=DateReference(expression="12/03", type="past"))
+
+    resolve_task_dates([item], NOW, "America/Belem")
+
+    assert item.due_at == datetime(2027, 3, 12, 0, 0, tzinfo=TZ)
 
 
 def test_date_range_uses_start_as_deadline_and_preserves_end_in_description():
@@ -124,6 +132,15 @@ def test_invalid_date_and_time_are_flagged_even_if_the_model_omits_invalid_date(
 
     assert item.due_at is None
     assert item.invalid_date.expression == "reunião 31 de novembro às 25h"
+
+
+def test_unrecognized_date_is_kept_without_deadline_and_marked_for_manual_review():
+    item = task(date_reference=DateReference(expression="algum dia qualquer", type="future"))
+
+    resolve_task_dates([item], NOW, "America/Belem")
+
+    assert item.due_at is None
+    assert item.invalid_date.expression == "algum dia qualquer"
 
 
 def test_weekly_recurrence_selects_nearest_future_weekday_and_keeps_days():

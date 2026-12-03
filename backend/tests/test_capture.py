@@ -1,4 +1,6 @@
 import asyncio
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -29,6 +31,30 @@ def test_null_estimated_minutes_defaults_to_zero():
         '"estimated_minutes":null}]}'
     )
     assert response.tasks[0].estimated_minutes == 0
+
+
+def test_ai_fields_are_normalized_without_rejecting_other_tasks():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Consulta","category":"","priority":"baixa","date_reference":null},'
+        '{"title":"Aniversário","category":"Casa","priority":"média",'
+        '"date_reference":{"expression":"12/03","type":"past"}},'
+        '{"title":"Tarefa com data ambígua","category":"Casa","priority":"média",'
+        '"date_reference":{"expression":"algum dia qualquer","type":"none"}}'
+        ']}'
+    )
+
+    assert len(response.tasks) == 3
+    assert response.tasks[0].category == "Sem categoria"
+    assert response.tasks[0].date_reference.expression is None
+    assert response.tasks[0].date_reference.type == "none"
+    assert response.tasks[1].date_reference.type == "past"
+    assert response.tasks[2].date_reference.type == "future"
+
+
+def test_ai_response_requires_a_tasks_list():
+    with pytest.raises(AICaptureError, match="lista de tarefas"):
+        validate_ai_response('{"directories":[]}')
 
 
 def test_capture_request_disables_stream_and_uses_configured_model(monkeypatch):
@@ -79,9 +105,265 @@ def test_capture_request_disables_stream_and_uses_configured_model(monkeypatch):
     assert "agora são" in prompt
     assert "Próximas datas de referência" in prompt
     assert "inclua hoje quando o horário ainda não passou" in prompt
+    assert "Use média como padrão" in prompt
+    assert "Não deduza urgência apenas do tipo de tarefa" in prompt
+    assert "não transforme 'consulta' em 'consulta médica'" in prompt
+    assert "Não expanda um substantivo genérico para profissão, especialidade" in prompt
+    assert "mantenha essa ação como tarefa separada com recurrence estruturada" in prompt
     assert "aplique amanhã às duas ações" in prompt
+    assert "mantenha na descrição da tarefa tanto a ação quanto o contexto completo" in prompt
     assert "Una menções repetidas à mesma ação" in prompt
     assert "ações já concluídas" in prompt
+
+
+def test_weekday_recurrence_with_specific_days_is_normalized_to_weekly():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Natação","category":"Treino","priority":"média",'
+        '"recurrence":{"frequency":"weekdays","interval":1,"weekdays":[2,4]}}]}'
+    )
+
+    recurrence = response.tasks[0].recurrence
+    assert recurrence is not None
+    assert recurrence.frequency == "weekly"
+    assert recurrence.weekdays == [2, 4]
+
+
+def test_capture_preserves_source_weekday_for_associated_event_context():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Estudar normalização",'
+        '"description":"Preparar para a prova de banco de dados na faculdade",'
+        '"category":"Faculdade","priority":"média"}]}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "Segunda tem prova de banco de dados na faculdade. "
+        "Preciso estudar normalização até sábado.",
+    )
+
+    assert "Segunda tem prova de banco de dados na faculdade." in response.tasks[0].description
+
+
+def test_capture_uses_weekday_associated_with_task_title_for_its_due_date():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Estudar normalização",'
+        '"description":"Estudar para a prova de banco de dados",'
+        '"category":"Faculdade","priority":"média",'
+        '"date_reference":{"expression":"segunda","type":"future"}}]}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "Segunda tem prova de banco de dados na faculdade. "
+        "Preciso estudar normalização até sábado no mais tardar.",
+    )
+    ai_capture.resolve_task_dates(
+        response.tasks,
+        datetime(2026, 12, 3, 10, 0, tzinfo=ZoneInfo("America/Belem")),
+        "America/Belem",
+    )
+
+    assert response.tasks[0].date_reference.expression == "sábado"
+    assert response.tasks[0].due_at == datetime(
+        2026, 12, 5, 0, 0, tzinfo=ZoneInfo("America/Belem")
+    )
+
+
+def test_ai_deadline_prevents_project_classification():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Organizar festa surpresa","is_project":true,'
+        '"category":"Casa","priority":"média",'
+        '"date_reference":{"expression":"dia 19","type":"future"}}]}'
+    )
+
+    assert response.tasks[0].is_project is False
+
+
+def test_capture_does_not_append_unrelated_comma_separated_source_context():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Pagar boleto","description":"Pagar boleto dia 30/02",'
+        '"category":"Finanças","priority":"média"}]}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "reunião dia 31 de novembro às 25h, consulta na terça, pagar boleto dia 30/02",
+    )
+
+    assert "Contexto informado:" not in response.tasks[0].description
+
+
+def test_capture_corrects_weekly_recurrence_days_from_associated_source_text():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Natação","description":"Natação às 19h",'
+        '"category":"Treino","priority":"média",'
+        '"recurrence":{"frequency":"weekly","weekdays":[3,5]}}]}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "Natação toda terça e quinta às 19h.",
+    )
+
+    assert response.tasks[0].recurrence is not None
+    assert response.tasks[0].recurrence.frequency == "weekly"
+    assert response.tasks[0].recurrence.weekdays == [2, 4]
+
+
+def test_capture_keeps_comma_separated_weekday_list_together():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Treino de perna","description":"Treino às 6h",'
+        '"category":"Treino","priority":"média",'
+        '"recurrence":{"frequency":"weekly","weekdays":[2,4]}}]}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "Toda segunda, quarta e sexta treino de perna às 6h, entregar relatório.",
+    )
+
+    assert response.tasks[0].recurrence is not None
+    assert response.tasks[0].recurrence.weekdays == [1, 3, 5]
+
+
+def test_capture_retries_only_when_model_json_is_unreadable(monkeypatch):
+    attempts = [
+        '{"tasks": [',
+        '{"tasks":[{"title":"Comprar leite","category":"Casa","priority":"média"}]}',
+    ]
+    calls = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def __init__(self, content):
+            self.content = content
+
+        def json(self):
+            return {"choices": [{
+                "message": {"content": self.content},
+                "finish_reason": "stop",
+            }]}
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            calls.append(1)
+            return FakeResponse(attempts.pop(0))
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(ai_capture.settings, "ai_base_url", "https://ai.example.invalid")
+    monkeypatch.setattr(ai_capture.settings, "ai_api_key", "test-key")
+    monkeypatch.setattr(ai_capture.settings, "ai_model", "test-model")
+
+    result = asyncio.run(ai_capture.capture_tasks("Comprar leite", ["Casa"]))
+
+    assert len(calls) == 2
+    assert result.tasks[0].title == "Comprar leite"
+
+
+def test_capture_does_not_retry_for_missing_tasks_list(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"choices": [{
+                "message": {"content": '{"directories":[]}'},
+                "finish_reason": "stop",
+            }]}
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            calls.append(1)
+            return FakeResponse()
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(ai_capture.settings, "ai_base_url", "https://ai.example.invalid")
+    monkeypatch.setattr(ai_capture.settings, "ai_api_key", "test-key")
+
+    with pytest.raises(AICaptureError, match="lista de tarefas"):
+        asyncio.run(ai_capture.capture_tasks("Comprar leite", ["Casa"]))
+
+    assert len(calls) == 1
+
+
+def test_capture_ignores_model_date_type_and_keeps_unparseable_task(monkeypatch):
+    calls = []
+    response_body = {
+        "choices": [{
+            "message": {
+                "content": (
+                    '{"tasks":['
+                    '{"title":"Aniversário","category":"","priority":"média",'
+                    '"date_reference":{"expression":"12/03","type":"past"}},'
+                    '{"title":"Tarefa com data ambígua","category":"Casa","priority":"média",'
+                    '"date_reference":{"expression":"algum dia qualquer","type":"none"}}'
+                    ']}'
+                )
+            },
+            "finish_reason": "stop",
+        }]
+    }
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            fixed = datetime(2026, 12, 3, 10, 0, tzinfo=ZoneInfo("America/Belem"))
+            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return response_body
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            calls.append(1)
+            return FakeResponse()
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(ai_capture, "datetime", FixedDatetime)
+    monkeypatch.setattr(ai_capture.settings, "ai_base_url", "https://ai.example.invalid")
+    monkeypatch.setattr(ai_capture.settings, "ai_api_key", "test-key")
+    monkeypatch.setattr(ai_capture.settings, "tz", "America/Belem")
+
+    result = asyncio.run(ai_capture.capture_tasks("Aniversário em 12/03", ["Casa"]))
+
+    assert len(calls) == 1
+    assert result.tasks[0].category == "Sem categoria"
+    assert result.tasks[0].due_at == datetime(2027, 3, 12, 0, 0, tzinfo=ZoneInfo("America/Belem"))
+    assert result.tasks[0].date_reference.type == "past"
+    assert result.tasks[1].due_at is None
+    assert result.tasks[1].invalid_date.expression == "algum dia qualquer"
 
 
 def test_category_similarity_reuses_existing_category():

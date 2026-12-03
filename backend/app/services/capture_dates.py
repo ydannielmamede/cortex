@@ -317,62 +317,60 @@ def _recurrence_start(
 def resolve_task_dates(tasks: list[TaskPreview], now: datetime, timezone: str) -> None:
     local_now = now.astimezone(ZoneInfo(timezone))
     for task in tasks:
-        expression = task.date_reference.expression
-        time_expression = expression or ""
-        if task.recurrence and not _EXPLICIT_TIME.search(time_expression):
-            time_expression = task.description or time_expression
-        if expression and _has_impossible_date(expression):
-            task.invalid_date = task.invalid_date or InvalidDatePreview(expression=expression)
-        if time_expression and _has_impossible_time(time_expression):
-            time_match = _TIME_CANDIDATE.search(time_expression)
-            invalid_time = time_match.group() if time_match else time_expression
-            task.invalid_date = task.invalid_date or InvalidDatePreview(expression=invalid_time)
-        if task.invalid_date:
+        try:
+            _resolve_task_date(task, local_now)
+        except (ValueError, OverflowError):
             task.due_at = None
-            continue
+            expression = task.date_reference.expression or task.description or "Regra de repetição"
+            task.invalid_date = task.invalid_date or InvalidDatePreview(expression=expression[:120])
 
-        reference = task.date_reference
-        explicit_time = _explicit_time(time_expression) if time_expression else time.min
 
-        if task.recurrence:
-            recurrence = task.recurrence
-            if recurrence.frequency == "weekdays" and not recurrence.weekdays:
-                recurrence.weekdays = [1, 2, 3, 4, 5]
-            start_date = _recurrence_start(recurrence, local_now, explicit_time)
-            if recurrence.end_date and recurrence.end_date < start_date:
-                raise ValueError("A data final da repetição é anterior à próxima ocorrência.")
-            recurrence.start_date = start_date
-            task.due_at = datetime.combine(start_date, explicit_time, tzinfo=local_now.tzinfo)
-            continue
+def _resolve_task_date(task: TaskPreview, local_now: datetime) -> None:
+    expression = task.date_reference.expression
+    time_expression = expression or ""
+    if task.recurrence and not _EXPLICIT_TIME.search(time_expression):
+        time_expression = task.description or time_expression
+    if expression and _has_impossible_date(expression):
+        task.invalid_date = task.invalid_date or InvalidDatePreview(expression=expression)
+    if time_expression and _has_impossible_time(time_expression):
+        time_match = _TIME_CANDIDATE.search(time_expression)
+        invalid_time = time_match.group() if time_match else time_expression
+        task.invalid_date = task.invalid_date or InvalidDatePreview(expression=invalid_time)
+    if task.invalid_date:
+        task.due_at = None
+        return
 
-        if reference.type == "none" or not expression:
-            task.due_at = None
-            continue
+    explicit_time = _explicit_time(time_expression) if time_expression else time.min
 
-        date_range = _MONTH_DATE_RANGE.search(expression)
-        if date_range:
-            end_day = date_range.group("end_day")
-            month_name = date_range.group("month")
-            description = task.description or ""
-            if end_day not in description or month_name.casefold() not in description.casefold():
-                task.description = f"{description}\nPeríodo informado: {expression}".strip()
+    if task.recurrence:
+        recurrence = task.recurrence
+        if recurrence.frequency == "weekdays" and not recurrence.weekdays:
+            recurrence.weekdays = [1, 2, 3, 4, 5]
+        start_date = _recurrence_start(recurrence, local_now, explicit_time)
+        if recurrence.end_date and recurrence.end_date < start_date:
+            raise ValueError("A data final da repetição é anterior à próxima ocorrência.")
+        recurrence.start_date = start_date
+        task.due_at = datetime.combine(start_date, explicit_time, tzinfo=local_now.tzinfo)
+        return
 
-        parsed = _parse_expression(expression, local_now)
-        if not parsed:
-            task.due_at = None
-            continue
+    if not expression:
+        task.due_at = None
+        return
 
-        parsed_date = parsed.date()
-        if reference.type == "past":
-            if parsed_date >= local_now.date():
-                raise ValueError("A expressão de data foi marcada como passada, mas indica hoje ou uma data futura.")
-            task.due_at = datetime.combine(
-                local_now.date(),
-                explicit_time,
-                tzinfo=local_now.tzinfo,
-            )
-            continue
+    date_range = _MONTH_DATE_RANGE.search(expression)
+    if date_range:
+        end_day = date_range.group("end_day")
+        month_name = date_range.group("month")
+        description = task.description or ""
+        if end_day not in description or month_name.casefold() not in description.casefold():
+            task.description = f"{description}\nPeríodo informado: {expression}".strip()
 
-        if parsed_date < local_now.date():
-            raise ValueError("A expressão de data foi marcada como futura, mas indica uma data passada.")
-        task.due_at = datetime.combine(parsed_date, explicit_time, tzinfo=local_now.tzinfo)
+    parsed = _parse_expression(expression, local_now)
+    if not parsed:
+        task.due_at = None
+        task.invalid_date = InvalidDatePreview(expression=expression[:120])
+        return
+
+    parsed_date = parsed.date()
+    due_date = local_now.date() if parsed_date < local_now.date() else parsed_date
+    task.due_at = datetime.combine(due_date, explicit_time, tzinfo=local_now.tzinfo)

@@ -7,12 +7,62 @@ import httpx
 from pydantic import ValidationError
 
 from backend.app.core.config import settings
-from backend.app.schemas.capture import AIResponse
+from backend.app.schemas.capture import (
+    AIResponse,
+    DateReference,
+    DirectoryPreview,
+    InvalidDatePreview,
+    RecurrencePreview,
+    TaskPreview,
+)
 from backend.app.services.capture_dates import resolve_task_dates
 
 
 class AICaptureError(Exception):
     pass
+
+
+class UnreadableAIResponseError(AICaptureError):
+    pass
+
+
+_WEEKDAY_CONTEXT = re.compile(
+    r"\b(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)"
+    r"(?:-feira)?\b",
+    re.IGNORECASE,
+)
+_WEEKDAY_NUMBERS = {
+    "segunda": 1,
+    "terça": 2,
+    "terca": 2,
+    "quarta": 3,
+    "quinta": 4,
+    "sexta": 5,
+    "sábado": 6,
+    "sabado": 6,
+    "domingo": 7,
+}
+_SOURCE_DATE_EXPRESSION = re.compile(
+    r"\b(?:depois de amanhã|anteontem|amanhã|ontem|hoje)\b"
+    r"|\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b"
+    r"|\b\d{1,2}\s+a\s+\d{1,2}\s+de\s+(?:janeiro|fevereiro|março|marco|abril|maio|junho|"
+    r"julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+\d{4})?\b"
+    r"|\b\d{1,2}\s+de\s+(?:janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|"
+    r"setembro|outubro|novembro|dezembro)(?:\s+de\s+\d{4})?\b"
+    r"|\bdia\s+\d{1,2}\b"
+    r"|\b(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)"
+    r"(?:-feira)?(?:\s+(?:da\s+)?semana que vem)?\b",
+    re.IGNORECASE,
+)
+_SOURCE_EXPLICIT_TIME = re.compile(
+    r"\b(?:às?\s*)?\d{1,2}(?:h\d{2}?|h|:\d{2})\b",
+    re.IGNORECASE,
+)
+_CONTEXT_STOP_WORDS = {
+    "a", "ao", "aos", "as", "com", "da", "das", "de", "do", "dos", "e",
+    "em", "na", "nas", "no", "nos", "o", "os", "para", "por", "que", "tem",
+    "um", "uma",
+}
 
 
 def extract_json_object(text: str) -> dict:
@@ -27,13 +77,13 @@ def extract_json_object(text: str) -> dict:
     start = cleaned.find("{")
     end = cleaned.rfind("}")
     if start == -1 or end < start:
-        raise AICaptureError("A IA não devolveu um objeto JSON válido.")
+        raise UnreadableAIResponseError("A IA não devolveu um objeto JSON válido.")
 
     candidate = cleaned[start:end + 1]
     try:
         parsed = json.loads(candidate)
     except json.JSONDecodeError as error:
-        raise AICaptureError("A resposta da IA ficou incompleta ou cortada.") from error
+        raise UnreadableAIResponseError("A resposta da IA ficou incompleta ou cortada.") from error
     if not isinstance(parsed, dict):
         raise AICaptureError("A resposta da IA deve ter um objeto raiz como {\"tasks\": [...]}.")
     return parsed
@@ -42,14 +92,196 @@ def extract_json_object(text: str) -> dict:
 def validate_ai_response(text: str) -> AIResponse:
     parsed = extract_json_object(text)
     tasks = parsed.get("tasks")
-    if isinstance(tasks, list):
-        for task in tasks:
-            if isinstance(task, dict) and task.get("estimated_minutes") is None:
-                task["estimated_minutes"] = 0
+    if not isinstance(tasks, list):
+        raise AICaptureError("A resposta da IA precisa conter a lista de tarefas.")
+
+    normalized_tasks = [_normalize_task(task) for task in tasks[:100]]
+    directories = []
+    raw_directories = parsed.get("directories", [])
+    if isinstance(raw_directories, list):
+        for directory in raw_directories[:50]:
+            if not isinstance(directory, dict):
+                continue
+            project_name = _bounded_text(directory.get("project_name"), 200)
+            name = _bounded_text(directory.get("name"), 100)
+            if project_name and name:
+                directories.append(DirectoryPreview(project_name=project_name, name=name))
+    return AIResponse(tasks=normalized_tasks, directories=directories)
+
+
+def _bounded_text(value, max_length: int) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value.strip()[:max_length]
+
+
+def _normalize_task(value) -> TaskPreview:
+    raw = value if isinstance(value, dict) else {"title": str(value or "")}
+    title = _bounded_text(raw.get("title"), 200) or "Tarefa sem título"
+
+    category_value = raw.get("category")
+    if isinstance(category_value, dict):
+        category_value = category_value.get("name")
+    category = _bounded_text(category_value, 100) or "Sem categoria"
+    category_color = raw.get("category_color")
+    if not isinstance(category_color, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", category_color):
+        category_color = None
+
+    raw_reference = raw.get("date_reference")
+    if not isinstance(raw_reference, dict):
+        raw_reference = {"expression": None, "type": "none"}
+    expression = _bounded_text(raw_reference.get("expression"), 120) or None
+    reference_type = raw_reference.get("type")
+    if reference_type not in {"past", "future", "none"}:
+        reference_type = "future" if expression else "none"
+    if expression and reference_type == "none":
+        reference_type = "future"
+    elif not expression:
+        reference_type = "none"
+    invalid_date_value = raw.get("invalid_date")
+    if isinstance(invalid_date_value, str):
+        invalid_date_value = {"expression": invalid_date_value}
+    invalid_date_expression = (
+        _bounded_text(invalid_date_value.get("expression"), 120)
+        if isinstance(invalid_date_value, dict)
+        else ""
+    )
+    invalid_date = {"expression": invalid_date_expression} if invalid_date_expression else None
+
+    estimated_minutes = raw.get("estimated_minutes", 0)
+    if isinstance(estimated_minutes, bool):
+        estimated_minutes = 0
     try:
-        return AIResponse.model_validate(parsed)
-    except ValidationError as error:
-        raise AICaptureError("A IA devolveu campos que não correspondem ao contrato esperado.") from error
+        estimated_minutes = int(estimated_minutes)
+    except (TypeError, ValueError, OverflowError):
+        estimated_minutes = 0
+    estimated_minutes = min(max(estimated_minutes, 0), 10080)
+
+    priority = raw.get("priority")
+    if priority not in {"baixa", "média", "alta"}:
+        priority = "média"
+    status = raw.get("status")
+    if status not in {"A fazer", "Em andamento", "Concluído"}:
+        status = "A fazer"
+
+    raw_recurrence = raw.get("recurrence")
+    is_project = raw.get("is_project") is True and not (
+        expression or invalid_date or (isinstance(raw_recurrence, dict) and bool(raw_recurrence))
+    )
+    recurrence = None
+    if not is_project and isinstance(raw_recurrence, dict):
+        recurrence_data = dict(raw_recurrence)
+        frequency = recurrence_data.get("frequency")
+        weekdays = recurrence_data.get("weekdays")
+        if (
+            frequency == "weekdays"
+            and isinstance(weekdays, list)
+            and weekdays
+            and all(type(day) is int for day in weekdays)
+            and set(weekdays) != {1, 2, 3, 4, 5}
+        ):
+            recurrence_data["frequency"] = "weekly"
+        try:
+            recurrence = RecurrencePreview.model_validate(recurrence_data)
+        except ValidationError:
+            recurrence = None
+
+    subtasks = []
+    raw_subtasks = raw.get("subtasks", [])
+    if isinstance(raw_subtasks, list):
+        for subtask in raw_subtasks[:50]:
+            if isinstance(subtask, str):
+                subtask = {"title": subtask}
+            if not isinstance(subtask, dict):
+                continue
+            subtask_title = _bounded_text(subtask.get("title"), 200)
+            if subtask_title:
+                subtasks.append({
+                    "title": subtask_title,
+                    "completed": subtask.get("completed") is True,
+                })
+
+    project_name = _bounded_text(raw.get("project_name"), 200) or None
+    directory_name = _bounded_text(raw.get("directory_name"), 100) or None
+    description = raw.get("description")
+    if not isinstance(description, str):
+        description = ""
+
+    return TaskPreview.model_validate({
+        "title": title,
+        "description": description,
+        "category": category,
+        "category_color": category_color,
+        "is_project": is_project,
+        "project_name": project_name,
+        "directory_name": directory_name,
+        "priority": priority,
+        "due_at": None,
+        "date_reference": {"expression": expression, "type": reference_type},
+        "invalid_date": invalid_date,
+        "recurrence": recurrence,
+        "estimated_minutes": estimated_minutes,
+        "status": status,
+        "subtasks": subtasks,
+    })
+
+
+def _reconcile_source_context(tasks: list[TaskPreview], source_text: str) -> None:
+    source_segments = re.split(
+        r"(?<=[.!?])\s+|[\n;]+|,\s*(?!\s*(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)\b)",
+        source_text,
+        flags=re.IGNORECASE,
+    )
+    for task in tasks:
+        task_text = f"{task.title} {task.description}".casefold()
+        task_terms = set(re.findall(r"[^\W_]+", task_text, flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+        for segment in source_segments:
+            weekday_matches = list(_WEEKDAY_CONTEXT.finditer(segment))
+            if not weekday_matches:
+                continue
+            segment_terms = set(re.findall(r"[^\W_]+", segment.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+            if len(task_terms & segment_terms) < 2:
+                continue
+            source_weekdays = sorted({
+                _WEEKDAY_NUMBERS[match.group().casefold().removesuffix("-feira")]
+                for match in weekday_matches
+            })
+            if task.recurrence and source_weekdays:
+                task.recurrence.frequency = "weekly"
+                task.recurrence.weekdays = source_weekdays
+            task_weekdays = {
+                _WEEKDAY_NUMBERS[match.group().casefold().removesuffix("-feira")]
+                for match in _WEEKDAY_CONTEXT.finditer(task_text)
+            }
+            if source_weekdays and task_weekdays != set(source_weekdays):
+                task.description = f"{task.description}\nContexto informado: {segment.strip()}".strip()
+            break
+
+    for task in tasks:
+        if task.recurrence or task.invalid_date:
+            continue
+        title_terms = set(re.findall(r"[^\W_]+", task.title.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+        best_match: tuple[int, str] | None = None
+        for segment in source_segments:
+            expression_match = _SOURCE_DATE_EXPRESSION.search(segment)
+            if not expression_match:
+                continue
+            if len(list(_WEEKDAY_CONTEXT.finditer(segment))) > 1:
+                continue
+            segment_terms = set(re.findall(r"[^\W_]+", segment.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+            overlap = len(title_terms & segment_terms)
+            if overlap and (best_match is None or overlap > best_match[0]):
+                expression = expression_match.group()
+                time_match = _SOURCE_EXPLICIT_TIME.search(segment, expression_match.end())
+                if time_match:
+                    expression = f"{expression} {time_match.group().strip()}"
+                best_match = (overlap, expression)
+        if best_match:
+            reference_type = task.date_reference.type
+            if reference_type == "none":
+                reference_type = "future"
+            task.date_reference = DateReference(expression=best_match[1], type=reference_type)
+            task.is_project = False
 
 
 def validate_due_dates(response: AIResponse, today: date) -> AIResponse:
@@ -109,14 +341,25 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "aplicável, directory_name em cada tarefa. Se pedir para criar um diretório sem detalhar "
         "tarefas, devolva-o em directories. Sugestões são apenas prévias e serão salvas após confirmação. "
         "Use o nome exato de projetos existentes quando possível. "
-        "priority: baixa, média ou alta. status: A fazer, Em andamento ou Concluído. "
+        "priority: baixa, média ou alta. Use média como padrão. Use alta somente quando o texto "
+        "indicar urgência explicitamente ou um prazo muito curto de forma explícita (por exemplo, "
+        "para hoje, agora ou até amanhã). Não deduza urgência apenas do tipo de tarefa ou da existência "
+        "de uma data; urgência mencionada para uma ação não se aplica automaticamente às outras. "
+        "Use baixa somente quando o texto disser explicitamente que algo tem baixa prioridade, pode "
+        "esperar ou não tem pressa. status: A fazer, Em andamento ou Concluído. "
         "Use somente os campos listados no formato; não crie campos adicionais. "
-        "Se o texto disser urgente ou urgência, use prioridade alta. "
+        "Crie títulos curtos usando apenas a ação e os substantivos efetivamente informados. Não "
+        "expanda um substantivo genérico para profissão, especialidade, tipo de consulta, pessoa, "
+        "local, motivo ou outro fato que não tenha sido informado (por exemplo, não transforme "
+        "'consulta' em 'consulta médica' sem essa informação). "
         "estimated_minutes deve preservar estimativas explícitas em minutos como número inteiro; "
         "use 0 quando não houver estimativa explícita. "
         "Para objetivos amplos de trabalho em projeto sem passos concretos (por exemplo, "
         "'trabalhar no projeto X'), devolva uma única tarefa com is_project=true, sem prazo "
         "e sem subtarefas. Não invente etapas nem datas. "
+        "Se o pedido de projeto também incluir uma ação recorrente concreta, mantenha essa ação "
+        "como tarefa separada com recurrence estruturada; não a absorva apenas na descrição ou nas "
+        "subtarefas do projeto. "
         "Só use is_project=true para objetivo amplo ou quando o texto pedir explicitamente um projeto; "
         "uma ação ou evento com prazo e checklist é tarefa normal, não projeto. "
         "Mantenha horários exatos informados dentro de date_reference.expression. Manhã, tarde e "
@@ -139,6 +382,9 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "Para uma ação passada ainda pendente (por exemplo, 'ontem esqueci de ligar'), use "
         "date_reference.type='past'; o backend agendará para hoje. Não transforme fato concluído "
         "em tarefa. "
+        "Quando uma ação tiver prazo de preparação anterior a uma prova, reunião ou evento, mantenha "
+        "na descrição da tarefa tanto a ação quanto o contexto completo do evento, incluindo o dia da "
+        "semana mencionado. Não descarte esse contexto ao resumir. "
         "Para recorrências semanais informe todos os dias; para mensal informe day_of_month; "
         "para weekdays deixe weekdays vazio. Informe end_date somente se o texto trouxer um "
         "término explícito. Em recorrências, mantenha o horário exato em date_reference.expression "
@@ -164,24 +410,33 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "stream": False,
     }
 
-    last_error: AICaptureError | None = None
+    response: AIResponse | None = None
     for attempt in range(2):
         try:
             async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
                 result = await client.post(settings.ai_base_url.rstrip("/") + "/chat/completions", headers=headers, json=payload)
             if result.status_code >= 400:
                 raise AICaptureError("O provedor de IA respondeu com erro HTTP " + str(result.status_code) + ".")
-            body = result.json()
-            choice = body.get("choices", [{}])[0]
-            content = choice.get("message", {}).get("content", "")
-            if choice.get("finish_reason") == "length":
-                raise AICaptureError("A resposta da IA foi cortada pelo limite de saída.")
-            response = validate_ai_response(content)
             try:
-                resolve_task_dates(response.tasks, now, settings.tz)
-            except ValueError as error:
-                raise AICaptureError(str(error)) from error
-            return validate_due_dates(response, now.date())
-        except (AICaptureError, httpx.HTTPError, json.JSONDecodeError) as error:
-            last_error = error if isinstance(error, AICaptureError) else AICaptureError("Falha de comunicação com o provedor de IA.")
-    raise last_error or AICaptureError("Não foi possível interpretar a captura.")
+                body = result.json()
+                choice = body.get("choices", [{}])[0]
+                content = choice.get("message", {}).get("content", "")
+            except (json.JSONDecodeError, AttributeError, IndexError, TypeError) as error:
+                raise UnreadableAIResponseError("A resposta do provedor não contém JSON legível.") from error
+            if not isinstance(content, str) or not content.strip():
+                raise UnreadableAIResponseError("A IA não devolveu conteúdo JSON.")
+            if choice.get("finish_reason") == "length":
+                raise UnreadableAIResponseError("A resposta da IA foi cortada pelo limite de saída.")
+            response = validate_ai_response(content)
+            break
+        except UnreadableAIResponseError:
+            if attempt == 1:
+                raise
+        except httpx.HTTPError as error:
+            raise AICaptureError("Falha de comunicação com o provedor de IA.") from error
+
+    if response is None:
+        raise AICaptureError("Não foi possível interpretar a captura.")
+    _reconcile_source_context(response.tasks, text)
+    resolve_task_dates(response.tasks, now, settings.tz)
+    return validate_due_dates(response, now.date())

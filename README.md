@@ -29,13 +29,13 @@ pip install pytest httpx
 pytest
 ```
 
-Os testes que fazem chamadas reais ao organizador de IA ficam fora da suíte padrão. Para executá-los três vezes por caso, usando a configuração de IA carregada pelo app:
+Os testes que fazem chamadas reais ao organizador de IA ficam fora da suíte padrão. Para executá-los, usando a configuração de IA carregada pelo app, rode cinco vezes os casos 1, 3, 5 e 9 e três vezes os demais:
 
 ```bash
-AI_QUALITY_REPORT=backend/tests/ai_quality/baseline.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
+AI_QUALITY_REPORT=backend/tests/ai_quality/report.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
 ```
 
-Essa bateria envia exemplos sintéticos ao provedor configurado e pode gerar custos. O relatório guarda os tempos e as respostas brutas somente para casos com critérios instáveis ou reprovados; não registra URL, cabeçalhos nem credenciais. Para uma nova execução, use outro caminho em `AI_QUALITY_REPORT` para preservar a linha de base.
+Essa bateria envia exemplos sintéticos ao provedor configurado e pode gerar custos. O relatório guarda os tempos e as respostas brutas somente para casos com critérios instáveis ou reprovados; também lista critérios originais mantidos como limitações conhecidas, sem reprovar a suíte. Não registra URL, cabeçalhos nem credenciais. Use um caminho novo em `AI_QUALITY_REPORT` para preservar relatórios anteriores.
 
 ## API
 
@@ -109,6 +109,8 @@ O endpoint aceita no máximo 4.000 caracteres e exige autenticação. Ele cria u
 Na captura, uma sugestão única abre o painel de tarefa para revisão; várias sugestões aparecem em uma lista e cada linha abre o mesmo painel. As alterações da lista ficam apenas no navegador até **Salvar N tarefas**. Se uma criação em lote falhar parcialmente, os itens salvos saem da lista e os que falharam permanecem com o erro para nova tentativa. Cancelar uma chamada de IA ou fechar o painel não apaga o texto digitado.
 
 `POST /api/v1/capture/confirm` retorna a contagem de tarefas criadas e o resultado individual de cada tarefa e seção (`index`, `saved` e `error`), permitindo repetir apenas os itens que falharam.
+
+O modelo extrai expressões de data, mas o backend calcula o prazo no fuso configurado, preserva a ausência de horário e rejeita combinações impossíveis sinalizando o trecho original. Recorrências são transportadas como regras estruturadas e salvas com a tarefa; categorias novas também podem levar a cor escolhida no painel.
 
 ## Banco e backup
 

@@ -78,7 +78,7 @@ def test_capture_request_disables_stream_and_uses_configured_model(monkeypatch):
     assert "próxima ocorrência futura" in prompt
     assert "agora são" in prompt
     assert "Próximas datas de referência" in prompt
-    assert "inclua hoje se o horário ainda não passou" in prompt
+    assert "inclua hoje quando o horário ainda não passou" in prompt
     assert "aplique amanhã às duas ações" in prompt
     assert "Una menções repetidas à mesma ação" in prompt
     assert "ações já concluídas" in prompt

@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 class SubtaskPreview(BaseModel):
@@ -8,18 +9,76 @@ class SubtaskPreview(BaseModel):
     completed: bool = False
 
 
+class DateReference(BaseModel):
+    expression: str | None = Field(default=None, max_length=120)
+    type: Literal["past", "future", "none"] = "none"
+
+    @model_validator(mode="after")
+    def expression_matches_type(self):
+        if self.type == "none" and self.expression:
+            raise ValueError("Referência sem data não pode ter expressão")
+        if self.type != "none" and not self.expression:
+            raise ValueError("Referência temporal precisa de uma expressão")
+        return self
+
+
+class InvalidDatePreview(BaseModel):
+    expression: str = Field(min_length=1, max_length=120)
+
+
+class RecurrencePreview(BaseModel):
+    frequency: Literal["daily", "weekdays", "weekly", "monthly", "every_n_days"]
+    interval: int = Field(default=1, ge=1, le=365)
+    weekdays: list[int] = Field(default_factory=list, max_length=7)
+    day_of_month: int | None = Field(default=None, ge=1, le=31)
+    start_date: date | None = None
+    end_date: date | None = None
+
+    @model_validator(mode="after")
+    def validate_recurrence(self):
+        if self.frequency == "weekdays" and not self.weekdays:
+            self.weekdays = [1, 2, 3, 4, 5]
+        if any(day < 1 or day > 7 for day in self.weekdays):
+            raise ValueError("Dias da semana devem estar entre 1 e 7")
+        if len(set(self.weekdays)) != len(self.weekdays):
+            raise ValueError("Dias da semana não podem se repetir")
+        if self.frequency == "weekly" and not self.weekdays:
+            raise ValueError("Uma recorrência semanal precisa informar os dias")
+        if self.frequency != "weekly" and self.weekdays and self.frequency != "weekdays":
+            raise ValueError("Dias da semana só se aplicam a recorrências semanais")
+        if self.frequency == "monthly" and self.day_of_month is None:
+            raise ValueError("Uma recorrência mensal precisa informar o dia do mês")
+        if self.frequency != "monthly" and self.day_of_month is not None:
+            raise ValueError("Dia do mês só se aplica a recorrências mensais")
+        if self.frequency == "weekdays" and self.interval != 1:
+            raise ValueError("Recorrência por dias da semana usa intervalo 1")
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("A repetição termina antes de começar")
+        return self
+
+
 class TaskPreview(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
     category: str = Field(min_length=1, max_length=100)
+    category_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     is_project: bool = False
     project_name: str | None = Field(default=None, max_length=200)
     directory_name: str | None = Field(default=None, max_length=100)
     priority: str = Field(pattern=r"^(baixa|média|alta)$")
     due_at: datetime | None = None
+    date_reference: DateReference = Field(default_factory=DateReference)
+    invalid_date: InvalidDatePreview | None = None
+    recurrence: RecurrencePreview | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
     status: str = Field(default="A fazer", pattern=r"^(A fazer|Em andamento|Concluído)$")
     subtasks: list[SubtaskPreview] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def projects_cannot_repeat(self):
+        if self.is_project and self.recurrence:
+            raise ValueError("Projetos não podem ter repetição")
+        return self
 
 
 class DirectoryPreview(BaseModel):

@@ -1,13 +1,15 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
+from backend.app.core.config import settings
 from backend.app.db.session import get_db
 from backend.app.models.models import RecurrenceRule, Task, TaskOccurrence
 from backend.app.schemas.recurrence import OccurrenceUpdate, RecurrenceRuleIn, RecurrenceRuleOut
-from backend.app.services.recurrence import generate_occurrences
+from backend.app.services.recurrence import create_recurrence_rule, generate_occurrences
 
 router = APIRouter(prefix="/recurrence", tags=["recurrence"])
 
@@ -50,18 +52,12 @@ def get_task_rule(task_id: int, db: Session = Depends(get_db)):
 def create_rule(task_id: int, payload: RecurrenceRuleIn, db: Session = Depends(get_db)):
     if not db.get(Task, task_id):
         raise HTTPException(404, "Tarefa não encontrada")
-    rule = RecurrenceRule(
-        task_id=task_id,
-        kind=payload.kind,
-        interval=payload.interval,
-        weekdays=",".join(str(day) for day in payload.weekdays) if payload.weekdays else None,
-        start_date=payload.start_date,
-        end_date=payload.end_date,
+    rule = create_recurrence_rule(
+        db,
+        task_id,
+        payload,
+        datetime.now(ZoneInfo(settings.tz)).date(),
     )
-    db.add(rule)
-    db.commit()
-    db.refresh(rule)
-    generate_occurrences(db, rule, datetime.now().date())
     return {"id": rule.id, "task_id": task_id, "kind": rule.kind}
 
 
@@ -136,7 +132,7 @@ def edit_rule(rule_id: int, payload: RecurrenceRuleIn, db: Session = Depends(get
         setattr(rule, field, value)
     rule.weekdays = ",".join(str(day) for day in payload.weekdays) if payload.weekdays else None
     db.commit()
-    today = datetime.now().date()
+    today = datetime.now(ZoneInfo(settings.tz)).date()
     future_incomplete = db.query(TaskOccurrence).filter(
         TaskOccurrence.rule_id == rule.id,
         TaskOccurrence.occurrence_date >= today,

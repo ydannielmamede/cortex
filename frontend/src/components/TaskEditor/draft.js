@@ -73,19 +73,40 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   const dueDate = dueAt ? String(dueAt).slice(0, 10) : ''
   const parsedDueTime = dueAt && String(dueAt).length > 15 ? String(dueAt).slice(11, 16) : ''
   const dueTime = parsedDueTime === '00:00' ? '' : parsedDueTime
+  const recurrence = task.recurrence || null
+  const recurrenceFrequency = recurrence?.frequency || ''
+  const recurrenceMode = recurrenceFrequency === 'weekly'
+    ? Number(recurrence.interval || 1) > 1 ? 'selected_weekdays_interval' : 'selected_weekdays'
+    : recurrenceFrequency === 'monthly' && Number(recurrence.interval || 1) > 1
+      ? 'monthly_interval'
+      : recurrenceFrequency === 'daily' && Number(recurrence.interval || 1) > 1
+        ? 'every_n_days'
+        : recurrenceFrequency
+  const recurrenceStartDate = recurrence?.start_date || dueDate
+  const recurrenceWeekdays = recurrence?.weekdays?.length
+    ? recurrence.weekdays
+    : recurrenceFrequency === 'weekly' && recurrenceStartDate
+      ? [new Date(`${recurrenceStartDate}T12:00:00`).getDay() || 7]
+      : recurrenceFrequency === 'weekdays' ? [1, 2, 3, 4, 5] : []
+  const invalidDateExpression = task.invalid_date?.expression || ''
+  const invalidDateNote = invalidDateExpression
+    ? `Data informada pela IA (inválida): ${invalidDateExpression}`
+    : ''
+  const description = [task.description || '', invalidDateNote].filter(Boolean).join('\n\n')
   const suggestedFields = ['title', 'category', 'priority']
-  if (task.description) suggestedFields.push('description')
+  if (description) suggestedFields.push('description')
   if (dueDate) suggestedFields.push('dueDate')
   if (dueTime) suggestedFields.push('dueTime')
   if (task.estimated_minutes > 0) suggestedFields.push('estimate')
   if (task.subtasks?.length) suggestedFields.push('subtasks')
   if (task.status && task.status !== 'A fazer') suggestedFields.push('status')
   if (directory) suggestedFields.push('section')
+  if (recurrence) suggestedFields.push('recurrence')
 
   return {
     isProject: Boolean(task.is_project),
     title: task.title,
-    description: task.description || '',
+    description,
     category: category
       ? { id: category.id, name: category.name, color: category.color }
       : { type: 'new', name: categoryName, color: '#64748B' },
@@ -99,6 +120,14 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     projectName: project?.title || projectName,
     directoryId: directory?.id ?? null,
     sectionName: directory?.name || directoryName,
+    invalidDateExpression,
+    recurrence: recurrence ? {
+      mode: recurrenceMode,
+      interval: String(recurrence.interval || 1),
+      weekdays: recurrenceWeekdays,
+      startDate: recurrenceStartDate,
+      endDate: recurrence.end_date || '',
+    } : null,
     aiSuggestedFields: suggestedFields,
   }
 }
@@ -108,15 +137,46 @@ export function editorDraftToCaptureTask(draft, projects = []) {
   const category = draft.category && typeof draft.category === 'object'
     ? draft.category.name
     : draft.category
+  const categoryColor = draft.category && typeof draft.category === 'object'
+    && (draft.category.type === 'new' || draft.category.isNew || draft.category.is_new)
+    ? draft.category.color || '#64748B'
+    : null
   const dueAt = draft.isProject || !draft.dueDate
     ? null
     : `${draft.dueDate}T${draft.dueTime || '00:00'}:00`
   const directory = project?.directories.find((item) => item.id === Number(draft.directoryId))
+  const repeat = draft.recurrence
+  const repeatMode = repeat?.mode || 'none'
+  const recurrenceFrequency = repeatMode === 'weekdays'
+    ? 'weekdays'
+    : ['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode)
+      ? 'weekly'
+      : repeatMode === 'monthly_interval' ? 'monthly'
+        : repeatMode === 'every_n_days' ? 'every_n_days'
+          : repeatMode
+  const recurrence = !draft.isProject && recurrenceFrequency !== 'none'
+    ? {
+      frequency: recurrenceFrequency,
+      interval: Number(repeat.interval || 1),
+      weekdays: ['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode)
+        ? repeat.weekdays || []
+        : repeatMode === 'weekdays' ? [1, 2, 3, 4, 5]
+          : recurrenceFrequency === 'weekly' && repeat.startDate
+            ? [new Date(`${repeat.startDate}T12:00:00`).getDay() || 7]
+            : [],
+      day_of_month: recurrenceFrequency === 'monthly' && repeat.startDate
+        ? Number(repeat.startDate.slice(8, 10))
+        : null,
+      start_date: repeat.startDate || draft.dueDate || null,
+      end_date: repeat.endDate || null,
+    }
+    : null
 
   return {
     title: draft.title.trim(),
     description: draft.description || '',
     category: category || '',
+    category_color: categoryColor,
     is_project: Boolean(draft.isProject),
     project_name: draft.isProject ? null : project?.title || draft.projectName || null,
     directory_name: draft.isProject ? null : directory?.name || draft.sectionName || null,
@@ -125,6 +185,8 @@ export function editorDraftToCaptureTask(draft, projects = []) {
     estimated_minutes: draft.isProject ? 0 : Number(draft.estimatedMinutes || 0),
     status: draft.status || 'A fazer',
     subtasks: draft.isProject ? [] : (draft.subtasks || []).map(({ title, completed }) => ({ title: title.trim(), completed })),
+    invalid_date: draft.invalidDateExpression ? { expression: draft.invalidDateExpression } : null,
+    recurrence,
   }
 }
 

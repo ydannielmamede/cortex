@@ -7,11 +7,15 @@ from datetime import datetime
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
+from backend.app.core.config import settings
 from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskPriority, TaskStatus
 from backend.app.schemas.capture import CaptureConfirmOut, CapturePreviewOut, CaptureRequest, DirectoryPreview
+from backend.app.schemas.recurrence import RecurrenceRuleIn
 from backend.app.services.ai_capture import AICaptureError, capture_tasks
 from backend.app.services.category_matcher import match_category
 from backend.app.services.project_completion import refresh_project_completion
+from backend.app.services.recurrence import create_recurrence_rule
+from zoneinfo import ZoneInfo
 
 router = APIRouter(prefix="/capture", tags=["capture"])
 logger = logging.getLogger(__name__)
@@ -59,10 +63,10 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
     linked_project_ids = set()
     saved = 0
 
-    def get_category(name):
+    def get_category(name, color=None):
         category = db.query(Category).filter(Category.name == name).first()
         if not category:
-            category = Category(name=name, color="#64748B")
+            category = Category(name=name, color=color or "#64748B")
             db.add(category)
             db.flush()
         return category
@@ -76,14 +80,22 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
         )
         result["error"] = "Não foi possível salvar este item. Tente novamente."
 
+    def description_for(preview):
+        description = preview.description or ""
+        invalid_expression = preview.invalid_date.expression if preview.invalid_date else ""
+        if invalid_expression and invalid_expression.casefold() not in description.casefold():
+            warning = f"Data informada pela IA (inválida): {invalid_expression}"
+            description = f"{description}\n\n{warning}".strip()
+        return description or None
+
     for index, preview in enumerate(payload.tasks):
         if preview.is_project:
             try:
                 with db.begin_nested():
-                    category = get_category(preview.category)
+                    category = get_category(preview.category, preview.category_color)
                     project = Task(
                         title=preview.title,
-                        description=preview.description or None,
+                        description=description_for(preview),
                         category_id=category.id,
                         is_project=True,
                         priority=TaskPriority(preview.priority),
@@ -149,7 +161,7 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                     )
 
             with db.begin_nested():
-                category = get_category(preview.category)
+                category = get_category(preview.category, preview.category_color)
                 if preview.directory_name and not directory:
                     directory = ProjectDirectory(project_id=project.id, name=preview.directory_name.strip())
                     db.add(directory)
@@ -159,7 +171,7 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                     created_directory = None
                 task = Task(
                     title=preview.title,
-                    description=preview.description or None,
+                    description=description_for(preview),
                     category_id=category.id,
                     is_project=False,
                     priority=TaskPriority(preview.priority),
@@ -174,6 +186,25 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                 db.flush()
                 for subtask in preview.subtasks:
                     db.add(Subtask(task_id=task.id, title=subtask.title, completed=subtask.completed))
+                if preview.recurrence:
+                    recurrence = preview.recurrence
+                    start_date = recurrence.start_date or (preview.due_at.date() if preview.due_at else None)
+                    if not start_date:
+                        raise ValueError("A repetição precisa ter uma data de início.")
+                    recurrence_payload = RecurrenceRuleIn(
+                        kind=recurrence.frequency,
+                        interval=recurrence.interval,
+                        weekdays=recurrence.weekdays,
+                        start_date=start_date,
+                        end_date=recurrence.end_date,
+                    )
+                    create_recurrence_rule(
+                        db,
+                        task.id,
+                        recurrence_payload,
+                        datetime.now(ZoneInfo(settings.tz)).date(),
+                        commit=False,
+                    )
                 if project:
                     linked_project_ids.add(project.id)
             if project and created_directory:

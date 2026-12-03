@@ -332,8 +332,10 @@ export default function TaskEditor({
             ? [new Date(`${rule.start_date}T12:00:00`).getDay() || 7]
             : []
         const mode = rule.kind === 'daily' ? 'daily'
-          : rule.kind === 'weekly' ? 'weekly'
-            : rule.kind === 'monthly' ? 'monthly'
+          : rule.kind === 'weekly' ? weekdays.length
+            ? Number(rule.interval || 1) > 1 ? 'selected_weekdays_interval' : 'selected_weekdays'
+            : 'weekly'
+            : rule.kind === 'monthly' ? Number(rule.interval || 1) > 1 ? 'monthly_interval' : 'monthly'
               : rule.kind === 'every_n_days' ? 'every_n_days'
                 : weekdays.length === 5 && weekdays.every((day, index) => day === index + 1) ? 'weekdays'
                   : 'selected_weekdays'
@@ -382,11 +384,19 @@ export default function TaskEditor({
   }
 
   function recurrencePayload() {
+    const weekdayModes = ['selected_weekdays', 'selected_weekdays_interval']
+    const weeklyModes = ['weekly', 'selected_weekdays_interval']
     const weekdays = repeatMode === 'weekdays' ? [1, 2, 3, 4, 5]
-      : repeatMode === 'selected_weekdays' ? repeatWeekdays : []
+      : weekdayModes.includes(repeatMode) ? repeatWeekdays : []
     return {
-      kind: repeatMode === 'weekdays' || repeatMode === 'selected_weekdays' ? 'weekdays' : repeatMode,
-      interval: ['every_n_days', 'weekly'].includes(repeatMode) ? Number(repeatInterval) : 1,
+      kind: repeatMode === 'weekdays' || repeatMode === 'selected_weekdays' ? 'weekdays'
+        : repeatMode === 'monthly_interval' ? 'monthly'
+          : repeatMode === 'every_n_days' ? 'every_n_days'
+            : weeklyModes.includes(repeatMode) ? 'weekly'
+              : repeatMode,
+      interval: ['every_n_days', 'weekly', 'selected_weekdays_interval', 'monthly_interval'].includes(repeatMode)
+        ? Number(repeatInterval)
+        : 1,
       weekdays,
       start_date: repeatStartDate || dueDate || localDateToday(),
       end_date: repeatEndDate || null,
@@ -474,7 +484,7 @@ export default function TaskEditor({
       setError('Selecione uma categoria para a tarefa.')
       return
     }
-    if (repeatMode === 'selected_weekdays' && !repeatWeekdays.length) {
+    if (['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && !repeatWeekdays.length) {
       setError('Selecione pelo menos um dia da semana.')
       return
     }
@@ -557,6 +567,7 @@ export default function TaskEditor({
               title: taskFields.title,
               description: taskFields.description || '',
               category: newCategoryName.trim(),
+              category_color: newCategoryColor,
               is_project: isProjectDraft,
               project_name: isProjectDraft ? null : project?.title || draft?.projectName || null,
               directory_name: isProjectDraft
@@ -612,7 +623,7 @@ export default function TaskEditor({
       if (!isProjectDraft && repeatMode === 'none') {
         if (recurrenceRule) await api(`/api/v1/recurrence/rules/${recurrenceRule.id}`, { method: 'DELETE' })
       } else if (!isProjectDraft) {
-        if (['weekdays', 'selected_weekdays'].includes(repeatMode) && recurrencePayload().weekdays.length === 0) {
+        if (['weekdays', 'selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && recurrencePayload().weekdays.length === 0) {
           throw new Error('Selecione pelo menos um dia da semana.')
         }
         const endpoint = recurrenceRule
@@ -877,11 +888,11 @@ export default function TaskEditor({
               }}>
                 {REPEAT_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select></label>
-              {repeatMode === 'selected_weekdays' && <div className="project-weekday-picker" aria-label="Dias da semana">
+              {['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && <div className="project-weekday-picker" aria-label="Dias da semana">
                 {WEEKDAYS.map((day) => <label key={day.value}><input type="checkbox" checked={repeatWeekdays.includes(day.value)} onChange={() => toggleWeekday(day.value)} />{day.label}</label>)}
               </div>}
               {repeatMode === 'weekly' && <p className="project-editor-help">Repete no dia da semana escolhido pela data de início.</p>}
-              {['every_n_days', 'weekly'].includes(repeatMode) && <label>{repeatMode === 'weekly' ? 'Intervalo em semanas' : 'Intervalo em dias'}<input type="number" min="1" max="365" required value={repeatInterval} onChange={(event) => {
+              {['every_n_days', 'weekly', 'selected_weekdays_interval', 'monthly_interval'].includes(repeatMode) && <label>{['weekly', 'selected_weekdays_interval'].includes(repeatMode) ? 'Intervalo em semanas' : repeatMode === 'monthly_interval' ? 'Intervalo em meses' : 'Intervalo em dias'}<input type="number" min="1" max="365" required value={repeatInterval} onChange={(event) => {
                 markFieldEdited('recurrence')
                 setRepeatInterval(event.target.value)
               }} /></label>}

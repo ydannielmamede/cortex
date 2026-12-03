@@ -18,8 +18,10 @@ export const REPEAT_MODE_OPTIONS = [
   { value: 'daily', label: 'Todo dia' },
   { value: 'weekdays', label: 'Todo dia útil' },
   { value: 'selected_weekdays', label: 'Dias da semana escolhidos' },
+  { value: 'selected_weekdays_interval', label: 'Dias escolhidos a cada N semanas' },
   { value: 'weekly', label: 'Toda semana' },
   { value: 'monthly', label: 'Todo mês' },
+  { value: 'monthly_interval', label: 'A cada N meses' },
   { value: 'every_n_days', label: 'A cada N dias' },
 ]
 

@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 
 from backend.app.db.session import Base, engine, SessionLocal
 from backend.app.main import app
-from backend.app.models.models import Category, RecurrenceRule, TaskOccurrence
+from backend.app.models.models import Category, RecurrenceRule, Task, TaskOccurrence
 from backend.app.schemas.capture import AIResponse
 
 PASSWORD = "teste-seguro"
@@ -110,6 +110,50 @@ def test_capture_confirm_reports_partial_task_failures():
     assert len(created) == 2
     for task in created:
         client.delete(f"/api/v1/tasks/{task['id']}", headers=headers)
+
+
+def test_capture_confirm_persists_recurrence_and_invalid_date_note():
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    title = f"Captura recorrente {uuid4().hex}"
+    category_name = f"Categoria da captura {uuid4().hex}"
+    response = client.post(
+        "/api/v1/capture/confirm",
+        json={"tasks": [{
+            "title": title,
+            "description": "Revisar o conteúdo",
+            "category": category_name,
+            "category_color": "#0284C7",
+            "priority": "média",
+            "due_at": "2026-12-04T06:00:00-03:00",
+            "recurrence": {
+                "frequency": "weekly",
+                "interval": 1,
+                "weekdays": [1, 3, 5],
+                "start_date": "2026-12-04",
+                "end_date": None,
+            },
+            "invalid_date": {"expression": "31 de novembro às 25h"},
+        }]},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["saved"] == 1
+
+    db = SessionLocal()
+    try:
+        task = db.query(Task).filter(Task.title == title).one()
+        rule = db.query(RecurrenceRule).filter(RecurrenceRule.task_id == task.id).one()
+        occurrences = db.query(TaskOccurrence).filter(TaskOccurrence.rule_id == rule.id).all()
+        category = db.query(Category).filter(Category.name == category_name).one()
+
+        assert rule.kind == "weekly"
+        assert rule.weekdays == "1,3,5"
+        assert rule.start_date == date(2026, 12, 4)
+        assert len(occurrences) > 0
+        assert category.color == "#0284C7"
+        assert "Data informada pela IA (inválida): 31 de novembro às 25h" in task.description
+    finally:
+        db.close()
 
 
 def test_task_update_creates_category_in_same_transaction():

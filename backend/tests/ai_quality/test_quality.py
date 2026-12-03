@@ -14,11 +14,12 @@ from backend.app.schemas.capture import CaptureRequest
 from backend.app.services import ai_capture
 from backend.app.services.ai_capture import AICaptureError
 from backend.app.services.category_matcher import match_category
-from backend.tests.ai_quality.cases import CASES, EXISTING_CATEGORIES, FIXED_NOW
+from backend.tests.ai_quality.cases import CASES, EXISTING_CATEGORIES, FIXED_NOW, KNOWN_LIMITATIONS
 
 
 pytestmark = pytest.mark.ia
-ROUNDS = 3
+ROUNDS_BY_CASE = {case_id: 5 for case_id in ("1", "3", "5", "9")}
+DEFAULT_ROUNDS = 3
 REPORT_PATH = Path(os.environ.get(
     "AI_QUALITY_REPORT",
     Path(__file__).with_name("report.md"),
@@ -42,6 +43,10 @@ def parse_raw_object(content: str) -> dict:
         return {}
 
 
+def rounds_for(case_id: str) -> int:
+    return ROUNDS_BY_CASE.get(case_id, DEFAULT_ROUNDS)
+
+
 def markdown_report(results: list[dict]) -> str:
     generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
     lines = [
@@ -49,7 +54,7 @@ def markdown_report(results: list[dict]) -> str:
         "",
         f"- Gerado em: `{generated_at}`",
         f"- Data/hora congelada: `{FIXED_NOW.isoformat()}` (`America/Belem`)",
-        f"- Rodadas por caso: {ROUNDS}",
+        "- Rodadas por caso: 5 nos casos 1, 3, 5 e 9; 3 nos demais.",
         "- Chamadas realizadas exclusivamente à função `capture_tasks`; nenhum endpoint de gravação é chamado.",
         "- A URL do gateway, cabeçalhos, credenciais e valores de configuração não são registrados.",
         "",
@@ -61,11 +66,27 @@ def markdown_report(results: list[dict]) -> str:
     for result in results:
         for criterion_result in result["criteria"]:
             passed = criterion_result["passed"]
-            status = f"{passed}/{ROUNDS}"
-            classification = "estável" if passed == ROUNDS else "instável" if passed else "falha"
+            status = f"{passed}/{result['rounds']}"
+            classification = "estável" if passed == result["rounds"] else "instável" if passed else "falha"
             lines.append(
                 f"| {result['case_id']} | {criterion_result['name']} | "
                 f"{criterion_result['severity']} | {status} | {classification} |"
+            )
+
+    lines.extend([
+        "",
+        "## Limitações conhecidas — critérios originais preservados",
+        "",
+        "Estes critérios são informativos, não reprovam a suíte e mantêm os requisitos originais visíveis.",
+        "",
+        "| Caso | Critério original | Critério da execução final | Motivo da alteração | Resultado informativo |",
+        "|---|---|---|---|---:|",
+    ])
+    for result in results:
+        for limitation in result["known_limitations"]:
+            lines.append(
+                f"| {result['case_id']} | {limitation['original']} | {limitation['current']} | "
+                f"{limitation['reason']} | {limitation['passed']}/{result['rounds']} |"
             )
 
     lines.extend(["", "## Tempo de resposta", "", "| Caso | Rodada | Segundos | Resultado da chamada |", "|---|---:|---:|---|"])
@@ -76,7 +97,7 @@ def markdown_report(results: list[dict]) -> str:
 
     failing = [
         result for result in results
-        if any(criterion["passed"] < ROUNDS for criterion in result["criteria"])
+        if any(criterion["passed"] < result["rounds"] for criterion in result["criteria"])
     ]
     lines.extend(["", "## Respostas brutas dos casos com falha", ""])
     if not failing:
@@ -84,9 +105,9 @@ def markdown_report(results: list[dict]) -> str:
     for result in failing:
         lines.extend([f"### Caso {result['case_id']} — {result['title']}", ""])
         failed_names = [
-            f"{item['severity']}: {item['name']} ({item['passed']}/{ROUNDS})"
+            f"{item['severity']}: {item['name']} ({item['passed']}/{result['rounds']})"
             for item in result["criteria"]
-            if item["passed"] < ROUNDS
+            if item["passed"] < result["rounds"]
         ]
         lines.extend(["Critérios com falha:", *[f"- {name}" for name in failed_names], ""])
         for trial in result["trials"]:
@@ -102,9 +123,14 @@ def markdown_report(results: list[dict]) -> str:
 
     total_criteria = sum(len(result["criteria"]) for result in results)
     stable = sum(
-        criterion["passed"] == ROUNDS
+        criterion["passed"] == result["rounds"]
         for result in results
         for criterion in result["criteria"]
+    )
+    known_passed = sum(
+        limitation["passed"] == result["rounds"]
+        for result in results
+        for limitation in result["known_limitations"]
     )
     lines.extend([
         "",
@@ -112,6 +138,7 @@ def markdown_report(results: list[dict]) -> str:
         "",
         f"- Critérios estáveis: {stable}/{total_criteria}",
         f"- Casos com ao menos um critério não estável: {len(failing)}/{len(results)}",
+        f"- Limitações conhecidas totalmente atendidas: {known_passed}/{sum(len(result['known_limitations']) for result in results)}",
         "",
     ])
     return "\n".join(lines)
@@ -125,10 +152,12 @@ def write_quality_report():
 
 
 @pytest.mark.parametrize("quality_case", CASES, ids=lambda item: item.case_id)
-def test_organizer_quality_three_rounds(quality_case, monkeypatch):
+def test_organizer_quality_rounds(quality_case, monkeypatch):
+    rounds = rounds_for(quality_case.case_id)
     case_result = {
         "case_id": quality_case.case_id,
         "title": quality_case.title,
+        "rounds": rounds,
         "criteria": [
             {
                 "name": item.name,
@@ -137,10 +166,20 @@ def test_organizer_quality_three_rounds(quality_case, monkeypatch):
             }
             for item in quality_case.criteria
         ],
+        "known_limitations": [
+            {
+                "original": item.original,
+                "current": item.current,
+                "reason": item.reason,
+                "passed": 0,
+            }
+            for item in KNOWN_LIMITATIONS
+            if item.case_id == quality_case.case_id
+        ],
         "trials": [],
     }
 
-    for round_number in range(1, ROUNDS + 1):
+    for round_number in range(1, rounds + 1):
         if quality_case.case_id == "8c":
             started = time.perf_counter()
             try:
@@ -222,11 +261,16 @@ def test_organizer_quality_three_rounds(quality_case, monkeypatch):
             passed = bool(criterion.check(output, raw, quality_case.text))
             if passed:
                 case_result["criteria"][criterion_index]["passed"] += 1
+        for limitation_index, limitation in enumerate(
+            item for item in KNOWN_LIMITATIONS if item.case_id == quality_case.case_id
+        ):
+            if limitation.check(output, raw, quality_case.text):
+                case_result["known_limitations"][limitation_index]["passed"] += 1
 
     RESULTS.append(case_result)
     failures = [
-        f"{item['severity']} {item['name']}={item['passed']}/{ROUNDS}"
+        f"{item['severity']} {item['name']}={item['passed']}/{rounds}"
         for item in case_result["criteria"]
-        if item["passed"] < ROUNDS
+        if item["passed"] < rounds
     ]
     assert not failures, "; ".join(failures)

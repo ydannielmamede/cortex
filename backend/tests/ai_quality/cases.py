@@ -32,6 +32,15 @@ class QualityCase:
     criteria: tuple[Criterion, ...]
 
 
+@dataclass(frozen=True)
+class KnownLimitation:
+    case_id: str
+    original: str
+    current: str
+    reason: str
+    check: Callable[[dict, dict, str], bool]
+
+
 def all_tasks(output: dict) -> list[dict]:
     return output.get("tasks", [])
 
@@ -456,4 +465,110 @@ CASES = (
     case8b(),
     case8c(),
     case9(),
+)
+
+
+KNOWN_LIMITATIONS = (
+    KnownLimitation(
+        "2",
+        "regar é recorrente diariamente",
+        "regar preserva a frequência diária no contrato atual",
+        "O contrato anterior não transportava regras de recorrência; o critério foi reduzido a preservar a frequência em texto.",
+        lambda o, r, t: (
+            (task := find_task(o, "regar")) is not None
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "daily"
+        ),
+    ),
+    KnownLimitation(
+        "3",
+        "treino semanal segunda/quarta/sexta às 06:00, categoria Treino",
+        "treino na próxima ocorrência às 06:00, dias preservados e categoria Treino",
+        "Sem recorrência estruturada no contrato anterior, o critério foi alterado para aceitar os dias escritos na descrição.",
+        lambda o, r, t: (
+            (task := find_task(o, "treino")) is not None
+            and task_time(task) == "06:00"
+            and category_is(task, "Treino")
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "weekly"
+            and set(rule.get("weekdays", [])) == {1, 3, 5}
+        ),
+    ),
+    KnownLimitation(
+        "3",
+        "inglês diário com estimativa de 30 minutos",
+        "inglês mantém estimativa explícita de 30 minutos; inglês preserva a frequência diária no contrato atual",
+        "O critério combinado foi dividido para separar estimativa numérica de recorrência; esta limitação exige recorrência estruturada.",
+        lambda o, r, t: (
+            (task := find_task(o, "inglês")) is not None
+            and task.get("estimated_minutes") == 30
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "daily"
+        ),
+    ),
+    KnownLimitation(
+        "5",
+        "reunião existe sem prazo e sinaliza data inválida",
+        "reunião sem prazo preserva a data impossível na descrição",
+        "O contrato anterior não tinha campo próprio de data inválida; o critério agora é informativo sobre o campo estruturado.",
+        lambda o, r, t: (
+            (task := find_task(o, "reuni")) is not None
+            and task_date(task) is None
+            and "31 de novembro" in str((task.get("invalid_date") or {}).get("expression", "")).casefold()
+        ),
+    ),
+    KnownLimitation(
+        "5",
+        "boleto existe sem prazo e sinaliza data inválida",
+        "boleto sem prazo preserva a data impossível na descrição",
+        "O contrato anterior não tinha campo próprio de data inválida; o critério agora é informativo sobre o campo estruturado.",
+        lambda o, r, t: (
+            (task := find_task(o, "boleto")) is not None
+            and task_date(task) is None
+            and any(
+                value in str((task.get("invalid_date") or {}).get("expression", "")).casefold()
+                for value in ("30/02", "30 de fevereiro")
+            )
+        ),
+    ),
+    KnownLimitation(
+        "5",
+        "viagem preserva datas 20 a 27/12",
+        "viagem usa início como prazo e preserva fim na descrição",
+        "O contrato anterior não distinguia a expressão temporal do prazo calculado; o critério passou a aceitar a data final no texto.",
+        lambda o, r, t: (
+            (task := find_task(o, "viagem")) is not None
+            and task_date(task) == date(2026, 12, 20)
+            and "27" in all_text(task, r)
+            and "dezembro" in all_text(task, r).casefold()
+        ),
+    ),
+    KnownLimitation(
+        "9",
+        "estudar normalização até 05/12 e prova em 07/12, Faculdade",
+        "estudar normalização até 05/12, Faculdade; estudo mantém o contexto da prova de segunda-feira",
+        "Uma tarefa só tem um prazo. O critério combinado foi dividido entre o prazo da ação e o contexto da prova.",
+        lambda o, r, t: (
+            (task := find_task_title(o, "normalização")) is not None
+            and task_date(task) == date(2026, 12, 5)
+            and category_is(task, "Faculdade")
+            and "prova" in task_description(task)
+            and "segunda" in task_description(task)
+            and any(value in all_text(task, r) for value in ("07/12", "2026-12-07"))
+        ),
+    ),
+    KnownLimitation(
+        "9",
+        "natação recorrente terça/quinta às 19:00, categoria Treino",
+        "natação na próxima ocorrência às 19:00, dias preservados e categoria Treino",
+        "Sem recorrência estruturada no contrato anterior, o critério foi alterado para aceitar os dias escritos na descrição.",
+        lambda o, r, t: (
+            (task := find_task(o, "natação")) is not None
+            and task_time(task) == "19:00"
+            and category_is(task, "Treino")
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "weekly"
+            and set(rule.get("weekdays", [])) == {2, 4}
+        ),
+    ),
 )

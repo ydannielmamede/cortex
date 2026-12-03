@@ -1289,7 +1289,7 @@ function ProjectsView({ projects, categories, onTasksChanged, selectedProjectId,
     }
   }
 
-  return <m.main className="projects-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
+  return <m.main className="projects-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
       <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Ativos</button>
@@ -1552,7 +1552,7 @@ function App() {
   >
   <div className="app">
     <header>
-      <div className="app-header-content">
+      <div className="app-header-content page-container">
         <strong><IconText icon={Brain}> Cortex</IconText></strong>
         <LazyMotion features={loadLayoutFeatures}>
           <nav aria-label="Navegação principal">
@@ -1584,10 +1584,10 @@ function App() {
     </m.aside>}
     <AnimatePresence mode="wait" initial={false}>
     {page === 'capture'
-      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
+      ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
       : page === 'projects'
         ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} />
-        : <m.main key="board" className="board-page" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
+        : <m.main key="board" className="board-page page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
             <div className="board-filters">

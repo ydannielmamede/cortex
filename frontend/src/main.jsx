@@ -762,6 +762,12 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
   const [savingStatus, setSavingStatus] = useState(false)
   const taskNameButtonRef = useRef(null)
   const dialogWasOpen = useRef(false)
+  const taskDueDate = task.due_at?.slice(0, 10)
+  const taskOverdue = Boolean(taskDueDate && taskDueDate < localDateToday() && !completed)
+  const taskDueLabel = taskDueDate
+    ? formatProjectTaskDueDate(taskDueDate, task.due_at.slice(11, 16))
+    : null
+  const priorityColor = PRIORITIES.find((item) => item.value === task.priority)?.color || '#64748b'
 
   useEffect(() => {
     if (dialogOpen) {
@@ -814,10 +820,13 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
         type="button"
         className="project-task-name"
         onClick={() => { setError(''); setDialogOpen(true) }}
-        aria-label={`Opções da tarefa: ${task.title}`}
+        aria-label={`Opções da tarefa: ${task.title}${taskDueLabel ? `, prazo ${taskDueLabel}` : ''}, prioridade ${task.priority}`}
       >
         <span className="project-task-title">{task.title}</span>
-        {task.due_at && <small>{task.due_at.slice(0, 10)} {task.due_at.slice(11, 16)}</small>}
+        <span className="project-task-row-meta">
+          {taskDueLabel && <small className={`project-task-due-chip${taskOverdue ? ' overdue' : ''}`}>{taskDueLabel}</small>}
+          <span className="project-task-priority-dot" style={{ '--priority-color': priorityColor }} role="img" aria-label={`Prioridade ${task.priority}`} title={`Prioridade ${task.priority}`} />
+        </span>
       </button>
     </m.li>
     {dialogOpen && <ProjectTaskEditor
@@ -830,6 +839,14 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
       initialError={error}
     />}
   </>
+}
+
+function formatProjectTaskDueDate(date, time) {
+  const today = localDateToday()
+  if (date === today) return `Hoje, ${time}`
+  if (date === format(addDays(new Date(), 1), 'yyyy-MM-dd')) return 'Amanhã'
+  const formattedDate = format(new Date(`${date}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
+  return formattedDate.charAt(0).toLocaleUpperCase('pt-BR') + formattedDate.slice(1).replace(/\./g, '')
 }
 
 function TaskStatusPicker({ value, onChange }) {

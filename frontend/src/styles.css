@@ -162,11 +162,15 @@ textarea { min-height: 180px; resize: vertical; }
 .project-completed-toggle:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 .project-completed-toggle .disclosure-arrow { width: 12px; height: 12px; transition: transform 140ms ease; }
 .project-completed-toggle .disclosure-arrow.expanded { transform: rotate(180deg); }
-.project-task-name { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 5px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.project-task-name { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .project-task-name:hover .project-task-title > span:last-of-type { color: #4338ca; text-decoration: underline; }
 .project-task-name:focus-visible { outline: 2px solid #4f46e5; outline-offset: 3px; border-radius: 3px; }
 .project-task-name:disabled { cursor: wait; opacity: 0.65; }
-.project-task-name small { flex: 0 0 auto; color: #64748b; }
+.project-task-name .project-task-title { min-width: 0; flex: 1; }
+.project-task-row-meta { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 8px; margin-left: auto; }
+.project-task-name .project-task-due-chip { flex: 0 0 auto; padding: 3px 7px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.project-task-name .project-task-due-chip.overdue { background: #fee2e2; color: #b91c1c; }
+.project-task-priority-dot { display: inline-block; width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--priority-color, #64748b); }
 .project-task-delete-button { background: #fee2e2; color: #b91c1c; }
 .project-task-delete-button:hover { background: #fecaca; }
 .project-task-delete-button:disabled { cursor: wait; opacity: 0.65; }
@@ -367,8 +371,8 @@ textarea { min-height: 180px; resize: vertical; }
   .projects-page-heading .project-action-button, .project-section-heading > .project-action-button { width: 100%; }
   .project-directory-heading { align-items: flex-start; }
   .project-task-list > li { align-items: center; }
-  .project-task-name { flex-wrap: wrap; }
-  .project-task-name small { flex: 1 0 100%; padding-left: 1px; }
+  .project-task-name { flex-wrap: nowrap; }
+  .project-task-name .project-task-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .task-modal-backdrop { align-items: end; padding: 8px; }
   .task-modal { width: 100%; max-height: min(88dvh, 680px); padding: 18px; border-radius: 16px 16px 10px 10px; }
   .task-editor-backdrop { align-items: end; justify-items: stretch; padding: 0; }
@@ -445,7 +449,7 @@ textarea { min-height: 180px; resize: vertical; }
   .home-project-card-footer,
   .project-heading p,
   .project-progress-label,
-  .project-task-name small,
+  .project-task-name .project-task-due-chip,
   .project-directory h4 small,
   .project-task-list small,
   .task-card p,
@@ -546,6 +550,8 @@ textarea { min-height: 180px; resize: vertical; }
   .project-completed-toggle { color: #cbd5e1; }
   .project-completed-toggle:hover { background: #273449; color: #f1f5f9; }
   .project-task-list li.completed .project-task-name .project-task-title { color: #94a3b8; }
+  .project-task-name .project-task-due-chip { background: #334155; color: #cbd5e1; }
+  .project-task-name .project-task-due-chip.overdue { background: #7f1d1d; color: #fecaca; }
   .column { background: #1e293b; }
   .task-card { box-shadow: 0 2px 8px #0004; }
   .task-card:hover,

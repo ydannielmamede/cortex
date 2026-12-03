@@ -4,6 +4,7 @@ import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useD
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
+import { isCompletedTaskVisible } from './boardFilters.js'
 import { animate, AnimatePresence, LazyMotion, MotionConfig, domAnimation, useIsPresent, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import {
@@ -259,9 +260,6 @@ function Column({
   statusColor,
   status = false,
   hiddenCount = 0,
-  previousCompletedCount = 0,
-  showPreviousCompleted = false,
-  onTogglePreviousCompleted,
   showDropHint = false,
   canAddTask = false,
   newTaskContext,
@@ -281,27 +279,7 @@ function Column({
         <button type="button" onClick={() => openNewTask(newTaskContext)}>+ Adicionar tarefa</button>
       </div>}
     </div>
-    {previousCompletedCount > 0 && <button
-      type="button"
-      className="column-history-toggle"
-      aria-expanded={showPreviousCompleted}
-      onClick={onTogglePreviousCompleted}
-    >{showPreviousCompleted
-      ? 'Ocultar concluídas anteriores'
-      : `Ver ${previousCompletedCount} concluída${previousCompletedCount === 1 ? '' : 's'} anterior${previousCompletedCount === 1 ? '' : 'es'}`}</button>}
   </section>
-}
-
-function getLocalDateFromApiTimestamp(timestamp) {
-  const parsedDate = new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(timestamp) ? timestamp : `${timestamp}Z`)
-  return Number.isNaN(parsedDate.getTime()) ? null : format(parsedDate, 'yyyy-MM-dd')
-}
-
-function isRecentlyCompleted(task, today) {
-  if (!task.completed_at) return false
-  const completedDate = getLocalDateFromApiTimestamp(task.completed_at)
-  const firstRecentDate = format(addDays(new Date(`${today}T12:00:00`), -7), 'yyyy-MM-dd')
-  return completedDate !== null && completedDate >= firstRecentDate && completedDate <= today
 }
 
 function findProjectForTask(projects, task) {
@@ -1830,7 +1808,6 @@ function App() {
   const [showArchivedProjects, setShowArchivedProjects] = useState(false)
   const [groupBy, setGroupBy] = useState('status')
   const [boardScope, setBoardScope] = useState('relevant')
-  const [expandedHistoryGroups, setExpandedHistoryGroups] = useState({})
   const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
   const [completedCheckTaskId, setCompletedCheckTaskId] = useState(null)
   const [activeDraggedTask, setActiveDraggedTask] = useState(null)
@@ -1976,10 +1953,10 @@ function App() {
     : tasks.filter((task) => !task.is_project)
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
   function isTaskVisible(task) {
+    if (task.status === 'Concluído') return isCompletedTaskVisible(task, boardScope, today)
     if (!isFilteredBoard) return true
     if (task.status === 'Em andamento') return true
     if (task.status === 'A fazer' && newlyCreatedBoardTaskIds.has(task.id)) return true
-    if (task.status === 'Concluído') return isRecentlyCompleted(task, today)
     if (!task.due_at) return false
     const dueDate = task.due_at.slice(0, 10)
     if (boardScope === 'week') return dueDate <= today || (dueDate >= weekStart && dueDate <= weekEnd)
@@ -1989,32 +1966,18 @@ function App() {
   function buildStatusColumns(groupTasks, keyPrefix = '') {
     return STATUSES.map((status) => {
       const statusTasks = groupTasks.filter((task) => task.status === status)
-      const previousCompletedTasks = isFilteredBoard && status === 'Concluído'
-        ? statusTasks.filter((task) => !isRecentlyCompleted(task, today))
-        : []
       const defaultVisibleTasks = statusTasks.filter(isTaskVisible)
-      const groupKey = `${keyPrefix}${status}`
-      const showPreviousCompleted = Boolean(expandedHistoryGroups[groupKey])
-      const tasksToShow = showPreviousCompleted
-        ? [...defaultVisibleTasks, ...previousCompletedTasks]
-        : defaultVisibleTasks
-      const hiddenCount = statusTasks.length - defaultVisibleTasks.length - previousCompletedTasks.length
+      const hiddenCount = statusTasks.length - defaultVisibleTasks.length
       const categoryId = keyPrefix ? Number(keyPrefix.match(/\d+/)?.[0]) : null
 
       return {
         id: keyPrefix ? `${keyPrefix}status:${status}` : `status:${status}`,
         title: status,
-        tasks: tasksToShow,
+        tasks: defaultVisibleTasks,
         hiddenCount,
-        previousCompletedCount: previousCompletedTasks.length,
-        showPreviousCompleted,
         statusColor: status === 'A fazer' ? '#64748b' : status === 'Em andamento' ? '#6366f1' : '#22c55e',
         canAddTask: status === 'A fazer',
         addCategoryId: categoryId,
-        onTogglePreviousCompleted: () => setExpandedHistoryGroups((current) => ({
-          ...current,
-          [groupKey]: !current[groupKey],
-        })),
       }
     })
   }
@@ -2035,9 +1998,6 @@ function App() {
     status
     statusColor={column.statusColor}
     hiddenCount={column.hiddenCount}
-    previousCompletedCount={column.previousCompletedCount}
-    showPreviousCompleted={column.showPreviousCompleted}
-    onTogglePreviousCompleted={column.onTogglePreviousCompleted}
     showDropHint={column.tasks.length === 0}
     canAddTask={column.canAddTask}
     newTaskContext={{

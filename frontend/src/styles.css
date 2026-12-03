@@ -358,8 +358,6 @@ textarea { min-height: 180px; resize: vertical; }
 .board-inline-task-form button { width: 100%; min-height: 40px; padding: 8px 4px; border: 0; border-top: 1px solid #cbd5e1; border-radius: 0; background: transparent; color: #3730a3; font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 .board-inline-task-form button:hover,
 .board-inline-task-form button:focus-visible { border-top-color: #6366f1; background: #f8fafc; }
-.column-history-toggle { width: 100%; margin-top: 12px; padding: 8px 4px; border: 0; border-top: 1px solid #cbd5e1; border-radius: 0; background: transparent; color: #4f46e5; font-size: 13px; font-weight: 600; text-align: left; }
-.column-history-toggle:hover { background: #dfe5f0; }
 .task-card { position: relative; background: white; border-left: 6px solid var(--category-color, #64748b); border-radius: 9px; padding: 12px; margin-bottom: 10px; box-shadow: 0 2px 8px #0001; cursor: grab; touch-action: pan-y; transition: box-shadow 160ms ease; }
 .task-card:hover, .task-card:focus-visible { box-shadow: 0 5px 16px #17203320; }
 .task-card:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
@@ -834,8 +832,6 @@ textarea { min-height: 180px; resize: vertical; }
   .board-inline-task-form button:hover,
   .board-inline-task-form button:focus-visible { border-top-color: #818cf8; background: #172033; color: #e0e7ff; }
   .column-hidden-count { color: #94a3b8; }
-  .column-history-toggle { border-top-color: #475569; color: #a5b4fc; }
-  .column-history-toggle:hover { background: #273449; }
   .task-card { box-shadow: 0 2px 8px #0004; }
   .task-card-drag-preview { box-shadow: 0 18px 36px #0008; }
   .task-card-layout.dragging-placeholder::after { border-color: #a5b4fc; }

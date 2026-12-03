@@ -1109,8 +1109,17 @@ function sortProjectSummaries(projects) {
     .map(({ project }) => project)
 }
 
-function ProjectSummaryCard({ project, onOpenProject, onArchiveProject }) {
+function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchiveProject, onDeleteProject, onTasksChanged }) {
   const { openNewTask } = useTaskEditor()
+  const projectMenuRef = useRef(null)
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false)
+  const [editDialogOpen, setEditDialogOpen] = useState(false)
+  const [projectTitle, setProjectTitle] = useState(project.title)
+  const [projectDescription, setProjectDescription] = useState(project.description || '')
+  const [categoryId, setCategoryId] = useState(String(project.category.id))
+  const projectCategories = categories.some((category) => category.id === project.category.id)
+    ? categories
+    : [project.category, ...categories]
   const { completedTasks, taskCount, completed, overdueCount, nextTask } = getProjectSummary(project, localDateToday())
   const progress = taskCount ? completedTasks / taskCount : 0
   const nextTaskOverdue = Boolean(nextTask?.due_at && nextTask.due_at.slice(0, 10) < localDateToday())
@@ -1120,6 +1129,45 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject }) {
   const [actionError, setActionError] = useState('')
   const [savingAction, setSavingAction] = useState(false)
 
+  useEffect(() => {
+    if (!projectMenuOpen) return
+    function closeMenu(event) {
+      if (event.type === 'keydown' && event.key === 'Escape') {
+        setProjectMenuOpen(false)
+      } else if (event.type === 'pointerdown' && !projectMenuRef.current?.contains(event.target)) {
+        setProjectMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', closeMenu)
+    document.addEventListener('keydown', closeMenu)
+    return () => {
+      document.removeEventListener('pointerdown', closeMenu)
+      document.removeEventListener('keydown', closeMenu)
+    }
+  }, [projectMenuOpen])
+
+  async function handleSaveProject(event) {
+    event.preventDefault()
+    setSavingAction(true)
+    setActionError('')
+    try {
+      await api(`/api/v1/tasks/${project.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: projectTitle.trim(),
+          description: projectDescription || null,
+          category_id: Number(categoryId),
+        }),
+      })
+      await onTasksChanged()
+      setEditDialogOpen(false)
+    } catch (error) {
+      setActionError(error.message)
+    } finally {
+      setSavingAction(false)
+    }
+  }
+
   async function handleArchiveProject() {
     setSavingAction(true)
     setActionError('')
@@ -1128,6 +1176,18 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject }) {
     } catch (error) {
       setActionError(error.message)
     } finally {
+      setSavingAction(false)
+    }
+  }
+
+  async function handleDeleteProject() {
+    if (!window.confirm(`Excluir o projeto "${project.title}"? As tarefas vinculadas serão mantidas como tarefas soltas.`)) return
+    setSavingAction(true)
+    setActionError('')
+    try {
+      await onDeleteProject(project)
+    } catch (error) {
+      setActionError(error.message)
       setSavingAction(false)
     }
   }
@@ -1142,6 +1202,27 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject }) {
     className={`project-summary-card${completed ? ' is-completed' : ''}`}
     style={{ '--category-color': project.category.color }}
   >
+    <div className="project-actions-menu project-summary-actions-menu" ref={projectMenuRef}>
+      <button type="button" className="project-menu-trigger" aria-label={`Ações do projeto ${project.title}`} aria-haspopup="menu" aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen((open) => !open)}>
+        <MoreHorizontal className="ui-icon" aria-hidden="true" />
+      </button>
+      {projectMenuOpen && <div className="project-menu-popover" role="menu" aria-label={`Ações do projeto ${project.title}`}>
+        <button type="button" role="menuitem" onClick={() => {
+          setProjectTitle(project.title)
+          setProjectDescription(project.description || '')
+          setCategoryId(String(project.category.id))
+          setActionError('')
+          setEditDialogOpen(true)
+          setProjectMenuOpen(false)
+        }}><IconText icon={Settings}> Editar</IconText></button>
+        <button type="button" role="menuitem" disabled={savingAction} onClick={handleArchiveProject}>
+          <IconText icon={project.is_archived ? ArchiveRestore : Archive}>{project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText>
+        </button>
+        <button type="button" role="menuitem" className="danger" disabled={savingAction} onClick={handleDeleteProject}>
+          <IconText icon={Trash2}> Excluir</IconText>
+        </button>
+      </div>}
+    </div>
     <button type="button" className="project-summary-card-open" onClick={() => onOpenProject(project.id)} aria-label={`Abrir projeto ${project.title}`}>
       <span className="project-summary-card-top">
         <span
@@ -1191,6 +1272,15 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject }) {
       </div>}
       {actionError && <span className="project-summary-card-error" role="alert">{actionError}</span>}
     </div>
+    <Dialog open={editDialogOpen} title={`Editar projeto: ${project.title}`} onClose={() => setEditDialogOpen(false)}>
+      <form className="project-dialog-form" onSubmit={handleSaveProject}>
+        <label>Nome do projeto<input required maxLength={200} autoFocus value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} /></label>
+        <label>Descrição (opcional)<input value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /></label>
+        <label>Categoria<select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{projectCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        {actionError && <p className="error">{actionError}</p>}
+        <button type="submit" disabled={savingAction}><IconText icon={Check}>{savingAction ? ' Salvando…' : ' Salvar alterações'}</IconText></button>
+      </form>
+    </Dialog>
   </m.article>
 }
 
@@ -1408,6 +1498,11 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
     await onTasksChanged()
   }
 
+  async function deleteProject(project) {
+    await api(`/api/v1/projects/${project.id}`, { method: 'DELETE' })
+    await onTasksChanged()
+  }
+
   return <m.main className="projects-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
@@ -1417,7 +1512,7 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
       ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
-      : <LazyMotion features={loadLayoutFeatures}><div className="project-summary-grid"><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectSummaryCard key={project.id} project={project} onOpenProject={onOpenProject} onArchiveProject={archiveProject} />)}</AnimatePresence></div></LazyMotion>}
+      : <LazyMotion features={loadLayoutFeatures}><div className="project-summary-grid"><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectSummaryCard key={project.id} project={project} categories={categories} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} />)}</AnimatePresence></div></LazyMotion>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>

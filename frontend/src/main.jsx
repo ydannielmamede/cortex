@@ -1001,10 +1001,12 @@ function localDateToday() {
 
 function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onClose, initialError = '' }) {
   const formRef = useRef(null)
+  const descriptionRef = useRef(null)
   const formId = useId()
   const [isMobile, setIsMobile] = useState(false)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description || '')
+  const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
   const [status, setStatus] = useState(task.status)
   const [persistedStatus, setPersistedStatus] = useState(task.status)
   const [directoryId, setDirectoryId] = useState(task.directory_id ? String(task.directory_id) : '')
@@ -1029,6 +1031,14 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
   const [deleting, setDeleting] = useState(false)
   const [error, setError] = useState(initialError)
   const [nextSubtaskKey, setNextSubtaskKey] = useState(0)
+  const completedSubtaskCount = subtasks.filter((subtask) => subtask.completed).length
+
+  useEffect(() => {
+    const textarea = descriptionRef.current
+    if (!textarea) return
+    textarea.style.height = 'auto'
+    textarea.style.height = `${textarea.scrollHeight}px`
+  }, [description])
 
   useEffect(() => {
     const mediaQuery = window.matchMedia('(max-width: 760px)')
@@ -1099,9 +1109,13 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     setSubtasks((current) => current.map((subtask) => subtask.key === key ? { ...subtask, ...patch } : subtask))
   }
 
-  function addSubtask() {
-    setSubtasks((current) => [...current, { key: `new-${nextSubtaskKey}`, title: '', completed: false }])
+  function addSubtask(subtaskTitle) {
+    const trimmedTitle = subtaskTitle.trim()
+    if (!trimmedTitle) return false
+    setSubtasks((current) => [...current, { key: `new-${nextSubtaskKey}`, title: trimmedTitle, completed: false }])
     setNextSubtaskKey((value) => value + 1)
+    setNewSubtaskTitle('')
+    return true
   }
 
   function recurrencePayload() {
@@ -1286,24 +1300,6 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
   >
     <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
       <TaskStatusPicker value={status} onChange={setStatus} />
-      <div className="project-task-editor-grid">
-        <SectionPicker directories={project.directories} value={directoryId} onChange={setDirectoryId} />
-        <ChoiceChips label="Prioridade" value={priority} options={PRIORITIES} onChange={setPriority} />
-        <ChoicePicker
-          label="Categoria"
-          options={categories.map((category) => ({ id: String(category.id), name: category.name, color: category.color }))}
-          value={categoryId}
-          onChange={setCategoryId}
-        />
-        <ChoiceChips
-          className="project-task-estimate"
-          label="Tempo estimado"
-          value={estimatedMinutes}
-          options={ESTIMATED_TIME_OPTIONS}
-          onChange={setEstimatedMinutes}
-          allowEmpty
-        />
-      </div>
       <section className="project-task-editor-section" aria-labelledby={`${formId}-due-heading`}>
         <h3 id={`${formId}-due-heading`} className="project-task-editor-section-title">Prazo</h3>
         <div className="project-due-date-shortcuts" role="group" aria-label="Atalhos de prazo">
@@ -1320,9 +1316,34 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
           <label>Hora<input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} disabled={!dueDate} /></label>
         </div>
       </section>
-      <label>Descrição ou notas<textarea rows="4" value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+      <ChoiceChips label="Prioridade" value={priority} options={PRIORITIES} onChange={setPriority} />
+      <ChoicePicker
+        label="Categoria"
+        options={categories.map((category) => ({ id: String(category.id), name: category.name, color: category.color }))}
+        value={categoryId}
+        onChange={setCategoryId}
+      />
+      <SectionPicker directories={project.directories} value={directoryId} onChange={setDirectoryId} />
+      <ChoiceChips
+        className="project-task-estimate"
+        label="Tempo estimado"
+        value={estimatedMinutes}
+        options={ESTIMATED_TIME_OPTIONS}
+        onChange={setEstimatedMinutes}
+        allowEmpty
+      />
+      <label>Descrição ou notas<textarea
+        ref={descriptionRef}
+        className="project-task-description"
+        rows="3"
+        value={description}
+        onChange={(event) => setDescription(event.target.value)}
+      /></label>
       <section className="project-task-editor-section" aria-labelledby={`${formId}-checklist-heading`}>
-        <h3 id={`${formId}-checklist-heading`} className="project-task-editor-section-title">Checklist</h3>
+        <div className="project-task-checklist-heading">
+          <h3 id={`${formId}-checklist-heading`} className="project-task-editor-section-title">Checklist</h3>
+          <span aria-label={`${completedSubtaskCount} de ${subtasks.length} itens concluídos`}>{completedSubtaskCount}/{subtasks.length}</span>
+        </div>
         <div className="project-subtask-editor-list">
           {subtasks.map((subtask) => <div className="project-subtask-editor-row" key={subtask.key}>
             <input type="checkbox" aria-label={`Marcar ${subtask.title || 'subtarefa'} como concluída`} checked={subtask.completed} onChange={(event) => updateSubtask(subtask.key, { completed: event.target.checked })} />
@@ -1330,7 +1351,20 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
             <button type="button" className="project-subtask-remove" aria-label="Remover item da checklist" onClick={() => setSubtasks((current) => current.filter((item) => item.key !== subtask.key))}><Trash2 className="ui-icon" aria-hidden="true" /></button>
           </div>)}
         </div>
-        <button type="button" className="project-task-add-subtask" onClick={addSubtask}><IconText icon={Plus}> Adicionar item</IconText></button>
+        <input
+          className="project-subtask-new-input"
+          aria-label="Adicionar item à checklist"
+          maxLength={200}
+          value={newSubtaskTitle}
+          onChange={(event) => setNewSubtaskTitle(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault()
+              addSubtask(newSubtaskTitle)
+            }
+          }}
+          placeholder="Digite um item e pressione Enter"
+        />
       </section>
       <section className="project-task-editor-section project-task-recurrence" aria-label="Repetição">
         <button

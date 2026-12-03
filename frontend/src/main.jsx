@@ -1256,10 +1256,13 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
         <strong className="project-summary-title">{project.title}</strong>
         {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
       </span>
+      {taskCount > 0 && <span className="project-summary-card-progress-track" aria-hidden="true">
+        <span className="project-summary-card-progress-fill" style={{ transform: `scaleX(${progress})` }} />
+      </span>}
     </button>
     <div className="project-summary-card-footer">
       {nextTask && <span className={`project-summary-next-task${nextTaskOverdue ? ' overdue' : ''}`}>
-        <strong>Próxima:</strong> {nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}
+        <strong className="project-summary-next-label">Próxima:</strong> {nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}
       </span>}
       {taskCount === 0 && <button
         type="button"

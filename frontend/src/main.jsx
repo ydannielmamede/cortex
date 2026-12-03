@@ -426,22 +426,30 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
         transition={motionTransitions.pop}
         aria-hidden="true"
       ><Check className="ui-icon" /></m.span>}</h3>
-      <span className="category-badge">{task.category.name}</span>
-      {task.description && <p className="task-card-description">{task.description}</p>}
-      {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
-        {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
-        {taskPriority && <span
-          className="task-card-priority"
-          style={{ '--priority-color': taskPriority.color }}
-          role="img"
-          aria-label={`Prioridade ${taskPriority.label}`}
-          title={`Prioridade ${taskPriority.label}`}
-        />}
-        {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
-          {completedSubtasks}/{task.subtasks.length}
-        </span>}
-        {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
-      </div>}
+      {compact
+        ? <div className="task-card-meta home-today-meta">
+          {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
+          <span className="category-badge">{task.category.name}</span>
+          {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+        </div>
+        : <>
+          <span className="category-badge">{task.category.name}</span>
+          {task.description && <p className="task-card-description">{task.description}</p>}
+          {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
+            {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
+            {taskPriority && <span
+              className="task-card-priority"
+              style={{ '--priority-color': taskPriority.color }}
+              role="img"
+              aria-label={`Prioridade ${taskPriority.label}`}
+              title={`Prioridade ${taskPriority.label}`}
+            />}
+            {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
+              {completedSubtasks}/{task.subtasks.length}
+            </span>}
+            {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+          </div>}
+        </>}
       {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
     </m.article>
     {detailsOpen && <TaskEditorPanel

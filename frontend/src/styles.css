@@ -44,12 +44,13 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-today-count { display: grid; min-width: 32px; height: 32px; place-items: center; padding: 0 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 14px; font-weight: 700; }
 .home-today-list { display: grid; gap: 8px; }
 .task-card-layout { min-width: 0; }
-.task-card.home-today-task { display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 0 12px; min-height: 58px; margin: 0; padding: 10px 12px; }
-.home-today-task h3, .home-today-task .category-badge, .home-today-task p { grid-column: 2; }
-.home-today-task h3 { margin: 0 0 2px; }
-.home-today-task .category-badge { justify-self: start; margin: 2px 0; }
-.home-today-task p { margin: 3px 0; }
-.home-today-task .today-task-complete { position: static; grid-column: 1; grid-row: 1 / span 5; display: grid; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: transparent; color: transparent; }
+.task-card.home-today-task { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 48px; margin: 0; padding: 7px 12px; }
+.home-today-task h3 { grid-column: 2; min-width: 0; overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
+.home-today-task .home-today-meta { grid-column: 3; flex-wrap: nowrap; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+.home-today-task .category-badge { max-width: 92px; overflow: hidden; margin: 0; padding: 2px 6px; text-overflow: ellipsis; }
+.home-today-task .task-card-project { max-width: 110px; }
+.home-today-task .rescheduled-badge { display: none; }
+.home-today-task .today-task-complete { position: static; grid-column: 1; grid-row: 1; display: grid; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: transparent; color: transparent; }
 .home-today-task .today-task-complete > span { display: grid; place-items: center; }
 .home-today-task .today-task-complete:hover { border-color: #15803d; background: #f0fdf4; color: #15803d; }
 .home-today-task .today-task-complete.completed { border-color: #15803d; background: #15803d; color: white; }

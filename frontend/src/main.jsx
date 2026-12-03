@@ -322,9 +322,10 @@ function findProjectForTask(projects, task) {
     || project.directories.some((directory) => directory.tasks.some((projectTask) => projectTask.id === task.id))) || null
 }
 
-function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compact = false, animateCompletedCheck = false }) {
+function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compact = false, animateCompletedCheck = false, onTaskCompleted }) {
   const [error, setError] = useState('')
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [completionPending, setCompletionPending] = useState(false)
   const cardRef = useRef(null)
   const shouldReduceMotion = useReducedMotion()
   const wasCompleted = useRef(task.status === 'Concluído')
@@ -365,8 +366,28 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
     setError('')
     try {
       await onUpdate(task.id, patch)
+      return true
     } catch (saveError) {
       setError(saveError.message)
+      return false
+    }
+  }
+
+  async function toggleTodayCompletion(event) {
+    event.stopPropagation()
+    if (completionPending) return
+    setCompletionPending(true)
+    try {
+      if (task.status === 'Concluído') {
+        await save({ status: 'A fazer' })
+        return
+      }
+      const previousStatus = task.status
+      if (await save({ status: 'Concluído' })) {
+        onTaskCompleted?.({ id: task.id, title: task.title, previousStatus })
+      }
+    } finally {
+      setCompletionPending(false)
     }
   }
 
@@ -386,7 +407,7 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
       }}
       style={{ ...style, '--category-color': task.category.color }}
-      className={`task-card${compact ? ' home-today-task' : ''}${isDragging ? ' is-dragging' : ''}`}
+      className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${isDragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
       aria-haspopup="dialog"
@@ -407,10 +428,8 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
           className={task.status === 'Concluído' ? 'today-task-complete completed' : 'today-task-complete'}
           aria-label={`${task.status === 'Concluído' ? 'Reabrir' : 'Concluir'} ${task.title}`}
           aria-pressed={task.status === 'Concluído'}
-          onClick={(event) => {
-            event.stopPropagation()
-            save({ status: task.status === 'Concluído' ? 'A fazer' : 'Concluído' })
-          }}
+          onClick={toggleTodayCompletion}
+          disabled={completionPending}
         ><m.span
           key={task.status === 'Concluído' ? 'completed' : 'pending'}
           initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
@@ -460,6 +479,7 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
       onError={setError}
       onClose={closeDetails}
       initialError={error}
+      onTaskCompleted={onTaskCompleted}
     />}
   </>
 }
@@ -582,12 +602,32 @@ function Capture({ categories, onSaved }) {
 }
 
 function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completedCheckTaskId }) {
+  const [leavingCompletedIds, setLeavingCompletedIds] = useState(() => new Set())
+  const [hasCompletedTodayTask, setHasCompletedTodayTask] = useState(false)
+  const [completionToast, setCompletionToast] = useState(null)
   const today = format(new Date(), 'yyyy-MM-dd')
+
+  useEffect(() => {
+    if (!leavingCompletedIds.size) return undefined
+    const timeout = window.setTimeout(() => setLeavingCompletedIds(new Set()), 650)
+    return () => window.clearTimeout(timeout)
+  }, [leavingCompletedIds])
+
+  useEffect(() => {
+    if (!completionToast) return undefined
+    const timeout = window.setTimeout(
+      () => setCompletionToast(null),
+      Math.max(0, completionToast.expiresAt - Date.now()),
+    )
+    return () => window.clearTimeout(timeout)
+  }, [completionToast?.expiresAt])
+
   const todayTasks = tasks
     .filter((task) => {
       if (task.is_project || !task.due_at) return false
       const dueDate = task.due_at.slice(0, 10)
-      return dueDate === today || (dueDate < today && task.status !== 'Concluído')
+      if (dueDate === today) return task.status !== 'Concluído' || leavingCompletedIds.has(task.id)
+      return dueDate < today && task.status !== 'Concluído'
     })
     .sort((left, right) => {
       const leftDate = left.due_at.slice(0, 10)
@@ -601,6 +641,28 @@ function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completed
       return left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pt-BR')
     })
 
+  function showCompletionToast(completedTask) {
+    setLeavingCompletedIds((current) => new Set(current).add(completedTask.id))
+    setHasCompletedTodayTask(true)
+    setCompletionToast({ ...completedTask, expiresAt: Date.now() + 5000, undoing: false, error: '' })
+  }
+
+  async function undoCompletion() {
+    if (!completionToast || completionToast.undoing) return
+    setCompletionToast((current) => current && { ...current, undoing: true, error: '' })
+    try {
+      await onUpdate(completionToast.id, { status: completionToast.previousStatus })
+      setLeavingCompletedIds((current) => {
+        const next = new Set(current)
+        next.delete(completionToast.id)
+        return next
+      })
+      setCompletionToast(null)
+    } catch (error) {
+      setCompletionToast((current) => current && { ...current, undoing: false, error: error.message })
+    }
+  }
+
   return <section className="home-today" aria-labelledby="home-today-title">
     <div className="home-today-heading">
       <div>
@@ -609,9 +671,28 @@ function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completed
       </div>
       <span className="home-today-count">{todayTasks.length}</span>
     </div>
-    {todayTasks.length
-      ? <DndContext><LazyMotion features={loadLayoutFeatures}><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} categories={categories} projects={projects} onUpdate={onUpdate} onRefresh={onRefresh} compact animateCompletedCheck={task.id === completedCheckTaskId} /></m.div>)}</AnimatePresence></m.div></LazyMotion></DndContext>
-      : <p className="home-today-empty">Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.</p>}
+    {todayTasks.length === 0 && <p className="home-today-empty">
+      {hasCompletedTodayTask ? 'Tudo certo por hoje. Você concluiu suas tarefas.' : 'Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.'}
+    </p>}
+    <LazyMotion features={loadLayoutFeatures}>
+      {todayTasks.length > 0 && <DndContext><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} categories={categories} projects={projects} onUpdate={onUpdate} onRefresh={onRefresh} compact animateCompletedCheck={task.id === completedCheckTaskId} onTaskCompleted={showCompletionToast} /></m.div>)}</AnimatePresence></m.div></DndContext>}
+      <AnimatePresence>
+        {completionToast && <m.div
+          className="home-today-toast"
+          initial={{ opacity: 0, y: 12, scale: 0.96 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: 8, scale: 0.98 }}
+          transition={motionTransitions.enter}
+          role="status"
+          aria-live="polite"
+        >
+          <span>{completionToast.error || `Tarefa concluída: ${completionToast.title}`}</span>
+          {!completionToast.error && <button type="button" onClick={undoCompletion} disabled={completionToast.undoing}>
+            {completionToast.undoing ? 'Desfazendo…' : 'Desfazer'}
+          </button>}
+        </m.div>}
+      </AnimatePresence>
+    </LazyMotion>
   </section>
 }
 
@@ -1213,7 +1294,7 @@ function ProjectNextTask({ tasks, className = '' }) {
   </span>
 }
 
-function TaskEditorPanel({ project = null, task, categories, onRefresh, onError, onClose, initialError = '', layoutId }) {
+function TaskEditorPanel({ project = null, task, categories, onRefresh, onError, onClose, initialError = '', layoutId, onTaskCompleted }) {
   const formRef = useRef(null)
   const descriptionRef = useRef(null)
   const formId = useId()
@@ -1435,6 +1516,9 @@ function TaskEditorPanel({ project = null, task, categories, onRefresh, onError,
             })),
         }),
       })
+      if (task.status !== 'Concluído' && status === 'Concluído') {
+        onTaskCompleted?.({ id: task.id, title: title.trim(), previousStatus: task.status })
+      }
       if (project && directoryId !== (task.directory_id ? String(task.directory_id) : '')) {
         await api(`/api/v1/projects/${project.id}/tasks/${task.id}/location`, {
           method: 'PATCH',
@@ -1480,6 +1564,9 @@ function TaskEditorPanel({ project = null, task, categories, onRefresh, onError,
         method: 'PATCH',
         body: JSON.stringify({ status: nextStatus }),
       })
+      if (task.status !== 'Concluído' && nextStatus === 'Concluído') {
+        onTaskCompleted?.({ id: task.id, title: task.title, previousStatus: task.status })
+      }
       setStatus(nextStatus)
       setPersistedStatus(nextStatus)
       await onRefresh()

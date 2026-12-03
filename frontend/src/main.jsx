@@ -2010,15 +2010,21 @@ function App() {
     return updated
   }
 
-  async function addBoardTask(title) {
+  async function addBoardTask(title, categoryId = null) {
     const project = projects.find((candidate) => String(candidate.id) === boardProjectId)
     if (project) {
-      await api(`/api/v1/projects/${project.id}/tasks`, {
+      const createdTask = await api(`/api/v1/projects/${project.id}/tasks`, {
         method: 'POST',
         body: JSON.stringify({ title }),
       })
+      if (categoryId !== null && createdTask.category_id !== categoryId) {
+        await api(`/api/v1/tasks/${createdTask.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ category_id: categoryId }),
+        })
+      }
     } else {
-      const defaultCategory = categories[0]
+      const defaultCategory = categories.find((category) => category.id === categoryId) || categories[0]
       if (!defaultCategory) throw new Error('Cadastre uma categoria antes de criar tarefas.')
       const createdTask = await api('/api/v1/tasks', {
         method: 'POST',
@@ -2039,11 +2045,22 @@ function App() {
 
   function handleDragEnd(event) {
     const taskId = Number(event.active.id)
-    const target = event.over?.id
+    const targetId = String(event.over?.id || '')
     const task = tasks.find((candidate) => candidate.id === taskId)
     setActiveDraggedTask(null)
-    if (task && STATUSES.includes(target) && target !== task.status) {
-      updateTask(taskId, { status: target })
+    if (!task) return
+
+    const categoryTarget = targetId.match(/^category:(\d+):status:(.+)$/)
+    const statusTarget = categoryTarget?.[2] || targetId.match(/^status:(.+)$/)?.[1]
+    if (!STATUSES.includes(statusTarget)) return
+
+    const categoryId = categoryTarget ? Number(categoryTarget[1]) : null
+    const categoryChanged = categoryId !== null && categoryId !== task.category.id
+    if (statusTarget !== task.status || categoryChanged) {
+      updateTask(taskId, {
+        ...(statusTarget !== task.status ? { status: statusTarget } : {}),
+        ...(categoryChanged ? { category_id: categoryId } : {}),
+      })
     }
   }
 
@@ -2061,10 +2078,9 @@ function App() {
   if (authenticated === null) return <main>Carregando...</main>
   if (!authenticated) return <Login onLoggedIn={() => { setAuthenticated(true); load() }} />
 
-  const groups = groupBy === 'status'
-    ? STATUSES.map((name) => ({ id: name, title: name, tasks: tasks.filter((task) => task.status === name) }))
-    : categories.map((category) => ({ id: category.name, title: category.name, tasks: tasks.filter((task) => task.category.name === category.name) }))
   const today = format(new Date(), 'yyyy-MM-dd')
+  const weekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  const weekEnd = format(endOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd')
   const selectedBoardProject = projects.find((project) => String(project.id) === boardProjectId)
   const selectedProjectTaskIds = selectedBoardProject
     ? new Set([
@@ -2075,39 +2091,90 @@ function App() {
   const boardTasks = selectedProjectTaskIds
     ? tasks.filter((task) => selectedProjectTaskIds.has(task.id))
     : tasks.filter((task) => !task.is_project)
-  const isFilteredBoard = !selectedProjectTaskIds && boardScope === 'relevant'
-  const visibleGroups = groups.map((group) => {
-    const groupTasks = boardTasks.filter((task) => groupBy === 'status' ? task.status === group.id : task.category.name === group.id)
-    if (!isFilteredBoard) return { ...group, tasks: groupTasks, hiddenCount: 0, previousCompletedCount: 0 }
+  const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
+  function isTaskVisible(task) {
+    if (!isFilteredBoard) return true
+    if (task.status === 'Em andamento') return true
+    if (task.status === 'A fazer' && newlyCreatedBoardTaskIds.has(task.id)) return true
+    if (task.status === 'Concluído') return isRecentlyCompleted(task, today)
+    if (!task.due_at) return false
+    const dueDate = task.due_at.slice(0, 10)
+    if (boardScope === 'week') return dueDate <= today || (dueDate >= weekStart && dueDate <= weekEnd)
+    return dueDate <= today
+  }
 
-    const previousCompletedTasks = groupTasks.filter((task) => task.status === 'Concluído' && !isRecentlyCompleted(task, today))
-    const defaultVisibleTasks = groupTasks.filter((task) => {
-      if (task.status === 'Em andamento') return true
-      if (task.status === 'A fazer' && newlyCreatedBoardTaskIds.has(task.id)) return true
-      if (task.status === 'Concluído') return isRecentlyCompleted(task, today)
-      if (!task.due_at) return false
-      const dueDate = task.due_at.slice(0, 10)
-      return dueDate === today || dueDate < today
+  function buildStatusColumns(groupTasks, keyPrefix = '') {
+    return STATUSES.map((status) => {
+      const statusTasks = groupTasks.filter((task) => task.status === status)
+      const previousCompletedTasks = isFilteredBoard && status === 'Concluído'
+        ? statusTasks.filter((task) => !isRecentlyCompleted(task, today))
+        : []
+      const defaultVisibleTasks = statusTasks.filter(isTaskVisible)
+      const groupKey = `${keyPrefix}${status}`
+      const showPreviousCompleted = Boolean(expandedHistoryGroups[groupKey])
+      const tasksToShow = showPreviousCompleted
+        ? [...defaultVisibleTasks, ...previousCompletedTasks]
+        : defaultVisibleTasks
+      const hiddenCount = statusTasks.length - defaultVisibleTasks.length - previousCompletedTasks.length
+      const categoryId = keyPrefix ? Number(keyPrefix.match(/\d+/)?.[0]) : null
+
+      return {
+        id: keyPrefix ? `${keyPrefix}status:${status}` : `status:${status}`,
+        title: status,
+        tasks: tasksToShow,
+        hiddenCount,
+        previousCompletedCount: previousCompletedTasks.length,
+        showPreviousCompleted,
+        statusColor: status === 'A fazer' ? '#64748b' : status === 'Em andamento' ? '#6366f1' : '#22c55e',
+        canAddTask: status === 'A fazer',
+        addCategoryId: categoryId,
+        onTogglePreviousCompleted: () => setExpandedHistoryGroups((current) => ({
+          ...current,
+          [groupKey]: !current[groupKey],
+        })),
+      }
     })
-    const groupKey = String(group.id)
-    const showPreviousCompleted = Boolean(expandedHistoryGroups[groupKey])
-    const tasksToShow = showPreviousCompleted
-      ? [...defaultVisibleTasks, ...previousCompletedTasks]
-      : defaultVisibleTasks
-    const hiddenCount = groupTasks.length - defaultVisibleTasks.length - previousCompletedTasks.length
+  }
 
-    return {
-      ...group,
-      tasks: tasksToShow,
-      hiddenCount,
-      previousCompletedCount: previousCompletedTasks.length,
-      showPreviousCompleted,
-      onTogglePreviousCompleted: () => setExpandedHistoryGroups((current) => ({
-        ...current,
-        [groupKey]: !current[groupKey],
-      })),
-    }
-  })
+  const statusColumns = buildStatusColumns(boardTasks)
+  const categoryLanes = categories.map((category) => ({
+    ...category,
+    columns: buildStatusColumns(
+      boardTasks.filter((task) => task.category.id === category.id),
+      `category:${category.id}:`,
+    ),
+  }))
+  const renderBoardColumn = (column) => <Column
+    key={column.id}
+    id={column.id}
+    title={column.title}
+    count={column.tasks.length}
+    status
+    statusColor={column.statusColor}
+    hiddenCount={column.hiddenCount}
+    previousCompletedCount={column.previousCompletedCount}
+    showPreviousCompleted={column.showPreviousCompleted}
+    onTogglePreviousCompleted={column.onTogglePreviousCompleted}
+    showDropHint={column.tasks.length === 0}
+    canAddTask={column.canAddTask}
+    onAddTask={(title) => addBoardTask(title, column.addCategoryId)}
+  >
+    <AnimatePresence initial={false}>
+      {column.tasks.map((task) => <m.div
+        key={task.id}
+        className={`task-card-layout${activeDraggedTask?.id === task.id ? ' dragging-placeholder' : ''}`}
+        layout
+        layoutId={`board-task-${task.id}`}
+        transition={motionTransitions.enter}
+        variants={motionVariants.listItem}
+        initial="initial"
+        animate="animate"
+        exit="exit"
+      >
+        <TaskCard task={task} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} />
+      </m.div>)}
+    </AnimatePresence>
+  </Column>
 
   return <div className="app">
     <header>
@@ -2149,15 +2216,34 @@ function App() {
         : <m.main key="board" className="board-page" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
-            <label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}>
-              <option value="relevant">Hoje e atrasadas</option>
-              <option value="all">Todas as tarefas</option>
-            </select></label>
-            <label>Projeto<select value={boardProjectId} onChange={(event) => { setBoardProjectId(event.target.value); setGroupBy('status') }}>
-              <option value="">Todos os projetos</option>
-              {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
-            </select></label>
-            <button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}><IconText icon={ArrowLeftRight}> Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</IconText></button>
+            <div className="board-filters">
+              <div className="board-scope-control">
+                <span className="board-filter-label">Mostrar</span>
+                <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas por prazo">
+                  {[
+                    { value: 'relevant', label: 'Hoje e atrasadas' },
+                    { value: 'week', label: 'Semana' },
+                    { value: 'all', label: 'Tudo' },
+                  ].map((option) => <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={boardScope === option.value}
+                    className={boardScope === option.value ? 'active' : ''}
+                    onClick={() => setBoardScope(option.value)}
+                  >{option.label}</button>)}
+                </div>
+              </div>
+              <label className="board-project-filter">Projeto<select value={boardProjectId} onChange={(event) => setBoardProjectId(event.target.value)}>
+                <option value="">Todos os projetos</option>
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
+              </select></label>
+              <button
+                type="button"
+                className={`board-group-toggle${groupBy === 'category' ? ' active' : ''}`}
+                aria-pressed={groupBy === 'category'}
+                onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}
+              ><IconText icon={ArrowLeftRight}> Agrupar por categoria</IconText></button>
+            </div>
           </div>
           <LazyMotion features={loadLayoutFeatures}>
             <DndContext
@@ -2166,29 +2252,15 @@ function App() {
               onDragEnd={handleDragEnd}
               onDragCancel={() => setActiveDraggedTask(null)}
             >
-              <div className="board">{visibleGroups.map((group) => <Column
-                key={group.id}
-                id={group.id}
-                title={group.title}
-                count={group.tasks.length}
-                status={groupBy === 'status'}
-                statusColor={groupBy === 'status'
-                  ? group.id === 'A fazer' ? '#64748b' : group.id === 'Em andamento' ? '#6366f1' : '#22c55e'
-                  : undefined}
-                hiddenCount={group.hiddenCount}
-                previousCompletedCount={group.previousCompletedCount}
-                showPreviousCompleted={group.showPreviousCompleted}
-                onTogglePreviousCompleted={group.onTogglePreviousCompleted}
-                showDropHint={group.tasks.length === 0}
-                canAddTask={groupBy === 'status' && group.id === 'A fazer'}
-                onAddTask={addBoardTask}
-              >
-                <AnimatePresence initial={false}>
-                  {group.tasks.map((task) => <m.div key={task.id} className={`task-card-layout${activeDraggedTask?.id === task.id ? ' dragging-placeholder' : ''}`} layout layoutId={`board-task-${task.id}`} transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
-                    <TaskCard task={task} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} />
-                  </m.div>)}
-                </AnimatePresence>
-              </Column>)}</div>
+              {groupBy === 'status'
+                ? <div className="board">{statusColumns.map(renderBoardColumn)}</div>
+                : <div className="board-category-lanes">{categoryLanes.map((category) => {
+                  const visibleCount = category.columns.reduce((total, column) => total + column.tasks.length, 0)
+                  return <section className="board-category-lane" key={category.id} style={{ '--category-color': category.color }}>
+                    <h2><span className="board-category-dot" aria-hidden="true" />{category.name} · {visibleCount}</h2>
+                    <div className="board-category-columns">{category.columns.map(renderBoardColumn)}</div>
+                  </section>
+                })}</div>}
               <DragOverlay dropAnimation={null}>
                 {activeDraggedTask && <TaskDragPreview task={activeDraggedTask} projects={projectContexts} />}
               </DragOverlay>

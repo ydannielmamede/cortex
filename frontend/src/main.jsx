@@ -1716,9 +1716,9 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
       <div className="project-progress-meta">
         <span className="project-progress-label">{completedTasks} de {taskCount} concluídas</span>
         {projectComplete && <span className="project-complete-badge">Concluído</span>}
+        {projectComplete && !project.is_archived && <button type="button" className="project-inline-archive" onClick={updateProjectArchive}><Archive className="ui-icon" aria-hidden="true" /> Arquivar</button>}
       </div>
       <ProjectNextTask tasks={projectTasks} />
-      {projectComplete && !project.is_archived && <p className="project-archive-hint">Se não precisar mais dele, você pode arquivar pelo menu ⋯.</p>}
       <span
         className="project-progress-track"
         role="progressbar"

@@ -11,6 +11,8 @@ import {
   ArchiveRestore,
   ArrowLeftRight,
   Brain,
+  BookOpen,
+  Briefcase,
   CalendarDays,
   ChartColumn,
   Check,
@@ -21,9 +23,12 @@ import {
   Eye,
   Flame,
   Folder,
+  FolderHeart,
   FolderKanban,
   FolderPlus,
   FolderTree,
+  GraduationCap,
+  HeartPulse,
   House,
   LayoutDashboard,
   LoaderCircle,
@@ -36,9 +41,12 @@ import {
   Search,
   Settings,
   Sparkles,
+  Tag,
   Timer,
   Trash2,
   TriangleAlert,
+  Dumbbell,
+  Wallet,
   X,
 } from 'lucide-react'
 import { loadLayoutFeatures, motionDurations, motionEasings, motionTransitions, motionVariants } from './motion.js'
@@ -81,6 +89,30 @@ function IconText({ icon: Icon, children }) {
   const label = typeof children === 'string' ? children.trimStart() : children
   const tone = ICON_TONES.get(Icon) || 'blue'
   return <span className="icon-text"><Icon className={`ui-icon icon-tone-${tone}`} aria-hidden="true" />{label}</span>
+}
+
+const CATEGORY_ICONS = [
+  { match: /faculdade|senac|estudo|curso/, icon: GraduationCap },
+  { match: /trabalho|profissional|carreira/, icon: Briefcase },
+  { match: /livro|leitura/, icon: BookOpen },
+  { match: /projeto pessoal/, icon: FolderHeart },
+  { match: /casa|lar/, icon: House },
+  { match: /treino|exerc[ií]cio|academia/, icon: Dumbbell },
+  { match: /finan[cç]|or[cç]amento/, icon: Wallet },
+  { match: /sa[uú]de|bem-estar/, icon: HeartPulse },
+]
+
+function CategoryIcon({ category }) {
+  const normalizedName = category.name.toLocaleLowerCase('pt-BR')
+  const Icon = CATEGORY_ICONS.find(({ match }) => match.test(normalizedName))?.icon || Tag
+  return <Icon className="ui-icon" aria-hidden="true" />
+}
+
+function CategoryBadge({ category, className = '', showIcon = true }) {
+  return <span className={`category-badge${className ? ` ${className}` : ''}`} style={{ '--category-color': category.color }}>
+    {showIcon && <CategoryIcon category={category} />}
+    <span>{category.name}</span>
+  </span>
 }
 
 function SpinnerIcon({ tone = '' }) {
@@ -374,11 +406,11 @@ function TaskCard({ task, projects = [], compact = false, animateCompletedCheck 
       {compact
         ? <div className="task-card-meta home-today-meta">
           {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
-          <span className="category-badge">{task.category.name}</span>
+          <CategoryBadge category={task.category} />
           {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
         </div>
         : <>
-          <span className="category-badge">{task.category.name}</span>
+          <CategoryBadge category={task.category} />
           {task.description && <p className="task-card-description">{task.description}</p>}
           {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
             {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
@@ -410,7 +442,7 @@ function TaskDragPreview({ task, projects }) {
 
   return <article className="task-card task-card-drag-preview" style={{ '--category-color': task.category.color }} aria-hidden="true">
     <h3>{task.title}</h3>
-    <span className="category-badge">{task.category.name}</span>
+    <CategoryBadge category={task.category} />
     {task.description && <p className="task-card-description">{task.description}</p>}
     {(dueDate || priority || task.subtasks?.length || project) && <div className="task-card-meta">
       {dueDate && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
@@ -839,7 +871,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
         onClick={() => onOpenProject(project.id)}
         aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
       >
-        <span className="category-badge project-category-badge home-project-card-category">{project.category.name}</span>
+        <CategoryBadge category={project.category} className="project-category-badge home-project-card-category" />
         <strong>{project.title}</strong>
         {project.description && <span className="home-project-card-description">{project.description}</span>}
         {taskCount > 0 && <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />}
@@ -1225,39 +1257,23 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
       </div>}
     </div>
     <button type="button" className="project-summary-card-open" onClick={() => onOpenProject(project.id)} aria-label={`Abrir projeto ${project.title}`}>
-      <span className="project-summary-card-top">
-        <span
-          className={`project-summary-progress${taskCount === 0 ? ' is-empty' : ''}`}
-          role="progressbar"
-          aria-label={`Tarefas concluídas de ${project.title}`}
-          aria-valuemin={0}
-          aria-valuemax={taskCount || 1}
-          aria-valuenow={completedTasks}
-          aria-valuetext={taskCount === 0 ? 'Sem tarefas cadastradas' : `${completedTasks} de ${taskCount} tarefas concluídas`}
-        >
-          <svg viewBox="0 0 42 42" aria-hidden="true">
-            <circle className="project-summary-progress-track" cx="21" cy="21" r="17" />
-            <circle
-              className="project-summary-progress-fill"
-              cx="21"
-              cy="21"
-              r="17"
-              pathLength="100"
-              strokeDasharray={completed ? undefined : '100'}
-              strokeDashoffset={completed ? undefined : 100 - progress * 100}
-            />
-          </svg>
-          <span className={completed ? 'project-summary-progress-center completed' : 'project-summary-progress-center'}>
-            {completed ? <Check className="ui-icon" aria-label="Concluído" /> : taskCount === 0 ? '–' : `${completedTasks}/${taskCount}`}
-          </span>
-        </span>
-        <span className="category-badge project-category-badge">{project.category.name}</span>
-      </span>
+    <span className="project-summary-card-top">
+      <span className="project-summary-category-icon" aria-hidden="true"><CategoryIcon category={project.category} /></span>
+      <CategoryBadge category={project.category} className="project-category-badge" showIcon={false} />
+    </span>
       <span className="project-summary-title-row">
         <strong className="project-summary-title">{project.title}</strong>
         {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
       </span>
-      {taskCount > 0 && <span className="project-summary-card-progress-track" aria-hidden="true">
+      {taskCount > 0 && <span
+        className="project-summary-card-progress-track"
+        role="progressbar"
+        aria-label={`Tarefas concluídas de ${project.title}`}
+        aria-valuemin={0}
+        aria-valuemax={taskCount}
+        aria-valuenow={completedTasks}
+        aria-valuetext={`${completedTasks} de ${taskCount} tarefas concluídas`}
+      >
         <span className="project-summary-card-progress-fill" style={{ transform: `scaleX(${progress})` }} />
       </span>}
     </button>
@@ -1396,7 +1412,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   return <m.article className="project-detail-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div>
-        <h2><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><span className="category-badge project-category-badge">{project.category.name}</span></h2>
+        <h2><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><CategoryBadge category={project.category} className="project-category-badge" /></h2>
         {project.description && <p>{project.description}</p>}
       </div>
       <div className="project-actions-menu" ref={projectMenuRef}>

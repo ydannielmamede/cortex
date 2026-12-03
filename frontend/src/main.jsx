@@ -1548,28 +1548,47 @@ function ProjectTaskForm({ projectId, directoryId = null, onAdded, buttonLabel =
   const [date, setDate] = useState('')
   const [time, setTime] = useState('')
   const [error, setError] = useState('')
+  const [savingInline, setSavingInline] = useState(false)
 
   async function submit(event) {
     event.preventDefault()
     setError('')
+    if (!title.trim()) return
+    if (directoryId) setSavingInline(true)
     try {
       await api(directoryId
         ? `/api/v1/projects/${projectId}/directories/${directoryId}/tasks`
         : `/api/v1/projects/${projectId}/tasks`, {
         method: 'POST',
         body: JSON.stringify({
-          title,
+          title: title.trim(),
           due_at: date ? `${date}T${time || '09:00'}:00` : null,
         }),
       })
+      await onAdded()
       setTitle('')
       setDate('')
       setTime('')
-      await onAdded()
-      setDialogOpen(false)
+      if (!directoryId) setDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
+    } finally {
+      if (directoryId) setSavingInline(false)
     }
+  }
+
+  if (directoryId) {
+    return <form className="project-inline-task-form" onSubmit={submit}>
+      <input
+        aria-label="Adicionar tarefa à seção"
+        maxLength={200}
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+        placeholder="+ Adicionar tarefa"
+        disabled={savingInline}
+      />
+      {error && <p className="error" role="alert">{error}</p>}
+    </form>
   }
 
   return <>
@@ -1757,10 +1776,10 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
       {project.directories.map((directory) => <section key={directory.id} className="project-directory">
         <div className="project-directory-heading">
           <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small>({directory.tasks.length})</small></h4>
-          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
         </div>
         {expandedDirectories[directory.id] && <>
           {directory.tasks.length ? <ProjectTaskList project={project} tasks={directory.tasks} categories={categories} onRefresh={onRefresh} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
+          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
         </>}
       </section>)}
       <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas sem seção</IconText></h3></div>

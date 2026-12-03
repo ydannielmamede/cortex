@@ -225,9 +225,43 @@ function CalendarAnimatedFrame({ view, children }) {
   </m.div>
 }
 
-function Column({ id, title, children }) {
+function Column({
+  id,
+  title,
+  children,
+  hiddenCount = 0,
+  previousCompletedCount = 0,
+  showPreviousCompleted = false,
+  onTogglePreviousCompleted,
+}) {
   const { setNodeRef, isOver } = useDroppable({ id })
-  return <section ref={setNodeRef} className={'column ' + (isOver ? 'over' : '')}><h2>{title}</h2>{children}</section>
+  return <section ref={setNodeRef} className={`column${isOver ? ' over' : ''}`}>
+    <div className="column-heading">
+      <h2>{title}</h2>
+      {hiddenCount > 0 && <span className="column-hidden-count">+{hiddenCount} ocultas</span>}
+    </div>
+    {children}
+    {previousCompletedCount > 0 && <button
+      type="button"
+      className="column-history-toggle"
+      aria-expanded={showPreviousCompleted}
+      onClick={onTogglePreviousCompleted}
+    >{showPreviousCompleted
+      ? 'Ocultar concluídas anteriores'
+      : `Ver ${previousCompletedCount} concluída${previousCompletedCount === 1 ? '' : 's'} anterior${previousCompletedCount === 1 ? '' : 'es'}`}</button>}
+  </section>
+}
+
+function getLocalDateFromApiTimestamp(timestamp) {
+  const parsedDate = new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(timestamp) ? timestamp : `${timestamp}Z`)
+  return Number.isNaN(parsedDate.getTime()) ? null : format(parsedDate, 'yyyy-MM-dd')
+}
+
+function isRecentlyCompleted(task, today) {
+  if (!task.completed_at) return false
+  const completedDate = getLocalDateFromApiTimestamp(task.completed_at)
+  const firstRecentDate = format(addDays(new Date(`${today}T12:00:00`), -7), 'yyyy-MM-dd')
+  return completedDate !== null && completedDate >= firstRecentDate && completedDate <= today
 }
 
 function findProjectForTask(projects, task) {
@@ -247,6 +281,11 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
   const project = findProjectForTask(projects, task)
   const projectTask = project?.tasks.find((candidate) => candidate.id === task.id)
     || project?.directories.flatMap((directory) => directory.tasks).find((candidate) => candidate.id === task.id)
+  const taskPriority = PRIORITIES.find((priority) => priority.value === task.priority)
+  const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
+  const taskDueLabel = dueDate
+    ? `${formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}${overdue ? ' · atrasada' : ''}`
+    : null
   const editableTask = {
     ...task,
     category_id: task.category?.id ?? task.category_id,
@@ -312,10 +351,22 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
         >⠿</button>}
       <h3>{task.title}</h3>
       <span className="category-badge">{task.category.name}</span>
-      {task.description && <p>{task.description}</p>}
-      {task.due_at && <p className={overdue ? 'task-deadline overdue' : 'task-deadline'}>{overdue ? 'Atrasada · ' : 'Prazo · '}{dueDate} {task.due_at.slice(11, 16)}</p>}
+      {task.description && <p className="task-card-description">{task.description}</p>}
+      {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
+        {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
+        {taskPriority && <span
+          className="task-card-priority"
+          style={{ '--priority-color': taskPriority.color }}
+          role="img"
+          aria-label={`Prioridade ${taskPriority.label}`}
+          title={`Prioridade ${taskPriority.label}`}
+        />}
+        {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
+          {completedSubtasks}/{task.subtasks.length}
+        </span>}
+        {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+      </div>}
       {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
-      {!compact && <p className="task-card-hint">Clique para editar a tarefa</p>}
     </article>
     {detailsOpen && <TaskEditorPanel
       project={project}
@@ -1860,6 +1911,7 @@ function App() {
   const [projectContexts, setProjectContexts] = useState([])
   const [groupBy, setGroupBy] = useState('status')
   const [boardScope, setBoardScope] = useState('relevant')
+  const [expandedHistoryGroups, setExpandedHistoryGroups] = useState({})
   const [summary, setSummary] = useState(null)
   const [page, setPage] = useState('capture')
   const [selectedProjectId, setSelectedProjectId] = useState(null)
@@ -1918,20 +1970,41 @@ function App() {
       ...selectedBoardProject.directories.flatMap((directory) => directory.tasks.map((task) => task.id)),
     ])
     : null
-  const visibleTasks = selectedProjectTaskIds
+  const boardTasks = selectedProjectTaskIds
     ? tasks.filter((task) => selectedProjectTaskIds.has(task.id))
-    : boardScope === 'all'
-    ? tasks.filter((task) => !task.is_project)
-    : tasks.filter((task) => {
-      if (task.is_project) return false
+    : tasks.filter((task) => !task.is_project)
+  const isFilteredBoard = !selectedProjectTaskIds && boardScope === 'relevant'
+  const visibleGroups = groups.map((group) => {
+    const groupTasks = boardTasks.filter((task) => groupBy === 'status' ? task.status === group.id : task.category.name === group.id)
+    if (!isFilteredBoard) return { ...group, tasks: groupTasks, hiddenCount: 0, previousCompletedCount: 0 }
+
+    const previousCompletedTasks = groupTasks.filter((task) => task.status === 'Concluído' && !isRecentlyCompleted(task, today))
+    const defaultVisibleTasks = groupTasks.filter((task) => {
+      if (task.status === 'Em andamento') return true
+      if (task.status === 'Concluído') return isRecentlyCompleted(task, today)
       if (!task.due_at) return false
       const dueDate = task.due_at.slice(0, 10)
-      return dueDate === today || (dueDate < today && task.status !== 'Concluído')
+      return dueDate === today || dueDate < today
     })
-  const visibleGroups = groups.map((group) => ({
-    ...group,
-    tasks: visibleTasks.filter((task) => groupBy === 'status' ? task.status === group.id : task.category.name === group.id),
-  }))
+    const groupKey = String(group.id)
+    const showPreviousCompleted = Boolean(expandedHistoryGroups[groupKey])
+    const tasksToShow = showPreviousCompleted
+      ? [...defaultVisibleTasks, ...previousCompletedTasks]
+      : defaultVisibleTasks
+    const hiddenCount = groupTasks.length - defaultVisibleTasks.length - previousCompletedTasks.length
+
+    return {
+      ...group,
+      tasks: tasksToShow,
+      hiddenCount,
+      previousCompletedCount: previousCompletedTasks.length,
+      showPreviousCompleted,
+      onTogglePreviousCompleted: () => setExpandedHistoryGroups((current) => ({
+        ...current,
+        [groupKey]: !current[groupKey],
+      })),
+    }
+  })
 
   return <div className="app">
     <header>
@@ -1985,7 +2058,15 @@ function App() {
           </div>
           <LazyMotion features={loadLayoutFeatures}>
             <DndContext onDragEnd={handleDragEnd}>
-              <div className="board">{visibleGroups.map((group) => <Column key={group.id} id={group.id} title={group.title}>
+              <div className="board">{visibleGroups.map((group) => <Column
+                key={group.id}
+                id={group.id}
+                title={group.title}
+                hiddenCount={group.hiddenCount}
+                previousCompletedCount={group.previousCompletedCount}
+                showPreviousCompleted={group.showPreviousCompleted}
+                onTogglePreviousCompleted={group.onTogglePreviousCompleted}
+              >
                 <AnimatePresence initial={false}>
                   {group.tasks.map((task) => <m.div key={task.id} className="task-card-layout" layout layoutId={`board-task-${task.id}`} transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
                     <TaskCard task={task} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} />

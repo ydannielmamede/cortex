@@ -1251,9 +1251,11 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
           </span>
         </span>
         <span className="category-badge project-category-badge">{project.category.name}</span>
+      </span>
+      <span className="project-summary-title-row">
+        <strong className="project-summary-title">{project.title}</strong>
         {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
       </span>
-      <strong className="project-summary-title">{project.title}</strong>
     </button>
     <div className="project-summary-card-footer">
       {nextTask && <span className={`project-summary-next-task${nextTaskOverdue ? ' overdue' : ''}`}>

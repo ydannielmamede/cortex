@@ -681,6 +681,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
     const taskCount = projectTasks.length
     const completedCount = projectTasks.filter((task) => task.status === 'Concluído').length
     const progress = taskCount ? Math.round((completedCount / taskCount) * 100) : 0
+    const projectComplete = taskCount > 0 && completedCount === taskCount
 
     return <m.button
       type="button"
@@ -695,13 +696,17 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.97 }}
       className="home-project-card"
-      style={{ '--category-color': project.category.color }}
+      style={{
+        '--category-color': project.category.color,
+        '--project-progress-color': projectComplete ? '#16a34a' : project.category.color,
+      }}
       onClick={() => onOpenProject(project.id)}
       aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
     >
       <span className="home-project-card-category">{project.category.name}</span>
       <strong>{project.title}</strong>
       {project.description && <span className="home-project-card-description">{project.description}</span>}
+      <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />
       <span className="home-project-card-footer">
         <span className="home-project-progress-label">{completedCount} de {taskCount} concluídas</span>
         <span
@@ -1017,6 +1022,32 @@ const WEEKDAYS = [
 
 function localDateToday() {
   return format(new Date(), 'yyyy-MM-dd')
+}
+
+function getNextProjectTask(tasks) {
+  return tasks
+    .filter((task) => task.status !== 'Concluído')
+    .sort((left, right) => {
+      if (left.due_at && right.due_at) {
+        return left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pt-BR')
+      }
+      if (left.due_at) return -1
+      if (right.due_at) return 1
+      return left.title.localeCompare(right.title, 'pt-BR')
+    })[0]
+}
+
+function ProjectNextTask({ tasks, className = '' }) {
+  const nextTask = getNextProjectTask(tasks)
+  const deadline = nextTask?.due_at
+    ? format(new Date(`${nextTask.due_at.slice(0, 10)}T12:00:00`), 'EEE d', { locale: ptBR }).replace(/\.$/, '')
+    : null
+
+  return <span className={`project-next-task${className ? ` ${className}` : ''}`}>
+    {nextTask
+      ? <><strong>Próxima:</strong> {nextTask.title}{deadline && <> · vence {deadline}</>}</>
+      : tasks.length ? 'Todas as tarefas concluídas' : 'Nenhuma tarefa cadastrada'}
+  </span>
 }
 
 function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onClose, initialError = '' }) {
@@ -1661,7 +1692,7 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
   const projectComplete = taskCount > 0 && completedTasks === taskCount
   const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
 
-  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }} onClick={toggleProjectFromCard}>
+  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color, '--project-progress-color': projectComplete ? '#16a34a' : project.category.color }} onClick={toggleProjectFromCard}>
     <div className="project-heading">
       <div>
         <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><span className="category-badge project-category-badge">{project.category.name}</span></h2>
@@ -1686,6 +1717,7 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
         <span className="project-progress-label">{completedTasks} de {taskCount} concluídas</span>
         {projectComplete && <span className="project-complete-badge">Concluído</span>}
       </div>
+      <ProjectNextTask tasks={projectTasks} />
       {projectComplete && !project.is_archived && <p className="project-archive-hint">Se não precisar mais dele, você pode arquivar pelo menu ⋯.</p>}
       <span
         className="project-progress-track"

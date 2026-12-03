@@ -1692,7 +1692,7 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
   const projectComplete = taskCount > 0 && completedTasks === taskCount
   const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
 
-  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color, '--project-progress-color': projectComplete ? '#16a34a' : project.category.color }} onClick={toggleProjectFromCard}>
+  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }} onClick={toggleProjectFromCard}>
     <div className="project-heading">
       <div>
         <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><span className="category-badge project-category-badge">{project.category.name}</span></h2>

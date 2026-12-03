@@ -29,6 +29,14 @@ pip install pytest httpx
 pytest
 ```
 
+Os testes que fazem chamadas reais ao organizador de IA ficam fora da suíte padrão. Para executá-los três vezes por caso, usando a configuração de IA carregada pelo app:
+
+```bash
+AI_QUALITY_REPORT=backend/tests/ai_quality/baseline.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
+```
+
+Essa bateria envia exemplos sintéticos ao provedor configurado e pode gerar custos. O relatório guarda os tempos e as respostas brutas somente para casos com critérios instáveis ou reprovados; não registra URL, cabeçalhos nem credenciais. Para uma nova execução, use outro caminho em `AI_QUALITY_REPORT` para preservar a linha de base.
+
 ## API
 
 - `POST /api/v1/auth/login` com `{"password":"..."}` cria um cookie HttpOnly.

@@ -45,6 +45,17 @@ import { loadLayoutFeatures, motionDurations, motionEasings, motionTransitions, 
 import './styles.css'
 
 const STATUSES = ['A fazer', 'Em andamento', 'Concluído']
+const PRIORITIES = [
+  { value: 'baixa', label: 'Baixa', color: '#22c55e' },
+  { value: 'média', label: 'Média', color: '#f59e0b' },
+  { value: 'alta', label: 'Alta', color: '#ef4444' },
+]
+const ESTIMATED_TIME_OPTIONS = [
+  { value: '15', label: '15 min' },
+  { value: '30', label: '30 min' },
+  { value: '60', label: '1 h' },
+  { value: '120', label: '2 h' },
+]
 
 const ICON_TONES = new Map([
   [Archive, 'amber'],
@@ -820,16 +831,54 @@ function TaskStatusPicker({ value, onChange }) {
   </div>
 }
 
-function SectionPicker({ directories, value, onChange }) {
+function ChoiceChips({ label, value, options, onChange, allowEmpty = false, className = '' }) {
+  const optionRefs = useRef([])
+
+  function handleKeyDown(event, index) {
+    let nextIndex = index
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % options.length
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + options.length) % options.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = options.length - 1
+    else return
+    event.preventDefault()
+    onChange(options[nextIndex].value)
+    optionRefs.current[nextIndex]?.focus()
+  }
+
+  return <div className={`project-task-editor-control ${className}`}>
+    <span className="project-task-editor-label">{label}</span>
+    <div className="project-choice-chips" role="radiogroup" aria-label={label}>
+      {options.map((option, index) => {
+        const selected = value === option.value
+        return <button
+          key={option.value}
+          ref={(element) => { optionRefs.current[index] = element }}
+          type="button"
+          role="radio"
+          aria-checked={selected}
+          tabIndex={selected || (!value && index === 0) ? 0 : -1}
+          className={selected ? 'active' : ''}
+          onClick={() => onChange(allowEmpty && selected ? '' : option.value)}
+          onKeyDown={(event) => handleKeyDown(event, index)}
+        >
+          {option.color && <span className="project-choice-dot" style={{ '--choice-color': option.color }} aria-hidden="true" />}
+          {option.label}
+        </button>
+      })}
+    </div>
+  </div>
+}
+
+function ChoicePicker({ label, options, value, onChange }) {
   const labelId = useId()
   const pickerRef = useRef(null)
   const triggerRef = useRef(null)
   const optionRefs = useRef([])
   const [open, setOpen] = useState(false)
-  const selectedIndex = directories.findIndex((directory) => String(directory.id) === value)
-  const options = [{ id: '', name: 'Sem seção' }, ...directories]
-  const activeIndex = selectedIndex < 0 ? 0 : selectedIndex + 1
-  const selectedName = options[activeIndex]?.name || 'Sem seção'
+  const selectedIndex = options.findIndex((option) => String(option.id) === value)
+  const activeIndex = selectedIndex < 0 ? 0 : selectedIndex
+  const selectedOption = options[activeIndex]
 
   useEffect(() => {
     if (!open) return
@@ -879,7 +928,7 @@ function SectionPicker({ directories, value, onChange }) {
       if (!pickerRef.current?.contains(event.relatedTarget)) setOpen(false)
     }}
   >
-    <span className="project-task-editor-label" id={labelId}>Seção</span>
+    <span className="project-task-editor-label" id={labelId}>{label}</span>
     <button
       ref={triggerRef}
       type="button"
@@ -895,7 +944,10 @@ function SectionPicker({ directories, value, onChange }) {
         }
       }}
     >
-      <span>{selectedName}</span>
+      <span className="project-picker-value">
+        {selectedOption?.color && <span className="project-choice-dot" style={{ '--choice-color': selectedOption.color }} aria-hidden="true" />}
+        {selectedOption?.name}
+      </span>
       <ChevronDown className="ui-icon" aria-hidden="true" />
     </button>
     {open && <div className="section-picker-options" role="listbox" aria-labelledby={labelId}>
@@ -907,9 +959,21 @@ function SectionPicker({ directories, value, onChange }) {
         aria-selected={value === String(option.id)}
         onClick={() => selectOption(option)}
         onKeyDown={(event) => moveFocus(event, index)}
-      >{option.name}</button>)}
+      >
+        {option.color && <span className="project-choice-dot" style={{ '--choice-color': option.color }} aria-hidden="true" />}
+        {option.name}
+      </button>)}
     </div>}
   </div>
+}
+
+function SectionPicker({ directories, value, onChange }) {
+  return <ChoicePicker
+    label="Seção"
+    options={[{ id: '', name: 'Sem seção' }, ...directories]}
+    value={value}
+    onChange={onChange}
+  />
 }
 
 const WEEKDAYS = [
@@ -939,7 +1003,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
   const [priority, setPriority] = useState(task.priority)
   const [dueDate, setDueDate] = useState(task.due_at?.slice(0, 10) || '')
   const [dueTime, setDueTime] = useState(task.due_at?.slice(11, 16) || '')
-  const [estimatedMinutes, setEstimatedMinutes] = useState(String(task.estimated_minutes || 0))
+  const [estimatedMinutes, setEstimatedMinutes] = useState(task.estimated_minutes ? String(task.estimated_minutes) : '')
   const [subtasks, setSubtasks] = useState(() => (task.subtasks || []).map((subtask) => ({ ...subtask, key: `existing-${subtask.id}` })))
   const [repeatMode, setRepeatMode] = useState('none')
   const [repeatInterval, setRepeatInterval] = useState('1')
@@ -1068,10 +1132,15 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     || priority !== originalTask.priority
     || dueDate !== (originalTask.due_at?.slice(0, 10) || '')
     || dueTime !== (originalTask.due_at?.slice(11, 16) || '')
-    || Number(estimatedMinutes) !== originalTask.estimated_minutes
+    || Number(estimatedMinutes || 0) !== originalTask.estimated_minutes
     || subtasksChanged
     || recurrenceChanged
   const selectedDirectoryName = project.directories.find((directory) => String(directory.id) === directoryId)?.name
+  const dueDateShortcuts = [
+    { label: 'Hoje', date: localDateToday() },
+    { label: 'Amanhã', date: format(addDays(new Date(), 1), 'yyyy-MM-dd') },
+    { label: 'Próxima semana', date: format(addDays(new Date(), 7), 'yyyy-MM-dd') },
+  ]
 
   async function save(event) {
     event?.preventDefault()
@@ -1101,7 +1170,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
           category_id: Number(categoryId),
           priority,
           due_at: dueDate ? `${dueDate}T${dueTime || '09:00'}:00` : null,
-          estimated_minutes: Number(estimatedMinutes),
+          estimated_minutes: Number(estimatedMinutes || 0),
           subtasks: subtasks
             .filter((subtask) => subtask.title.trim())
             .map(({ id, title: subtaskTitle, completed: isCompleted }) => ({
@@ -1208,12 +1277,33 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
       <TaskStatusPicker value={status} onChange={setStatus} />
       <div className="project-task-editor-grid">
         <SectionPicker directories={project.directories} value={directoryId} onChange={setDirectoryId} />
-        <label>Prioridade<select value={priority} onChange={(event) => setPriority(event.target.value)}><option value="baixa">Baixa</option><option value="média">Média</option><option value="alta">Alta</option></select></label>
-        <label>Categoria<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-        <label>Tempo estimado (minutos)<input type="number" min="0" max="10080" step="5" required value={estimatedMinutes} onChange={(event) => setEstimatedMinutes(event.target.value)} /></label>
+        <ChoiceChips label="Prioridade" value={priority} options={PRIORITIES} onChange={setPriority} />
+        <ChoicePicker
+          label="Categoria"
+          options={categories.map((category) => ({ id: String(category.id), name: category.name, color: category.color }))}
+          value={categoryId}
+          onChange={setCategoryId}
+        />
+        <ChoiceChips
+          className="project-task-estimate"
+          label="Tempo estimado"
+          value={estimatedMinutes}
+          options={ESTIMATED_TIME_OPTIONS}
+          onChange={setEstimatedMinutes}
+          allowEmpty
+        />
       </div>
       <fieldset className="project-task-editor-fieldset">
         <legend>Prazo</legend>
+        <div className="project-due-date-shortcuts" role="group" aria-label="Atalhos de prazo">
+          {dueDateShortcuts.map((shortcut) => <button
+            key={shortcut.label}
+            type="button"
+            className={dueDate === shortcut.date ? 'active' : ''}
+            aria-pressed={dueDate === shortcut.date}
+            onClick={() => setDueDate(shortcut.date)}
+          >{shortcut.label}</button>)}
+        </div>
         <div className="project-task-editor-grid">
           <label>Data<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
           <label>Hora<input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} disabled={!dueDate} /></label>

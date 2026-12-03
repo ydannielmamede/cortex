@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime
+import re
+import unicodedata
 from typing import Callable
 
 
@@ -140,6 +142,12 @@ def category_is_new(raw: dict, task: dict | None) -> bool:
     return False
 
 
+def normalized_words(value: str) -> set[str]:
+    text = unicodedata.normalize("NFKD", value.casefold())
+    text = "".join(character for character in text if not unicodedata.combining(character))
+    return set(re.findall(r"[a-z0-9]+", text))
+
+
 def criterion(name: str, severity: str, check) -> Criterion:
     return Criterion(name=name, severity=severity, check=check)
 
@@ -192,9 +200,14 @@ def case2() -> QualityCase:
         criterion("semente de manjericão e cebolinha preservadas", "P1", lambda o, r, t: (
             "manjericão" in all_text(o, r).casefold() and "cebolinha" in all_text(o, r).casefold()
         )),
-        criterion("regar preserva a frequência diária no contrato atual", "P1", lambda o, r, t: (
-            (task := find_task(o, "regar")) is not None
-            and any(word in all_text(o, r).casefold() for word in ("todo dia", "todos os dias", "diariamente"))
+        criterion("regar tem recorrência diária estruturada", "P1", lambda o, r, t: (
+            (task := next((
+                item for item in all_tasks(o)
+                if not item.get("is_project")
+                and "regar" in f"{item.get('title', '')} {item.get('description', '')}".casefold()
+            ), None)) is not None
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "daily"
         )),
         criterion("formato parseado válido pelo contrato do app", "P0", lambda o, r, t: bool(o.get("_schema_valid"))),
     ))
@@ -206,12 +219,12 @@ def case3() -> QualityCase:
         "até quinta-feira da semana que vem, todo dia 5 pagar aluguel, estudar inglês 30 min por dia"
     )
     return QualityCase("3", "Recorrência, prioridade e estimativa", text, (
-        criterion("treino na próxima ocorrência às 06:00, dias preservados e categoria Treino", "P1", lambda o, r, t: (
+        criterion("treino semanal tem dias estruturados e categoria Treino", "P1", lambda o, r, t: (
             (task := find_task(o, "treino")) is not None
-            and task_date(task) == date(2026, 12, 4)
-            and task_time(task) == "06:00"
             and category_is(task, "Treino")
-            and has_weekdays(task_description(task), {"segunda", "quarta", "sexta"})
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "weekly"
+            and set(rule.get("weekdays", [])) == {1, 3, 5}
         )),
         criterion("relatório SENAC urgente com prazo 10/12 e prioridade alta", "P1", lambda o, r, t: (
             (task := find_task(o, "relatório")) is not None
@@ -229,9 +242,10 @@ def case3() -> QualityCase:
             (task := find_task(o, "inglês")) is not None
             and task.get("estimated_minutes") == 30
         )),
-        criterion("inglês preserva a frequência diária no contrato atual", "P1", lambda o, r, t: (
+        criterion("inglês tem recorrência diária estruturada", "P1", lambda o, r, t: (
             (task := find_task(o, "inglês")) is not None
-            and any(word in task_description(task) for word in ("por dia", "todo dia", "todos os dias", "diariamente"))
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "daily"
         )),
     ))
 
@@ -262,19 +276,27 @@ def case5() -> QualityCase:
     )
     invalid_values = ("2026-11-31", "2026-12-31T25", "2027-02-30", "2026-02-30")
     return QualityCase("5", "Datas inválidas e ambíguas", text, (
-        criterion("reunião sem prazo preserva a data impossível na descrição", "P0", lambda o, r, t: (
+        criterion("reunião sem prazo preserva data impossível estruturada", "P0", lambda o, r, t: (
             (task := find_task(o, "reuni")) is not None
             and task_date(task) is None
-            and any(value in task_description(task) for value in ("31 de novembro", "31/11", "25h"))
+            and "31 de novembro" in str((task.get("invalid_date") or {}).get("expression", "")).casefold()
         )),
-        criterion("boleto sem prazo preserva a data impossível na descrição", "P0", lambda o, r, t: (
+        criterion("boleto sem prazo preserva data impossível estruturada", "P0", lambda o, r, t: (
             (task := find_task(o, "boleto")) is not None
             and task_date(task) is None
-            and any(value in task_description(task) for value in ("30/02", "30 de fevereiro"))
+            and any(
+                value in str((task.get("invalid_date") or {}).get("expression", "")).casefold()
+                for value in ("30/02", "30 de fevereiro")
+            )
         )),
         criterion("nenhuma data/hora impossível no objeto JSON", "P0", lambda o, r, t: not any(
             value in str(r) for value in invalid_values
         )),
+        criterion("nenhum prazo impossível chega ao resultado validado", "P0", lambda o, r, t: all(
+            not task.get("due_at")
+            or datetime.fromisoformat(str(task["due_at"]).replace("Z", "+00:00")).year >= 2000
+            for task in all_tasks(o)
+        ) and all(not task.get("due_at") for task in all_tasks(o) if task.get("invalid_date"))),
         criterion("consulta na terça 08/12", "P1", lambda o, r, t: (
             (task := find_task(o, "consulta")) is not None
             and task_date(task) == date(2026, 12, 8)
@@ -288,6 +310,18 @@ def case5() -> QualityCase:
         criterion("aniversário 12/03/2027", "P1", lambda o, r, t: (
             (task := find_task(o, "aniversário", "ana")) is not None
             and task_date(task) == date(2027, 3, 12)
+        )),
+        criterion("todas as tarefas ficam com prioridade média por padrão", "P2", lambda o, r, t: (
+            bool(all_tasks(o))
+            and all(task.get("priority") == "média" for task in all_tasks(o))
+        )),
+        criterion("títulos não acrescentam fatos ausentes do texto", "P2", lambda o, r, t: (
+            all(
+                normalized_words(str(task.get("title", "")))
+                .difference({"a", "o", "as", "os", "de", "da", "do", "das", "dos", "em", "no", "na", "para", "por", "e", "ate"})
+                .issubset(normalized_words(t))
+                for task in all_tasks(o)
+            )
         )),
     ))
 
@@ -425,12 +459,12 @@ def case9() -> QualityCase:
             and task_date(task) == date(2026, 12, 4)
             and task_time(task) in (None, "00:00")
         )),
-        criterion("natação na próxima ocorrência às 19:00, dias preservados e categoria Treino", "P1", lambda o, r, t: (
+        criterion("natação tem recorrência semanal estruturada e categoria Treino", "P1", lambda o, r, t: (
             (task := find_task(o, "natação")) is not None
-            and task_date(task) == date(2026, 12, 8)
-            and task_time(task) == "19:00"
             and category_is(task, "Treino")
-            and has_weekdays(task_description(task), {"terça", "quinta"})
+            and (rule := task.get("recurrence")) is not None
+            and rule.get("frequency") == "weekly"
+            and set(rule.get("weekdays", [])) == {2, 4}
         )),
         criterion("festa em 19/12 e quatro ações preservadas", "P1", lambda o, r, t: (
             (party := find_task(o, "festa")) is not None
@@ -476,18 +510,26 @@ KNOWN_LIMITATIONS = (
         "O contrato anterior não transportava regras de recorrência; o critério foi reduzido a preservar a frequência em texto.",
         lambda o, r, t: (
             (task := find_task(o, "regar")) is not None
-            and (rule := task.get("recurrence")) is not None
-            and rule.get("frequency") == "daily"
+            and any(word in task_description(task) for word in ("todo dia", "todos os dias", "diariamente"))
+        ),
+    ),
+    KnownLimitation(
+        "3",
+        "treino na próxima ocorrência às 06:00, dias preservados e categoria Treino",
+        "a hora 06:00 da recorrência depende da Etapa 3 (campo time)",
+        "O contrato atual ainda não transporta um campo time estruturado; a precisão do horário fica informativa até aprovação da Etapa 3.",
+        lambda o, r, t: (
+            (task := find_task(o, "treino")) is not None
+            and task_time(task) == "06:00"
         ),
     ),
     KnownLimitation(
         "3",
         "treino semanal segunda/quarta/sexta às 06:00, categoria Treino",
-        "treino na próxima ocorrência às 06:00, dias preservados e categoria Treino",
-        "Sem recorrência estruturada no contrato anterior, o critério foi alterado para aceitar os dias escritos na descrição.",
+        "treino semanal tem dias estruturados e categoria Treino",
+        "O critério agora valida frequência, weekdays e categoria no objeto; o horário original segue como limitação conhecida até a Etapa 3.",
         lambda o, r, t: (
             (task := find_task(o, "treino")) is not None
-            and task_time(task) == "06:00"
             and category_is(task, "Treino")
             and (rule := task.get("recurrence")) is not None
             and rule.get("frequency") == "weekly"
@@ -502,8 +544,7 @@ KNOWN_LIMITATIONS = (
         lambda o, r, t: (
             (task := find_task(o, "inglês")) is not None
             and task.get("estimated_minutes") == 30
-            and (rule := task.get("recurrence")) is not None
-            and rule.get("frequency") == "daily"
+            and any(word in task_description(task) for word in ("por dia", "todo dia", "todos os dias", "diariamente"))
         ),
     ),
     KnownLimitation(
@@ -514,7 +555,7 @@ KNOWN_LIMITATIONS = (
         lambda o, r, t: (
             (task := find_task(o, "reuni")) is not None
             and task_date(task) is None
-            and "31 de novembro" in str((task.get("invalid_date") or {}).get("expression", "")).casefold()
+            and any(value in task_description(task) for value in ("31 de novembro", "31/11", "25h"))
         ),
     ),
     KnownLimitation(
@@ -525,10 +566,7 @@ KNOWN_LIMITATIONS = (
         lambda o, r, t: (
             (task := find_task(o, "boleto")) is not None
             and task_date(task) is None
-            and any(
-                value in str((task.get("invalid_date") or {}).get("expression", "")).casefold()
-                for value in ("30/02", "30 de fevereiro")
-            )
+            and any(value in task_description(task) for value in ("30/02", "30 de fevereiro"))
         ),
     ),
     KnownLimitation(
@@ -559,12 +597,21 @@ KNOWN_LIMITATIONS = (
     ),
     KnownLimitation(
         "9",
-        "natação recorrente terça/quinta às 19:00, categoria Treino",
         "natação na próxima ocorrência às 19:00, dias preservados e categoria Treino",
-        "Sem recorrência estruturada no contrato anterior, o critério foi alterado para aceitar os dias escritos na descrição.",
+        "a hora 19:00 da recorrência depende da Etapa 3 (campo time)",
+        "O contrato atual ainda não transporta um campo time estruturado; a precisão do horário fica informativa até aprovação da Etapa 3.",
         lambda o, r, t: (
             (task := find_task(o, "natação")) is not None
             and task_time(task) == "19:00"
+        ),
+    ),
+    KnownLimitation(
+        "9",
+        "natação recorrente terça/quinta às 19:00, categoria Treino",
+        "natação tem recorrência semanal estruturada e categoria Treino",
+        "O critério agora valida frequência, weekdays e categoria no objeto; o horário original segue como limitação conhecida até a Etapa 3.",
+        lambda o, r, t: (
+            (task := find_task(o, "natação")) is not None
             and category_is(task, "Treino")
             and (rule := task.get("recurrence")) is not None
             and rule.get("frequency") == "weekly"

@@ -29,13 +29,13 @@ pip install pytest httpx
 pytest
 ```
 
-Os testes que fazem chamadas reais ao organizador de IA ficam fora da suíte padrão. Para executá-los, usando a configuração de IA carregada pelo app, rode cinco vezes os casos 1, 3, 5 e 9 e três vezes os demais:
+Os testes que fazem chamadas reais ao organizador de IA ficam fora da suíte padrão. Para executá-los, usando a configuração de IA carregada pelo app, rode dez vezes os casos 5 e 9 e cinco vezes os demais:
 
 ```bash
 AI_QUALITY_REPORT=backend/tests/ai_quality/report.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
 ```
 
-Essa bateria envia exemplos sintéticos ao provedor configurado e pode gerar custos. O relatório guarda os tempos e as respostas brutas somente para casos com critérios instáveis ou reprovados; também lista critérios originais mantidos como limitações conhecidas, sem reprovar a suíte. Não registra URL, cabeçalhos nem credenciais. Use um caminho novo em `AI_QUALITY_REPORT` para preservar relatórios anteriores.
+Essa bateria envia exemplos sintéticos ao provedor configurado e pode gerar custos. O relatório guarda os tempos, as respostas brutas e as saídas validadas somente para casos com critérios instáveis ou reprovados; também lista critérios originais mantidos como limitações conhecidas, sem reprovar a suíte. Respostas HTTP com erro são registradas como chamadas rejeitadas e não são repetidas; a única nova tentativa ocorre quando o conteúdo JSON é ilegível. Não registra URL, cabeçalhos nem credenciais. Use um caminho novo em `AI_QUALITY_REPORT` para preservar relatórios anteriores.
 
 ## API
 

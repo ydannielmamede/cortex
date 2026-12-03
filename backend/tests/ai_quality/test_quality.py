@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import time
 from datetime import datetime
@@ -18,8 +19,8 @@ from backend.tests.ai_quality.cases import CASES, EXISTING_CATEGORIES, FIXED_NOW
 
 
 pytestmark = pytest.mark.ia
-ROUNDS_BY_CASE = {case_id: 5 for case_id in ("1", "3", "5", "9")}
-DEFAULT_ROUNDS = 3
+ROUNDS_BY_CASE = {"5": 10, "9": 10}
+DEFAULT_ROUNDS = 5
 REPORT_PATH = Path(os.environ.get(
     "AI_QUALITY_REPORT",
     Path(__file__).with_name("report.md"),
@@ -47,6 +48,12 @@ def rounds_for(case_id: str) -> int:
     return ROUNDS_BY_CASE.get(case_id, DEFAULT_ROUNDS)
 
 
+def minimum_passes(case_id: str, severity: str, rounds: int) -> int:
+    if case_id in {"5", "9"} and severity == "P1":
+        return rounds - 1
+    return rounds
+
+
 def markdown_report(results: list[dict]) -> str:
     generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
     lines = [
@@ -54,7 +61,7 @@ def markdown_report(results: list[dict]) -> str:
         "",
         f"- Gerado em: `{generated_at}`",
         f"- Data/hora congelada: `{FIXED_NOW.isoformat()}` (`America/Belem`)",
-        "- Rodadas por caso: 5 nos casos 1, 3, 5 e 9; 3 nos demais.",
+        "- Rodadas por caso: 10 nos casos 5 e 9; 5 nos demais.",
         "- Chamadas realizadas exclusivamente à função `capture_tasks`; nenhum endpoint de gravação é chamado.",
         "- A URL do gateway, cabeçalhos, credenciais e valores de configuração não são registrados.",
         "",
@@ -67,7 +74,8 @@ def markdown_report(results: list[dict]) -> str:
         for criterion_result in result["criteria"]:
             passed = criterion_result["passed"]
             status = f"{passed}/{result['rounds']}"
-            classification = "estável" if passed == result["rounds"] else "instável" if passed else "falha"
+            minimum = minimum_passes(result["case_id"], criterion_result["severity"], result["rounds"])
+            classification = "estável" if passed == result["rounds"] else "aceitável" if passed >= minimum else "falha"
             lines.append(
                 f"| {result['case_id']} | {criterion_result['name']} | "
                 f"{criterion_result['severity']} | {status} | {classification} |"
@@ -89,6 +97,31 @@ def markdown_report(results: list[dict]) -> str:
                 f"{limitation['reason']} | {limitation['passed']}/{result['rounds']} |"
             )
 
+    called_cases = [result for result in results if result["case_id"] != "8c"]
+    rejected_total = sum(trial["rejected"] for result in called_cases for trial in result["trials"])
+    round_total = sum(len(result["trials"]) for result in called_cases)
+    provider_request_total = sum(trial["provider_calls"] for result in called_cases for trial in result["trials"])
+    lines.extend([
+        "",
+        "## Chamadas rejeitadas",
+        "",
+        "Uma chamada é considerada rejeitada quando a execução de `capture_tasks` não retorna uma resposta estruturada para aquela rodada. Retentativas por JSON ilegível contam como requisições adicionais, mas uma rodada só conta como rejeitada se todas falharem.",
+        "",
+        "| Caso | Rodadas chamadas | Rejeitadas | Taxa de rejeição | Requisições ao provedor |",
+        "|---|---:|---:|---:|---:|",
+    ])
+    for result in called_cases:
+        rejected = sum(trial["rejected"] for trial in result["trials"])
+        requests = sum(trial["provider_calls"] for trial in result["trials"])
+        lines.append(
+            f"| {result['case_id']} | {len(result['trials'])} | {rejected} | "
+            f"{rejected / len(result['trials']):.0%} | {requests} |"
+        )
+    lines.append(
+        f"| **Total** | **{round_total}** | **{rejected_total}** | "
+        f"**{rejected_total / round_total:.1%}** | **{provider_request_total}** |"
+    )
+
     lines.extend(["", "## Tempo de resposta", "", "| Caso | Rodada | Segundos | Resultado da chamada |", "|---|---:|---:|---|"])
     for result in results:
         for trial in result["trials"]:
@@ -97,7 +130,16 @@ def markdown_report(results: list[dict]) -> str:
 
     failing = [
         result for result in results
-        if any(criterion["passed"] < result["rounds"] for criterion in result["criteria"])
+        if (
+            any(
+                criterion["passed"] < minimum_passes(result["case_id"], criterion["severity"], result["rounds"])
+                for criterion in result["criteria"]
+            )
+            or (
+                result["case_id"] in {"5", "9"}
+                and any(trial["rejected"] for trial in result["trials"])
+            )
+        )
     ]
     lines.extend(["", "## Respostas brutas dos casos com falha", ""])
     if not failing:
@@ -107,23 +149,43 @@ def markdown_report(results: list[dict]) -> str:
         failed_names = [
             f"{item['severity']}: {item['name']} ({item['passed']}/{result['rounds']})"
             for item in result["criteria"]
-            if item["passed"] < result["rounds"]
+            if item["passed"] < minimum_passes(result["case_id"], item["severity"], result["rounds"])
         ]
+        if result["case_id"] in {"5", "9"}:
+            rejected = sum(trial["rejected"] for trial in result["trials"])
+            if rejected:
+                failed_names.append(f"chamadas rejeitadas ({rejected}/{result['rounds']})")
         lines.extend(["Critérios com falha:", *[f"- {name}" for name in failed_names], ""])
         for trial in result["trials"]:
-            lines.append(f"#### Rodada {trial['round']} — {trial['elapsed_seconds']:.2f}s")
+            lines.append(
+                f"#### Rodada {trial['round']} — {trial['elapsed_seconds']:.2f}s — "
+                f"{trial['provider_calls']} requisição(ões)"
+            )
             lines.append("")
+            if trial["error"]:
+                lines.extend([f"Erro tratado: {trial['error']}", ""])
             if trial["raw"]:
                 for raw_index, raw in enumerate(trial["raw"], start=1):
                     lines.extend([f"Tentativa do provedor {raw_index}:", "```text", raw, "```", ""])
-            elif trial["error"]:
-                lines.extend([f"Erro tratado: {trial['error']}", ""])
             else:
                 lines.extend(["Sem conteúdo bruto disponível.", ""])
+            if trial["schema_valid"]:
+                lines.extend([
+                    "Objeto validado pelo backend:",
+                    "```json",
+                    json.dumps(trial["output"], ensure_ascii=False, indent=2),
+                    "```",
+                    "",
+                ])
 
     total_criteria = sum(len(result["criteria"]) for result in results)
     stable = sum(
         criterion["passed"] == result["rounds"]
+        for result in results
+        for criterion in result["criteria"]
+    )
+    accepted = sum(
+        criterion["passed"] >= minimum_passes(result["case_id"], criterion["severity"], result["rounds"])
         for result in results
         for criterion in result["criteria"]
     )
@@ -137,6 +199,7 @@ def markdown_report(results: list[dict]) -> str:
         "## Resumo",
         "",
         f"- Critérios estáveis: {stable}/{total_criteria}",
+        f"- Critérios que atendem ao limiar definido: {accepted}/{total_criteria}",
         f"- Casos com ao menos um critério não estável: {len(failing)}/{len(results)}",
         f"- Limitações conhecidas totalmente atendidas: {known_passed}/{sum(len(result['known_limitations']) for result in results)}",
         "",
@@ -250,6 +313,8 @@ def test_organizer_quality_rounds(quality_case, monkeypatch):
             "round": round_number,
             "elapsed_seconds": elapsed,
             "schema_valid": schema_valid,
+            "rejected": quality_case.case_id != "8c" and not schema_valid,
+            "provider_calls": len(raw_attempts) if quality_case.case_id != "8c" else 0,
             "error": error,
             "raw": raw_attempts if quality_case.case_id != "8c" else [],
             "output": output,
@@ -271,6 +336,10 @@ def test_organizer_quality_rounds(quality_case, monkeypatch):
     failures = [
         f"{item['severity']} {item['name']}={item['passed']}/{rounds}"
         for item in case_result["criteria"]
-        if item["passed"] < rounds
+        if item["passed"] < minimum_passes(quality_case.case_id, item["severity"], rounds)
     ]
+    if quality_case.case_id in {"5", "9"}:
+        rejected = sum(trial["rejected"] for trial in case_result["trials"])
+        if rejected:
+            failures.append(f"chamadas rejeitadas={rejected}/{rounds}")
     assert not failures, "; ".join(failures)

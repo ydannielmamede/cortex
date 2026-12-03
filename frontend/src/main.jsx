@@ -115,7 +115,7 @@ function Login({ onLoggedIn }) {
   return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
 }
 
-function Dialog({ title, onClose, children, open, presentation = 'modal', mobile = false }) {
+function Dialog({ title, subtitle, onClose, children, open, presentation = 'modal', mobile = false }) {
   const titleId = useId()
   const closeRef = useRef(null)
   const onCloseRef = useRef(onClose)
@@ -148,7 +148,10 @@ function Dialog({ title, onClose, children, open, presentation = 'modal', mobile
     >
       <m.section className={`task-modal${presentation === 'drawer' ? ' task-editor-panel' : ''}`} variants={panelVariants} role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <div className="task-modal-header">
-          <h2 id={titleId}>{title}</h2>
+          <div className="task-modal-heading">
+            <h2 id={titleId} aria-label={typeof title === 'string' ? undefined : 'Título da tarefa'}>{title}</h2>
+            {subtitle && <div className="task-modal-subtitle">{subtitle}</div>}
+          </div>
           <button ref={closeRef} type="button" className="task-modal-close" onClick={onClose} aria-label="Fechar janela">×</button>
         </div>
         {children}
@@ -925,6 +928,7 @@ function localDateToday() {
 
 function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onClose, initialError = '' }) {
   const formRef = useRef(null)
+  const formId = useId()
   const [isMobile, setIsMobile] = useState(false)
   const [title, setTitle] = useState(task.title)
   const [description, setDescription] = useState(task.description || '')
@@ -1067,6 +1071,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     || Number(estimatedMinutes) !== originalTask.estimated_minutes
     || subtasksChanged
     || recurrenceChanged
+  const selectedDirectoryName = project.directories.find((directory) => String(directory.id) === directoryId)?.name
 
   async function save(event) {
     event?.preventDefault()
@@ -1179,9 +1184,27 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     }
   }
 
-  return <Dialog open title={task.title} onClose={onClose} presentation="drawer" mobile={isMobile}>
-    <form ref={formRef} className="project-task-editor-form" onSubmit={save}>
-      <label>Título<input required maxLength={200} value={title} onChange={(event) => setTitle(event.target.value)} /></label>
+  return <Dialog
+    open
+    title={<input
+      className="project-task-title-input"
+      type="text"
+      form={formId}
+      required
+      maxLength={200}
+      aria-label="Título da tarefa"
+      value={title}
+      onChange={(event) => setTitle(event.target.value)}
+    />}
+    subtitle={<span aria-label="Localização da tarefa">
+      <span>{project.title}</span>
+      {selectedDirectoryName && <> <span aria-hidden="true">›</span> <span>{selectedDirectoryName}</span></>}
+    </span>}
+    onClose={onClose}
+    presentation="drawer"
+    mobile={isMobile}
+  >
+    <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
       <div className="project-task-editor-grid">
         <TaskStatusPicker value={status} onChange={setStatus} />
         <SectionPicker directories={project.directories} value={directoryId} onChange={setDirectoryId} />

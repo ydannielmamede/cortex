@@ -1205,8 +1205,8 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     mobile={isMobile}
   >
     <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
+      <TaskStatusPicker value={status} onChange={setStatus} />
       <div className="project-task-editor-grid">
-        <TaskStatusPicker value={status} onChange={setStatus} />
         <SectionPicker directories={project.directories} value={directoryId} onChange={setDirectoryId} />
         <label>Prioridade<select value={priority} onChange={(event) => setPriority(event.target.value)}><option value="baixa">Baixa</option><option value="média">Média</option><option value="alta">Alta</option></select></label>
         <label>Categoria<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>

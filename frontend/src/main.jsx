@@ -1773,15 +1773,18 @@ function ProjectCard({ project, categories, onRefresh, expandOnMount = false }) 
         <ProjectTaskForm projectId={project.id} onAdded={refreshOrShowError} />
       </div>
       {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Seções</IconText></h3></div>}
-      {project.directories.map((directory) => <section key={directory.id} className="project-directory">
-        <div className="project-directory-heading">
-          <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small>({directory.tasks.length})</small></h4>
-        </div>
-        {expandedDirectories[directory.id] && <>
-          {directory.tasks.length ? <ProjectTaskList project={project} tasks={directory.tasks} categories={categories} onRefresh={onRefresh} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
-          <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
-        </>}
-      </section>)}
+      {project.directories.map((directory) => {
+        const completedDirectoryTasks = directory.tasks.filter((task) => task.status === 'Concluído').length
+        return <section key={directory.id} className="project-directory">
+          <div className="project-directory-heading">
+            <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small aria-label={`${completedDirectoryTasks} de ${directory.tasks.length} tarefas concluídas`}>{completedDirectoryTasks}/{directory.tasks.length}</small></h4>
+          </div>
+          {expandedDirectories[directory.id] && <>
+            {directory.tasks.length ? <ProjectTaskList project={project} tasks={directory.tasks} categories={categories} onRefresh={onRefresh} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
+            <ProjectTaskForm projectId={project.id} directoryId={directory.id} onAdded={refreshOrShowError} />
+          </>}
+        </section>
+      })}
       <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas sem seção</IconText></h3></div>
       {project.tasks.length ? <ProjectTaskList project={project} tasks={project.tasks} categories={categories} onRefresh={onRefresh} onError={setError} /> : <p>Ainda não há tarefas sem seção.</p>}
     </div>

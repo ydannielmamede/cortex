@@ -1210,6 +1210,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
         <SectionPicker directories={project.directories} value={directoryId} onChange={setDirectoryId} />
         <label>Prioridade<select value={priority} onChange={(event) => setPriority(event.target.value)}><option value="baixa">Baixa</option><option value="média">Média</option><option value="alta">Alta</option></select></label>
         <label>Categoria<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label>Tempo estimado (minutos)<input type="number" min="0" max="10080" step="5" required value={estimatedMinutes} onChange={(event) => setEstimatedMinutes(event.target.value)} /></label>
       </div>
       <fieldset className="project-task-editor-fieldset">
         <legend>Prazo</legend>
@@ -1218,7 +1219,6 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
           <label>Hora<input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} disabled={!dueDate} /></label>
         </div>
       </fieldset>
-      <label>Tempo estimado (minutos)<input type="number" min="0" max="10080" step="5" required value={estimatedMinutes} onChange={(event) => setEstimatedMinutes(event.target.value)} /></label>
       <label>Descrição ou notas<textarea rows="4" value={description} onChange={(event) => setDescription(event.target.value)} /></label>
       <fieldset className="project-task-editor-fieldset">
         <legend>Checklist</legend>

@@ -232,7 +232,8 @@ textarea { min-height: 180px; resize: vertical; }
 .project-task-editor-form > label,
 .project-task-editor-fieldset > label { display: grid; gap: 6px; font-weight: 600; }
 .project-task-editor-form input,
-.project-task-editor-form select,
+.project-task-editor-form select { width: 100%; height: 40px; font-weight: 400; }
+.project-task-editor-form input[type="checkbox"] { width: auto; height: auto; }
 .project-task-editor-form textarea { font-weight: 400; }
 .project-task-editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .project-task-editor-grid label { display: grid; min-width: 0; gap: 6px; font-weight: 600; }

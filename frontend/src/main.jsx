@@ -136,7 +136,7 @@ function Login({ onLoggedIn }) {
   return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
 }
 
-function Dialog({ title, subtitle, onClose, onSaveShortcut, children, open, presentation = 'modal', mobile = false }) {
+function Dialog({ title, subtitle, onClose, onSaveShortcut, children, open, presentation = 'modal', mobile = false, layoutId }) {
   const titleId = useId()
   const closeRef = useRef(null)
   const onCloseRef = useRef(onClose)
@@ -175,7 +175,18 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, children, open, pres
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <m.section className={`task-modal${presentation === 'drawer' ? ' task-editor-panel' : ''}`} variants={panelVariants} role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <m.section
+        layoutId={layoutId}
+        transition={layoutId ? motionTransitions.sharedLayout : undefined}
+        className={`task-modal${presentation === 'drawer' ? ' task-editor-panel' : ''}`}
+        variants={layoutId ? undefined : panelVariants}
+        initial={layoutId ? false : 'initial'}
+        animate={layoutId ? { opacity: 1 } : 'animate'}
+        exit={layoutId ? { opacity: 0 } : 'exit'}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+      >
         <div className="task-modal-header">
           <div className="task-modal-heading">
             <h2 id={titleId} aria-label={typeof title === 'string' ? undefined : 'Título da tarefa'}>{title}</h2>
@@ -311,10 +322,13 @@ function findProjectForTask(projects, task) {
     || project.directories.some((directory) => directory.tasks.some((projectTask) => projectTask.id === task.id))) || null
 }
 
-function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compact = false }) {
+function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compact = false, animateCompletedCheck = false }) {
   const [error, setError] = useState('')
   const [detailsOpen, setDetailsOpen] = useState(false)
   const cardRef = useRef(null)
+  const shouldReduceMotion = useReducedMotion()
+  const wasCompleted = useRef(task.status === 'Concluído')
+  const justCompleted = task.status === 'Concluído' && (!wasCompleted.current || animateCompletedCheck)
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: String(task.id), data: task, disabled: compact })
   const { onMouseDown, onTouchStart, onKeyDown: onDragKeyDown, ...otherDragListeners } = listeners || {}
   const style = transform && !isDragging ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
@@ -333,6 +347,9 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
     category_id: task.category?.id ?? task.category_id,
     directory_id: projectTask?.directory_id ?? null,
   }
+  useEffect(() => {
+    wasCompleted.current = task.status === 'Concluído'
+  }, [task.status])
 
   function openDetails() {
     setError('')
@@ -354,13 +371,14 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
   }
 
   return <>
-    <article
+    <m.article
       ref={(node) => {
         setNodeRef(node)
         cardRef.current = node
       }}
       {...otherDragListeners}
       {...attributes}
+      transition={motionTransitions.sharedLayout}
       onMouseDown={(event) => {
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onMouseDown?.(event)
       }}
@@ -393,9 +411,21 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
             event.stopPropagation()
             save({ status: task.status === 'Concluído' ? 'A fazer' : 'Concluído' })
           }}
-        ><Check className="ui-icon" aria-hidden="true" /></button>
+        ><m.span
+          key={task.status === 'Concluído' ? 'completed' : 'pending'}
+          initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={motionTransitions.pop}
+        ><Check className="ui-icon" aria-hidden="true" /></m.span></button>
         : <span className="drag-handle" aria-hidden="true">⠿</span>}
-      <h3>{task.title}</h3>
+      <h3>{task.title}{task.status === 'Concluído' && <m.span
+        key="completed-check"
+        className="task-card-completed-check"
+        initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
+        animate={{ scale: 1, rotate: 0 }}
+        transition={motionTransitions.pop}
+        aria-hidden="true"
+      ><Check className="ui-icon" /></m.span>}</h3>
       <span className="category-badge">{task.category.name}</span>
       {task.description && <p className="task-card-description">{task.description}</p>}
       {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
@@ -413,7 +443,7 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
         {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
       </div>}
       {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
-    </article>
+    </m.article>
     {detailsOpen && <TaskEditorPanel
       project={project}
       task={editableTask}
@@ -543,7 +573,7 @@ function Capture({ categories, onSaved }) {
   </section>
 }
 
-function HomeToday({ tasks, categories, projects, onUpdate, onRefresh }) {
+function HomeToday({ tasks, categories, projects, onUpdate, onRefresh, completedCheckTaskId }) {
   const today = format(new Date(), 'yyyy-MM-dd')
   const todayTasks = tasks
     .filter((task) => {
@@ -572,7 +602,7 @@ function HomeToday({ tasks, categories, projects, onUpdate, onRefresh }) {
       <span className="home-today-count">{todayTasks.length}</span>
     </div>
     {todayTasks.length
-      ? <DndContext><LazyMotion features={loadLayoutFeatures}><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} categories={categories} projects={projects} onUpdate={onUpdate} onRefresh={onRefresh} compact /></m.div>)}</AnimatePresence></m.div></LazyMotion></DndContext>
+      ? <DndContext><LazyMotion features={loadLayoutFeatures}><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} categories={categories} projects={projects} onUpdate={onUpdate} onRefresh={onRefresh} compact animateCompletedCheck={task.id === completedCheckTaskId} /></m.div>)}</AnimatePresence></m.div></LazyMotion></DndContext>
       : <p className="home-today-empty">Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.</p>}
   </section>
 }
@@ -853,17 +883,24 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
 
 function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
   const completed = task.status === 'Concluído'
+  const shouldReduceMotion = useReducedMotion()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [error, setError] = useState('')
   const [savingStatus, setSavingStatus] = useState(false)
   const taskNameButtonRef = useRef(null)
   const dialogWasOpen = useRef(false)
+  const wasCompleted = useRef(completed)
+  const justCompleted = completed && !wasCompleted.current
   const taskDueDate = task.due_at?.slice(0, 10)
   const taskOverdue = Boolean(taskDueDate && taskDueDate < localDateToday() && !completed)
   const taskDueLabel = taskDueDate
     ? formatProjectTaskDueDate(taskDueDate, task.due_at.slice(11, 16))
     : null
   const priorityColor = PRIORITIES.find((item) => item.value === task.priority)?.color || '#64748b'
+
+  useEffect(() => {
+    wasCompleted.current = completed
+  }, [completed])
 
   useEffect(() => {
     if (dialogOpen) {
@@ -909,7 +946,12 @@ function ProjectTaskRow({ project, task, categories, onRefresh, onError }) {
         aria-label={`${completed ? 'Desmarcar' : 'Marcar'} ${task.title} como concluída`}
         aria-pressed={completed}
       >
-        <Check className="ui-icon" aria-hidden="true" />
+        <m.span
+          key={completed ? 'completed' : 'pending'}
+          initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={motionTransitions.pop}
+        ><Check className="ui-icon" aria-hidden="true" /></m.span>
       </button>
       <button
         ref={taskNameButtonRef}
@@ -1163,7 +1205,7 @@ function ProjectNextTask({ tasks, className = '' }) {
   </span>
 }
 
-function TaskEditorPanel({ project = null, task, categories, onRefresh, onError, onClose, initialError = '' }) {
+function TaskEditorPanel({ project = null, task, categories, onRefresh, onError, onClose, initialError = '', layoutId }) {
   const formRef = useRef(null)
   const descriptionRef = useRef(null)
   const formId = useId()
@@ -1478,6 +1520,7 @@ function TaskEditorPanel({ project = null, task, categories, onRefresh, onError,
     onSaveShortcut={saveWithShortcut}
     presentation="drawer"
     mobile={isMobile}
+    layoutId={layoutId}
   >
     <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
       <TaskStatusPicker value={status} onChange={setStatus} />
@@ -1981,6 +2024,7 @@ function App() {
   const [boardScope, setBoardScope] = useState('relevant')
   const [expandedHistoryGroups, setExpandedHistoryGroups] = useState({})
   const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
+  const [completedCheckTaskId, setCompletedCheckTaskId] = useState(null)
   const [activeDraggedTask, setActiveDraggedTask] = useState(null)
   const [summary, setSummary] = useState(null)
   const [page, setPage] = useState('capture')
@@ -2005,8 +2049,15 @@ function App() {
   }, [])
 
   async function updateTask(id, patch) {
+    const previousTask = tasks.find((task) => task.id === id)
     const updated = await api(`/api/v1/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
     setTasks((current) => current.map((task) => task.id === id ? updated : task))
+    if (previousTask?.status !== 'Concluído' && updated.status === 'Concluído') {
+      setCompletedCheckTaskId(id)
+      window.setTimeout(() => {
+        setCompletedCheckTaskId((current) => current === id ? null : current)
+      }, 700)
+    }
     return updated
   }
 
@@ -2165,13 +2216,11 @@ function App() {
         className={`task-card-layout${activeDraggedTask?.id === task.id ? ' dragging-placeholder' : ''}`}
         layout
         layoutId={`board-task-${task.id}`}
-        transition={motionTransitions.enter}
-        variants={motionVariants.listItem}
-        initial="initial"
-        animate="animate"
+        transition={motionTransitions.layout}
+        variants={motionVariants.boardItem}
         exit="exit"
       >
-        <TaskCard task={task} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} />
+        <TaskCard task={task} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} animateCompletedCheck={task.id === completedCheckTaskId} />
       </m.div>)}
     </AnimatePresence>
   </Column>
@@ -2210,7 +2259,7 @@ function App() {
     </m.aside>}
     <AnimatePresence mode="wait" initial={false}>
     {page === 'capture'
-      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></m.main>
+      ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></m.main>
       : page === 'projects'
         ? <ProjectsView key="projects" categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} />
         : <m.main key="board" className="board-page" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">

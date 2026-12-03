@@ -17,6 +17,9 @@ export const motionTransitions = {
   enter: { duration: motionDurations.standard, ease: motionEasings.enter },
   exit: { duration: motionDurations.quick, ease: motionEasings.exit },
   progress: { duration: motionDurations.progress, ease: motionEasings.enter },
+  layout: { type: 'spring', stiffness: 420, damping: 38, mass: 0.8 },
+  sharedLayout: { type: 'spring', stiffness: 360, damping: 34, mass: 0.85 },
+  pop: { type: 'spring', stiffness: 520, damping: 24 },
   list: { staggerChildren: 0.04 },
 }
 
@@ -67,6 +70,9 @@ export const motionVariants = {
     initial: { opacity: 0, y: 6 },
     animate: { opacity: 1, y: 0, transition: motionTransitions.enter },
     exit: { opacity: 0, y: -4, transition: motionTransitions.exit },
+  },
+  boardItem: {
+    exit: { opacity: 0, scale: 0.98, transition: motionTransitions.exit },
   },
 }
 

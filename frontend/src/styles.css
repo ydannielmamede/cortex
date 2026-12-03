@@ -49,6 +49,7 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-today-task .category-badge { justify-self: start; margin: 2px 0; }
 .home-today-task p { margin: 3px 0; }
 .home-today-task .today-task-complete { position: static; grid-column: 1; grid-row: 1 / span 5; display: grid; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: transparent; color: transparent; }
+.home-today-task .today-task-complete > span { display: grid; place-items: center; }
 .home-today-task .today-task-complete:hover { border-color: #15803d; background: #f0fdf4; color: #15803d; }
 .home-today-task .today-task-complete.completed { border-color: #15803d; background: #15803d; color: white; }
 .home-today-task .today-task-complete .ui-icon { width: 14px; height: 14px; }
@@ -185,6 +186,7 @@ textarea { min-height: 180px; resize: vertical; }
 .task-completion-toggle { display: inline-grid; flex: 0 0 22px; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #94a3b8; border-radius: 50%; background: transparent; color: transparent; cursor: pointer; }
 .task-completion-toggle:hover { border-color: #15803d; background: #f0fdf4; }
 .task-completion-toggle .ui-icon { width: 14px; height: 14px; color: transparent; stroke-width: 3; }
+.task-completion-toggle > span { display: grid; place-items: center; }
 .task-completion-toggle:hover .ui-icon,
 .task-completion-toggle:focus-visible .ui-icon { color: #15803d; }
 .task-completion-toggle.completed { border-color: #15803d; background: #15803d; color: white; }
@@ -260,8 +262,8 @@ textarea { min-height: 180px; resize: vertical; }
 .board-inline-task-form .error { margin: 4px 0 0; font-size: 12px; }
 .column-history-toggle { width: 100%; margin-top: 12px; padding: 8px 4px; border: 0; border-top: 1px solid #cbd5e1; border-radius: 0; background: transparent; color: #4f46e5; font-size: 13px; font-weight: 600; text-align: left; }
 .column-history-toggle:hover { background: #dfe5f0; }
-.task-card { position: relative; background: white; border-left: 6px solid var(--category-color, #64748b); border-radius: 9px; padding: 12px; margin-bottom: 10px; box-shadow: 0 2px 8px #0001; cursor: grab; touch-action: pan-y; transition: box-shadow 160ms ease, transform 160ms ease; }
-.task-card:hover, .task-card:focus-visible { box-shadow: 0 5px 16px #17203320; transform: translateY(-2px); }
+.task-card { position: relative; background: white; border-left: 6px solid var(--category-color, #64748b); border-radius: 9px; padding: 12px; margin-bottom: 10px; box-shadow: 0 2px 8px #0001; cursor: grab; touch-action: pan-y; transition: box-shadow 160ms ease; }
+.task-card:hover, .task-card:focus-visible { box-shadow: 0 5px 16px #17203320; }
 .task-card:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 .task-card:active { cursor: grabbing; }
 .task-card.is-dragging { visibility: hidden; }
@@ -269,6 +271,8 @@ textarea { min-height: 180px; resize: vertical; }
 .task-card-layout.dragging-placeholder::after { position: absolute; inset: 0 0 10px; border: 2px dashed #818cf8; border-radius: 9px; content: ''; pointer-events: none; }
 .task-card-drag-preview { width: min(460px, calc(100vw - 32px)); margin: 0; cursor: grabbing; box-shadow: 0 18px 36px #17203340; rotate: 1.2deg; }
 .task-card h3 { margin: 0 32px 6px 0; }
+.task-card-completed-check { display: inline-flex; margin-left: 6px; color: #16a34a; vertical-align: -2px; }
+.task-card-completed-check .ui-icon { width: 16px; height: 16px; stroke-width: 3; }
 .category-badge { display: inline-block; margin: 2px 0 8px; padding: 3px 8px; border: 1px solid var(--category-color, #64748b); border-radius: 999px; color: #172033; background: color-mix(in srgb, var(--category-color, #64748b) 14%, white); font-size: 12px; font-weight: 600; }
 .task-card p { color: #64748b; }
 .task-card .task-card-description { display: -webkit-box; overflow: hidden; margin: 0 0 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }

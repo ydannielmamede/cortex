@@ -229,18 +229,58 @@ function Column({
   id,
   title,
   children,
+  count = 0,
+  statusColor,
+  status = false,
   hiddenCount = 0,
   previousCompletedCount = 0,
   showPreviousCompleted = false,
   onTogglePreviousCompleted,
+  showDropHint = false,
+  canAddTask = false,
+  onAddTask,
 }) {
+  const [newTaskTitle, setNewTaskTitle] = useState('')
+  const [savingTask, setSavingTask] = useState(false)
+  const [error, setError] = useState('')
   const { setNodeRef, isOver } = useDroppable({ id })
+
+  async function submitTask(event) {
+    event.preventDefault()
+    const title = newTaskTitle.trim()
+    if (!title || !onAddTask) return
+    setSavingTask(true)
+    setError('')
+    try {
+      await onAddTask(title)
+      setNewTaskTitle('')
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSavingTask(false)
+    }
+  }
+
   return <section ref={setNodeRef} className={`column${isOver ? ' over' : ''}`}>
     <div className="column-heading">
-      <h2>{title}</h2>
+      <h2>{status && <span className="column-status-dot" style={{ '--status-color': statusColor }} aria-hidden="true" />}{title} · {count}</h2>
       {hiddenCount > 0 && <span className="column-hidden-count">+{hiddenCount} ocultas</span>}
     </div>
-    {children}
+    <div className="column-tasks">
+      {children}
+      {showDropHint && <div className="column-empty-drop-hint">Arraste tarefas para cá</div>}
+      {canAddTask && <form className="board-inline-task-form" onSubmit={submitTask}>
+        <input
+          aria-label="Nova tarefa; digite o título e pressione Enter"
+          maxLength={200}
+          value={newTaskTitle}
+          onChange={(event) => setNewTaskTitle(event.target.value)}
+          placeholder="+ Adicionar tarefa"
+          disabled={savingTask}
+        />
+        {error && <p className="error" role="alert">{error}</p>}
+      </form>}
+    </div>
     {previousCompletedCount > 0 && <button
       type="button"
       className="column-history-toggle"
@@ -1912,6 +1952,7 @@ function App() {
   const [groupBy, setGroupBy] = useState('status')
   const [boardScope, setBoardScope] = useState('relevant')
   const [expandedHistoryGroups, setExpandedHistoryGroups] = useState({})
+  const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
   const [summary, setSummary] = useState(null)
   const [page, setPage] = useState('capture')
   const [selectedProjectId, setSelectedProjectId] = useState(null)
@@ -1938,6 +1979,29 @@ function App() {
     const updated = await api(`/api/v1/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
     setTasks((current) => current.map((task) => task.id === id ? updated : task))
     return updated
+  }
+
+  async function addBoardTask(title) {
+    const project = projects.find((candidate) => String(candidate.id) === boardProjectId)
+    if (project) {
+      await api(`/api/v1/projects/${project.id}/tasks`, {
+        method: 'POST',
+        body: JSON.stringify({ title }),
+      })
+    } else {
+      const defaultCategory = categories[0]
+      if (!defaultCategory) throw new Error('Cadastre uma categoria antes de criar tarefas.')
+      const createdTask = await api('/api/v1/tasks', {
+        method: 'POST',
+        body: JSON.stringify({
+          title,
+          category_id: defaultCategory.id,
+          status: 'A fazer',
+        }),
+      })
+      setNewlyCreatedBoardTaskIds((current) => new Set(current).add(createdTask.id))
+    }
+    await load()
   }
 
   async function showSummary() {
@@ -1981,6 +2045,7 @@ function App() {
     const previousCompletedTasks = groupTasks.filter((task) => task.status === 'Concluído' && !isRecentlyCompleted(task, today))
     const defaultVisibleTasks = groupTasks.filter((task) => {
       if (task.status === 'Em andamento') return true
+      if (task.status === 'A fazer' && newlyCreatedBoardTaskIds.has(task.id)) return true
       if (task.status === 'Concluído') return isRecentlyCompleted(task, today)
       if (!task.due_at) return false
       const dueDate = task.due_at.slice(0, 10)
@@ -2043,7 +2108,7 @@ function App() {
       ? <m.main key="capture" className="home-view" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} /><Capture categories={categories} onSaved={load} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} onTaskCreated={load} /></m.main>
       : page === 'projects'
         ? <ProjectsView key="projects" categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} />
-        : <m.main key="board" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
+        : <m.main key="board" className="board-page" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
             <label>Mostrar<select value={boardScope} onChange={(event) => setBoardScope(event.target.value)}>
@@ -2062,10 +2127,18 @@ function App() {
                 key={group.id}
                 id={group.id}
                 title={group.title}
+                count={group.tasks.length}
+                status={groupBy === 'status'}
+                statusColor={groupBy === 'status'
+                  ? group.id === 'A fazer' ? '#64748b' : group.id === 'Em andamento' ? '#6366f1' : '#22c55e'
+                  : undefined}
                 hiddenCount={group.hiddenCount}
                 previousCompletedCount={group.previousCompletedCount}
                 showPreviousCompleted={group.showPreviousCompleted}
                 onTogglePreviousCompleted={group.onTogglePreviousCompleted}
+                showDropHint={group.tasks.length === 0}
+                canAddTask={groupBy === 'status' && group.id === 'A fazer'}
+                onAddTask={addBoardTask}
               >
                 <AnimatePresence initial={false}>
                   {group.tasks.map((task) => <m.div key={task.id} className="task-card-layout" layout layoutId={`board-task-${task.id}`} transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">

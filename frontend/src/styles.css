@@ -225,17 +225,21 @@ textarea { min-height: 180px; resize: vertical; }
 .project-action-button.primary, .project-dialog-form button { background: #eef2ff; color: #3730a3; }
 .project-action-button.primary:hover, .project-dialog-form button:hover { background: #e0e7ff; }
 .project-dialog-form .project-archive-button { background: #f1f5f9; color: #334155; }
-.project-list-tabs { display: flex; gap: 8px; }
+.project-list-toolbar { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 12px; }
+.project-list-tabs { display: flex; flex: 0 0 auto; gap: 8px; }
 .project-list-tabs button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #334155; padding: 8px 14px; cursor: pointer; }
 .project-list-tabs button span { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 12px; text-align: center; }
 .project-list-tabs button.active { border-color: #4f46e5; background: #eef2ff; color: #3730a3; font-weight: 600; }
 .project-list-tabs button.active span { background: #dbeafe; color: #3730a3; }
-.project-list-filters { display: flex; align-items: end; gap: 12px; }
-.project-list-filters label { display: grid; min-width: 0; gap: 5px; color: #475569; font-size: 13px; font-weight: 600; }
-.project-list-filters .project-search-label { flex: 1; }
-.project-list-filters input,
-.project-list-filters select { min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #172033; font-size: 14px; }
-.project-list-filters select { min-width: 190px; }
+.project-search { display: flex; width: min(100%, 300px); min-width: 180px; height: 38px; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #64748b; }
+.project-search .ui-icon { width: 16px; height: 16px; }
+.project-search input { width: 100%; min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: #172033; font-size: 13px; }
+.project-search input:focus-visible { outline: 0; }
+.project-search:focus-within { outline: 2px solid #6366f1; outline-offset: 2px; }
+.project-category-filters { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
+.project-category-filter { min-height: 28px; padding: 3px 9px; border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #475569; font-size: 12px; font-weight: 600; }
+.project-category-filter.category-badge { margin: 0; }
+.project-category-filter.active { border-color: #4f46e5; background: #eef2ff; color: #3730a3; }
 .project-dialog-fields, .project-dialog-form { display: grid; gap: 14px; margin-top: 20px; }
 .project-dialog-fields label, .project-dialog-form label { display: grid; gap: 6px; font-weight: 600; }
 .project-dialog-form input, .project-dialog-form select, .project-dialog-fields select { font-weight: 400; }
@@ -487,8 +491,8 @@ textarea { min-height: 180px; resize: vertical; }
 @media (max-width: 760px) {
   .app header { position: static; }
   .page-container { padding-right: 16px; padding-left: 16px; }
-  .project-list-filters { align-items: stretch; flex-direction: column; }
-  .project-list-filters select { min-width: 0; }
+  .project-list-toolbar { flex-wrap: wrap; }
+  .project-search { width: 100%; min-width: 0; }
   .app-header-content { align-items: stretch; flex-direction: column; gap: 10px; }
   .app nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .app nav button { width: 100%; padding: 9px 8px; }
@@ -636,9 +640,10 @@ textarea { min-height: 180px; resize: vertical; }
   .project-list-tabs button span { background: #334155; color: #cbd5e1; }
   .project-list-tabs button.active { border-color: #818cf8; background: #312e81; color: #e0e7ff; }
   .project-list-tabs button.active span { background: #3730a3; color: #e0e7ff; }
-  .project-list-filters label { color: #cbd5e1; }
-  .project-list-filters input,
-  .project-list-filters select { border-color: #475569; background: #1e293b; color: #e2e8f0; }
+  .project-search { border-color: #475569; background: #1e293b; color: #94a3b8; }
+  .project-search input { color: #e2e8f0; }
+  .project-category-filter { border-color: #475569; background: #1e293b; color: #cbd5e1; }
+  .project-category-filter.active { border-color: #818cf8; background: #312e81; color: #e0e7ff; }
   .project-not-found p { color: #cbd5e1; }
   .home-projects-heading p,
   .home-today-heading p,

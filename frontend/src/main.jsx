@@ -33,6 +33,7 @@ import {
   Play,
   Plus,
   Rocket,
+  Search,
   Settings,
   Sparkles,
   Timer,
@@ -1532,13 +1533,26 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
 
   return <m.main className="projects-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={openCreateProject}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
-    <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
-      <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => onShowArchivedChange(false)}>Ativos <span>{activeProjectCount}</span></button>
-      <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => onShowArchivedChange(true)}>Arquivados <span>{archivedProjectCount}</span></button>
+    <div className="project-list-toolbar">
+      <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
+        <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => onShowArchivedChange(false)}>Ativos <span>{activeProjectCount}</span></button>
+        <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => onShowArchivedChange(true)}>Arquivados <span>{archivedProjectCount}</span></button>
+      </div>
+      {showProjectFilters && <label className="project-search">
+        <Search className="ui-icon" aria-hidden="true" />
+        <input type="search" aria-label="Buscar projetos por nome ou descrição" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Buscar projetos" />
+      </label>}
     </div>
-    {showProjectFilters && <div className="project-list-filters">
-      <label className="project-search-label">Buscar projetos<input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Buscar por nome ou descrição" /></label>
-      <label>Categoria<select value={filterCategoryId} onChange={(event) => setFilterCategoryId(event.target.value)}><option value="">Todas as categorias</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+    {showProjectFilters && <div className="project-category-filters" role="group" aria-label="Filtrar projetos por categoria">
+      <button type="button" className={`project-category-filter${filterCategoryId ? '' : ' active'}`} aria-pressed={!filterCategoryId} onClick={() => setFilterCategoryId('')}>Todas</button>
+      {categories.map((category) => <button
+        key={category.id}
+        type="button"
+        className={`category-badge project-category-filter${filterCategoryId === String(category.id) ? ' active' : ''}`}
+        style={{ '--category-color': category.color }}
+        aria-pressed={filterCategoryId === String(category.id)}
+        onClick={() => setFilterCategoryId((current) => current === String(category.id) ? '' : String(category.id))}
+      >{category.name}</button>)}
     </div>}
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0

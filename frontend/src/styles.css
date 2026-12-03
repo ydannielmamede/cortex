@@ -87,7 +87,7 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-project-card-add-task { align-self: flex-start; padding: 5px 0; border: 0; background: transparent; color: #4f46e5; font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .home-project-card-add-task:hover { color: #3730a3; text-decoration: underline; }
 .home-project-card-add-task:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
-.home-project-card-description { display: -webkit-box; overflow: hidden; color: #334155; font-size: 14px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.home-project-card-description { display: -webkit-box; overflow: hidden; color: #334155; font-size: 14px; line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .project-next-task { display: block; min-width: 0; overflow: hidden; color: #334155; font-size: 13px; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
 .home-project-card-next-task { width: 100%; }
 .home-project-card-footer { display: grid; width: 100%; gap: 6px; margin-top: auto; color: #334155; font-size: 13px; }
@@ -151,7 +151,7 @@ textarea { min-height: 180px; resize: vertical; }
 .project-summary-card-progress-fill { display: block; width: 100%; height: 100%; border-radius: inherit; background: var(--category-color, #4f46e5); transform-origin: left center; transition: transform 220ms ease; }
 .project-summary-card.is-completed .project-summary-card-progress-fill { background: #16a34a; }
 .project-summary-card-footer { display: grid; min-width: 0; gap: 7px; padding: 0 14px 12px; }
-.project-summary-next-task { display: -webkit-box; overflow: hidden; color: #334155; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.project-summary-next-task { display: -webkit-box; overflow: hidden; color: #334155; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .project-summary-next-task strong { font-weight: 700; }
 .project-summary-next-label { color: #64748b; font-size: 12px; }
 .project-summary-next-task.overdue { color: #991b1b; }
@@ -174,7 +174,7 @@ textarea { min-height: 180px; resize: vertical; }
 .project-detail-card .project-heading { min-width: 0; align-items: flex-start; }
 .project-heading h2 { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; }
 .project-category-icon { color: var(--category-color, #64748b); }
-.project-title { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.project-title { display: -webkit-box; overflow: hidden; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .project-category-badge { flex: 0 0 auto; margin: 0 0 0 2px; white-space: nowrap; }
 .project-directory-heading .ui-icon,
 .project-section-heading .icon-text .ui-icon,
@@ -347,7 +347,7 @@ textarea { min-height: 180px; resize: vertical; }
 .category-badge .ui-icon { width: 13px; height: 13px; flex: 0 0 auto; color: var(--category-color, #64748b); }
 .category-badge > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .task-card p { color: #64748b; }
-.task-card .task-card-description { display: -webkit-box; overflow: hidden; margin: 0 0 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.task-card .task-card-description { display: -webkit-box; overflow: hidden; margin: 0 0 8px; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .task-card-meta { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 6px 9px; color: #64748b; font-size: 12px; }
 .task-card-deadline { font-weight: 600; }
 .task-card-deadline.overdue { color: #b91c1c; }

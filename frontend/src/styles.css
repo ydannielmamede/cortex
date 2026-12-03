@@ -127,6 +127,9 @@ textarea { min-height: 180px; resize: vertical; }
 .project-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .project-summary-card { min-width: 0; min-height: 148px; border: 1px solid #dde3ef; border-left: 5px solid var(--category-color, #64748b); border-radius: 12px; background: white; transition: border-color 160ms ease, box-shadow 160ms ease; }
 .project-summary-card:hover { border-color: var(--category-color, #4f46e5); box-shadow: 0 3px 12px #17203312; }
+.project-summary-card.is-completed { opacity: 0.68; }
+.project-summary-card.is-completed:hover,
+.project-summary-card.is-completed:focus-within { opacity: 0.86; }
 .project-summary-card-open { display: flex; width: 100%; height: 100%; min-width: 0; flex-direction: column; align-items: stretch; gap: 10px; padding: 14px; border: 0; border-radius: inherit; background: transparent; color: inherit; text-align: left; }
 .project-summary-card-open:focus-visible { outline-offset: -3px; }
 .project-summary-card-top { display: flex; min-width: 0; align-items: center; gap: 8px; }
@@ -136,7 +139,11 @@ textarea { min-height: 180px; resize: vertical; }
 .project-summary-progress-fill { fill: none; stroke-width: 4; }
 .project-summary-progress-track { stroke: #e2e8f0; }
 .project-summary-progress-fill { stroke: var(--category-color, #4f46e5); stroke-linecap: round; }
-.project-summary-progress > span { position: relative; }
+.project-summary-card.is-completed .project-summary-progress-fill { stroke: #16a34a; }
+.project-summary-progress-center { position: relative; }
+.project-summary-progress-center.completed { display: grid; width: 20px; height: 20px; place-items: center; border-radius: 50%; background: #16a34a; color: white; }
+.project-summary-progress-center .ui-icon { width: 15px; height: 15px; stroke-width: 3; }
+.project-summary-progress-center.completed .ui-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); }
 .project-summary-card .project-category-badge { max-width: 100%; overflow: hidden; margin: 0; text-overflow: ellipsis; }
 .project-overdue-count { min-width: 0; margin-left: auto; padding: 4px 7px; border-radius: 999px; background: #fee2e2; color: #b91c1c; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .project-summary-title { display: -webkit-box; overflow: hidden; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -569,6 +576,8 @@ textarea { min-height: 180px; resize: vertical; }
   .project-dialog-form button:hover { background: #3730a3; }
   .project-summary-progress { color: #e2e8f0; }
   .project-summary-progress-track { stroke: #334155; }
+  .project-summary-card.is-completed .project-summary-progress-fill { stroke: #4ade80; }
+  .project-summary-progress-center.completed { background: #16a34a; color: white; }
   .project-overdue-count { color: #fca5a5; background: #3f1d24; }
   .project-summary-next-task { color: #cbd5e1; }
   .project-back-button { color: #c7d2fe; }

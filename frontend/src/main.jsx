@@ -1063,16 +1063,55 @@ function getProjectTasks(project) {
   ]
 }
 
-function ProjectSummaryCard({ project, onOpenProject }) {
+function getProjectSummary(project, today) {
   const projectTasks = getProjectTasks(project)
   const completedTasks = projectTasks.filter((task) => task.status === 'Concluído').length
   const taskCount = projectTasks.length
-  const progress = taskCount ? completedTasks / taskCount : 0
-  const today = localDateToday()
+  const completed = taskCount > 0 && completedTasks === taskCount
   const overdueCount = projectTasks.filter((task) => (
     task.status !== 'Concluído' && task.due_at && task.due_at.slice(0, 10) < today
   )).length
   const nextTask = getNextProjectTask(projectTasks)
+  return {
+    completedTasks,
+    taskCount,
+    completed,
+    overdueCount,
+    nextTask,
+    nextDueAt: nextTask?.due_at || null,
+  }
+}
+
+function sortProjectSummaries(projects) {
+  const today = localDateToday()
+  return projects
+    .map((project, index) => ({ project, index, summary: getProjectSummary(project, today) }))
+    .sort((left, right) => {
+      function priority({ summary }) {
+        if (summary.completed) return 4
+        if (summary.overdueCount > 0) return 0
+        if (summary.taskCount === 0) return 3
+        return summary.nextDueAt ? 1 : 2
+      }
+
+      const priorityDifference = priority(left) - priority(right)
+      if (priorityDifference) return priorityDifference
+      if (left.summary.nextDueAt && right.summary.nextDueAt) {
+        const dueDateDifference = left.summary.nextDueAt.localeCompare(right.summary.nextDueAt)
+        if (dueDateDifference) return dueDateDifference
+      } else if (left.summary.nextDueAt) {
+        return -1
+      } else if (right.summary.nextDueAt) {
+        return 1
+      }
+      return left.index - right.index
+    })
+    .map(({ project }) => project)
+}
+
+function ProjectSummaryCard({ project, onOpenProject }) {
+  const { completedTasks, taskCount, completed, overdueCount, nextTask } = getProjectSummary(project, localDateToday())
+  const progress = taskCount ? completedTasks / taskCount : 0
   const nextTaskDeadline = nextTask?.due_at
     ? format(new Date(`${nextTask.due_at.slice(0, 10)}T12:00:00`), 'EEE d MMM', { locale: ptBR }).replace(/\.$/, '')
     : null
@@ -1084,7 +1123,7 @@ function ProjectSummaryCard({ project, onOpenProject }) {
     initial="initial"
     animate="animate"
     exit="exit"
-    className="project-summary-card"
+    className={`project-summary-card${completed ? ' is-completed' : ''}`}
     style={{ '--category-color': project.category.color }}
   >
     <button
@@ -1111,14 +1150,16 @@ function ProjectSummaryCard({ project, onOpenProject }) {
               cy="21"
               r="17"
               pathLength="100"
-              strokeDasharray="100"
-              strokeDashoffset={100 - progress * 100}
+              strokeDasharray={completed ? undefined : '100'}
+              strokeDashoffset={completed ? undefined : 100 - progress * 100}
             />
           </svg>
-          <span>{completedTasks}/{taskCount}</span>
+          <span className={completed ? 'project-summary-progress-center completed' : 'project-summary-progress-center'}>
+            {completed ? <Check className="ui-icon" aria-label="Concluído" /> : `${completedTasks}/${taskCount}`}
+          </span>
         </span>
         <span className="category-badge project-category-badge">{project.category.name}</span>
-        <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>
+        {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
       </span>
       <strong className="project-summary-title">{project.title}</strong>
       <span className="project-summary-next-task">
@@ -1312,7 +1353,7 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
   const [categoryId, setCategoryId] = useState('')
   const [error, setError] = useState('')
 
-  const visibleProjects = projects.filter((project) => project.is_archived === showArchived)
+  const visibleProjects = sortProjectSummaries(projects.filter((project) => project.is_archived === showArchived))
 
   async function createProject(event) {
     event.preventDefault()

@@ -56,6 +56,15 @@ const ESTIMATED_TIME_OPTIONS = [
   { value: '60', label: '1 h' },
   { value: '120', label: '2 h' },
 ]
+const REPEAT_MODE_OPTIONS = [
+  { value: 'none', label: 'Não repetir' },
+  { value: 'daily', label: 'Todo dia' },
+  { value: 'weekdays', label: 'Todo dia útil' },
+  { value: 'selected_weekdays', label: 'Dias da semana escolhidos' },
+  { value: 'weekly', label: 'Toda semana' },
+  { value: 'monthly', label: 'Todo mês' },
+  { value: 'every_n_days', label: 'A cada N dias' },
+]
 
 const ICON_TONES = new Map([
   [Archive, 'amber'],
@@ -1006,6 +1015,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
   const [estimatedMinutes, setEstimatedMinutes] = useState(task.estimated_minutes ? String(task.estimated_minutes) : '')
   const [subtasks, setSubtasks] = useState(() => (task.subtasks || []).map((subtask) => ({ ...subtask, key: `existing-${subtask.id}` })))
   const [repeatMode, setRepeatMode] = useState('none')
+  const [recurrenceExpanded, setRecurrenceExpanded] = useState(false)
   const [repeatInterval, setRepeatInterval] = useState('1')
   const [repeatWeekdays, setRepeatWeekdays] = useState([])
   const [repeatStartDate, setRepeatStartDate] = useState(task.due_at?.slice(0, 10) || localDateToday())
@@ -1136,6 +1146,7 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
     || subtasksChanged
     || recurrenceChanged
   const selectedDirectoryName = project.directories.find((directory) => String(directory.id) === directoryId)?.name
+  const repeatModeLabel = REPEAT_MODE_OPTIONS.find((option) => option.value === repeatMode)?.label || 'Não repetir'
   const dueDateShortcuts = [
     { label: 'Hoje', date: localDateToday() },
     { label: 'Amanhã', date: format(addDays(new Date(), 1), 'yyyy-MM-dd') },
@@ -1293,8 +1304,8 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
           allowEmpty
         />
       </div>
-      <fieldset className="project-task-editor-fieldset">
-        <legend>Prazo</legend>
+      <section className="project-task-editor-section" aria-labelledby={`${formId}-due-heading`}>
+        <h3 id={`${formId}-due-heading`} className="project-task-editor-section-title">Prazo</h3>
         <div className="project-due-date-shortcuts" role="group" aria-label="Atalhos de prazo">
           {dueDateShortcuts.map((shortcut) => <button
             key={shortcut.label}
@@ -1308,10 +1319,10 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
           <label>Data<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} /></label>
           <label>Hora<input type="time" value={dueTime} onChange={(event) => setDueTime(event.target.value)} disabled={!dueDate} /></label>
         </div>
-      </fieldset>
+      </section>
       <label>Descrição ou notas<textarea rows="4" value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-      <fieldset className="project-task-editor-fieldset">
-        <legend>Checklist</legend>
+      <section className="project-task-editor-section" aria-labelledby={`${formId}-checklist-heading`}>
+        <h3 id={`${formId}-checklist-heading`} className="project-task-editor-section-title">Checklist</h3>
         <div className="project-subtask-editor-list">
           {subtasks.map((subtask) => <div className="project-subtask-editor-row" key={subtask.key}>
             <input type="checkbox" aria-label={`Marcar ${subtask.title || 'subtarefa'} como concluída`} checked={subtask.completed} onChange={(event) => updateSubtask(subtask.key, { completed: event.target.checked })} />
@@ -1320,20 +1331,25 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
           </div>)}
         </div>
         <button type="button" className="project-task-add-subtask" onClick={addSubtask}><IconText icon={Plus}> Adicionar item</IconText></button>
-      </fieldset>
-      <fieldset className="project-task-editor-fieldset">
-        <legend>Repetição</legend>
-        {loadingRecurrence
-          ? <p role="status">Carregando regra de repetição...</p>
-          : <>
+      </section>
+      <section className="project-task-editor-section project-task-recurrence" aria-label="Repetição">
+        <button
+          type="button"
+          className="project-task-recurrence-toggle"
+          aria-expanded={recurrenceExpanded}
+          aria-controls={`${formId}-recurrence-options`}
+          disabled={loadingRecurrence || recurrenceLoadFailed}
+          onClick={() => setRecurrenceExpanded((expanded) => !expanded)}
+        >
+          <span><strong>Repetir:</strong> {loadingRecurrence ? 'Carregando...' : recurrenceLoadFailed ? 'Indisponível' : repeatModeLabel}</span>
+          <ChevronDown className={`ui-icon disclosure-arrow${recurrenceExpanded ? ' expanded' : ''}`} aria-hidden="true" />
+        </button>
+        {recurrenceExpanded && <div id={`${formId}-recurrence-options`} className="project-task-recurrence-options">
+          {loadingRecurrence
+            ? <p role="status">Carregando regra de repetição...</p>
+            : <>
             <label>Frequência<select value={repeatMode} onChange={(event) => setRepeatMode(event.target.value)}>
-              <option value="none">Não repetir</option>
-              <option value="daily">Todo dia</option>
-              <option value="weekdays">Todo dia útil</option>
-              <option value="selected_weekdays">Dias da semana escolhidos</option>
-              <option value="weekly">Toda semana</option>
-              <option value="monthly">Todo mês</option>
-              <option value="every_n_days">A cada N dias</option>
+              {REPEAT_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
             </select></label>
             {repeatMode === 'selected_weekdays' && <div className="project-weekday-picker" aria-label="Dias da semana">
               {WEEKDAYS.map((day) => <label key={day.value}><input type="checkbox" checked={repeatWeekdays.includes(day.value)} onChange={() => toggleWeekday(day.value)} />{day.label}</label>)}
@@ -1345,7 +1361,8 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
               <label>Termina em (opcional)<input type="date" min={repeatStartDate} value={repeatEndDate} onChange={(event) => setRepeatEndDate(event.target.value)} /></label>
             </div>}
           </>}
-      </fieldset>
+        </div>}
+      </section>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="project-task-editor-actions">
         <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deleting || saving || transitioningStatus}>

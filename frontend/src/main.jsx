@@ -1056,31 +1056,92 @@ function ProjectTaskForm({ projectId, directoryId = null, buttonLabel = 'Adicion
   ><IconText icon={Plus}> {buttonLabel}</IconText></button>
 }
 
-function ProjectCard({ project, onRefresh, expandOnMount = false }) {
-  const projectCardRef = useRef(null)
+function getProjectTasks(project) {
+  return [
+    ...project.tasks,
+    ...project.directories.flatMap((directory) => directory.tasks),
+  ]
+}
+
+function ProjectSummaryCard({ project, onOpenProject }) {
+  const projectTasks = getProjectTasks(project)
+  const completedTasks = projectTasks.filter((task) => task.status === 'Concluído').length
+  const taskCount = projectTasks.length
+  const progress = taskCount ? completedTasks / taskCount : 0
+  const today = localDateToday()
+  const overdueCount = projectTasks.filter((task) => (
+    task.status !== 'Concluído' && task.due_at && task.due_at.slice(0, 10) < today
+  )).length
+  const nextTask = getNextProjectTask(projectTasks)
+  const nextTaskDeadline = nextTask?.due_at
+    ? format(new Date(`${nextTask.due_at.slice(0, 10)}T12:00:00`), 'EEE d MMM', { locale: ptBR }).replace(/\.$/, '')
+    : null
+
+  return <m.article
+    layout
+    transition={motionTransitions.enter}
+    variants={motionVariants.listItem}
+    initial="initial"
+    animate="animate"
+    exit="exit"
+    className="project-summary-card"
+    style={{ '--category-color': project.category.color }}
+  >
+    <button
+      type="button"
+      className="project-summary-card-open"
+      onClick={() => onOpenProject(project.id)}
+      aria-label={`Abrir projeto ${project.title}`}
+    >
+      <span className="project-summary-card-top">
+        <span
+          className="project-summary-progress"
+          role="progressbar"
+          aria-label={`Tarefas concluídas de ${project.title}`}
+          aria-valuemin={0}
+          aria-valuemax={taskCount || 1}
+          aria-valuenow={completedTasks}
+          aria-valuetext={`${completedTasks} de ${taskCount} tarefas concluídas`}
+        >
+          <svg viewBox="0 0 42 42" aria-hidden="true">
+            <circle className="project-summary-progress-track" cx="21" cy="21" r="17" />
+            <circle
+              className="project-summary-progress-fill"
+              cx="21"
+              cy="21"
+              r="17"
+              pathLength="100"
+              strokeDasharray="100"
+              strokeDashoffset={100 - progress * 100}
+            />
+          </svg>
+          <span>{completedTasks}/{taskCount}</span>
+        </span>
+        <span className="category-badge project-category-badge">{project.category.name}</span>
+        <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>
+      </span>
+      <strong className="project-summary-title">{project.title}</strong>
+      <span className="project-summary-next-task">
+        {nextTask
+          ? <>{nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}</>
+          : taskCount ? 'Todas as tarefas concluídas' : 'Nenhuma tarefa cadastrada'}
+      </span>
+    </button>
+  </m.article>
+}
+
+function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const projectMenuRef = useRef(null)
-  const shouldReduceMotion = useReducedMotion()
   const [directoryName, setDirectoryName] = useState('')
   const [expandedDirectories, setExpandedDirectories] = useState(() => (
-    expandOnMount
-      ? Object.fromEntries(project.directories.map((directory) => [directory.id, true]))
-      : {}
+    Object.fromEntries(project.directories.map((directory) => [directory.id, true]))
   ))
-  const [projectExpanded, setProjectExpanded] = useState(expandOnMount)
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
   const [deletingProject, setDeletingProject] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
   const [error, setError] = useState('')
-
-  useEffect(() => {
-    if (!expandOnMount || !projectCardRef.current) return
-    projectCardRef.current.scrollIntoView({
-      behavior: shouldReduceMotion ? 'auto' : 'smooth',
-      block: 'start',
-    })
-  }, [expandOnMount, shouldReduceMotion])
 
   useEffect(() => {
     if (!projectMenuOpen) return
@@ -1098,11 +1159,6 @@ function ProjectCard({ project, onRefresh, expandOnMount = false }) {
       document.removeEventListener('keydown', closeMenu)
     }
   }, [projectMenuOpen])
-
-  function toggleProjectFromCard(event) {
-    if (event.target.closest('button, input, select, textarea, a, [role="dialog"], .project-content')) return
-    setProjectExpanded((expanded) => !expanded)
-  }
 
   async function saveProjectStatus(event) {
     event.preventDefault()
@@ -1137,6 +1193,7 @@ function ProjectCard({ project, onRefresh, expandOnMount = false }) {
     try {
       await api(`/api/v1/projects/${project.id}`, { method: 'DELETE' })
       await onRefresh()
+      onProjectDeleted()
     } catch (requestError) {
       setError(requestError.message)
       setDeletingProject(false)
@@ -1163,20 +1220,17 @@ function ProjectCard({ project, onRefresh, expandOnMount = false }) {
     }
   }
 
-  const projectTasks = [
-    ...project.tasks,
-    ...project.directories.flatMap((directory) => directory.tasks),
-  ]
+  const projectTasks = getProjectTasks(project)
   const completedTasks = projectTasks.filter((task) => task.status === 'Concluído').length
   const taskCount = projectTasks.length
   const progress = taskCount ? completedTasks / taskCount : 0
   const projectComplete = taskCount > 0 && completedTasks === taskCount
   const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
 
-  return <m.article ref={projectCardRef} className="project-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit" style={{ '--category-color': project.category.color }} onClick={toggleProjectFromCard}>
+  return <m.article className="project-detail-card" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" style={{ '--category-color': project.category.color }}>
     <div className="project-heading">
       <div>
-        <h2><button type="button" className="expand-task-button project-collapse-toggle" aria-label={`${projectExpanded ? 'Recolher' : 'Expandir'} projeto ${project.title}`} aria-expanded={projectExpanded} aria-controls={`project-content-${project.id}`} onClick={() => setProjectExpanded((expanded) => !expanded)}><ChevronRight className={`ui-icon icon-tone-amber disclosure-arrow${projectExpanded ? ' expanded' : ''}`} aria-hidden="true" /></button><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><span className="category-badge project-category-badge">{project.category.name}</span></h2>
+        <h2><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><span className="category-badge project-category-badge">{project.category.name}</span></h2>
         {project.description && <p>{project.description}</p>}
       </div>
       <div className="project-actions-menu" ref={projectMenuRef}>
@@ -1212,7 +1266,7 @@ function ProjectCard({ project, onRefresh, expandOnMount = false }) {
         <m.span className="project-progress-fill" initial={{ scaleX: 0 }} animate={{ scaleX: progress }} transition={motionTransitions.progress} />
       </span>
     </div>
-    <div id={`project-content-${project.id}`} className="project-content" hidden={!projectExpanded}>
+    <div id={`project-content-${project.id}`} className="project-content">
       <div className="project-content-actions">
         <button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Nova seção</IconText></button>
         <ProjectTaskForm projectId={project.id} />
@@ -1251,8 +1305,7 @@ function ProjectCard({ project, onRefresh, expandOnMount = false }) {
   </m.article>
 }
 
-function ProjectsView({ projects, categories, onTasksChanged, selectedProjectId, onProjectSelectionHandled }) {
-  const [showArchived, setShowArchived] = useState(false)
+function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, showArchived, onShowArchivedChange }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
@@ -1260,12 +1313,6 @@ function ProjectsView({ projects, categories, onTasksChanged, selectedProjectId,
   const [error, setError] = useState('')
 
   const visibleProjects = projects.filter((project) => project.is_archived === showArchived)
-
-  useEffect(() => {
-    if (selectedProjectId !== null && visibleProjects.some((project) => project.id === selectedProjectId)) {
-      onProjectSelectionHandled()
-    }
-  }, [visibleProjects, selectedProjectId, onProjectSelectionHandled])
 
   async function createProject(event) {
     event.preventDefault()
@@ -1292,13 +1339,13 @@ function ProjectsView({ projects, categories, onTasksChanged, selectedProjectId,
   return <m.main className="projects-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={() => { setError(''); setDialogOpen(true) }}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
-      <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => setShowArchived(false)}>Ativos</button>
-      <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => setShowArchived(true)}>Arquivados</button>
+      <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => onShowArchivedChange(false)}>Ativos</button>
+      <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => onShowArchivedChange(true)}>Arquivados</button>
     </div>
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
       ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
-      : <LazyMotion features={loadLayoutFeatures}><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectCard key={project.id} project={project} onRefresh={onTasksChanged} expandOnMount={project.id === selectedProjectId} />)}</AnimatePresence></LazyMotion>}
+      : <LazyMotion features={loadLayoutFeatures}><div className="project-summary-grid"><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectSummaryCard key={project.id} project={project} onOpenProject={onOpenProject} />)}</AnimatePresence></div></LazyMotion>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
@@ -1311,12 +1358,39 @@ function ProjectsView({ projects, categories, onTasksChanged, selectedProjectId,
   </m.main>
 }
 
+function ProjectDetailPage({ project, onBack, onRefresh, loading }) {
+  return <m.main className="project-detail-page page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
+    <button type="button" className="project-back-button" onClick={onBack}>
+      <ChevronLeft className="ui-icon" aria-hidden="true" /> Voltar aos projetos
+    </button>
+    {loading
+      ? <p>Carregando projeto...</p>
+      : project
+        ? <ProjectDetail project={project} onRefresh={onRefresh} onProjectDeleted={onBack} />
+      : <section className="project-not-found">
+        <h1>Projeto não encontrado</h1>
+        <p>Este projeto pode ter sido excluído ou não está disponível.</p>
+        <button type="button" className="project-action-button primary" onClick={onBack}>Voltar aos projetos</button>
+      </section>}
+  </m.main>
+}
+
+function routeFromPathname(pathname) {
+  if (pathname === '/quadro') return { page: 'board', projectId: null }
+  if (pathname === '/projetos' || pathname === '/projetos/') return { page: 'projects', projectId: null }
+  const projectMatch = pathname.match(/^\/projetos\/(\d+)\/?$/)
+  if (projectMatch) return { page: 'project', projectId: Number(projectMatch[1]) }
+  return { page: 'capture', projectId: null }
+}
+
 function App() {
   const [authenticated, setAuthenticated] = useState(null)
   const [tasks, setTasks] = useState([])
   const [categories, setCategories] = useState([])
   const [projects, setProjects] = useState([])
   const [projectContexts, setProjectContexts] = useState([])
+  const [projectDataLoaded, setProjectDataLoaded] = useState(false)
+  const [showArchivedProjects, setShowArchivedProjects] = useState(false)
   const [groupBy, setGroupBy] = useState('status')
   const [boardScope, setBoardScope] = useState('relevant')
   const [expandedHistoryGroups, setExpandedHistoryGroups] = useState({})
@@ -1324,8 +1398,8 @@ function App() {
   const [completedCheckTaskId, setCompletedCheckTaskId] = useState(null)
   const [activeDraggedTask, setActiveDraggedTask] = useState(null)
   const [summary, setSummary] = useState(null)
-  const [page, setPage] = useState('capture')
-  const [selectedProjectId, setSelectedProjectId] = useState(null)
+  const [route, setRoute] = useState(() => routeFromPathname(window.location.pathname))
+  const { page, projectId } = route
   const [boardProjectId, setBoardProjectId] = useState('')
   const taskCompletionHandlerRef = useRef(null)
   const captureInputRef = useRef(null)
@@ -1339,13 +1413,26 @@ function App() {
     })
   }, [])
 
+  const navigateTo = useCallback((pathname) => {
+    window.history.pushState({}, '', pathname)
+    setRoute(routeFromPathname(window.location.pathname))
+  }, [])
+
+  useEffect(() => {
+    function syncRouteWithHistory() {
+      setRoute(routeFromPathname(window.location.pathname))
+    }
+    window.addEventListener('popstate', syncRouteWithHistory)
+    return () => window.removeEventListener('popstate', syncRouteWithHistory)
+  }, [])
+
   useEffect(() => {
     function handleGlobalShortcut(event) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
       if (document.querySelector('[role="dialog"]')) return
       event.preventDefault()
       captureFocusPendingRef.current = true
-      setPage('capture')
+      navigateTo('/')
       if (page === 'capture') {
         requestAnimationFrame(() => {
           captureInputRef.current?.focus()
@@ -1355,7 +1442,7 @@ function App() {
     }
     window.addEventListener('keydown', handleGlobalShortcut)
     return () => window.removeEventListener('keydown', handleGlobalShortcut)
-  }, [page])
+  }, [navigateTo, page])
 
   async function load() {
     const [taskData, categoryData, projectData, archivedProjectData] = await Promise.all([
@@ -1368,6 +1455,7 @@ function App() {
     setCategories(categoryData)
     setProjects(projectData)
     setProjectContexts([...projectData, ...archivedProjectData])
+    setProjectDataLoaded(true)
   }
 
   useEffect(() => {
@@ -1430,8 +1518,7 @@ function App() {
   )
 
   function openProject(projectId) {
-    setSelectedProjectId(projectId)
-    setPage('projects')
+    navigateTo(`/projetos/${projectId}`)
   }
 
   if (authenticated === null) return <main>Carregando...</main>
@@ -1556,16 +1643,16 @@ function App() {
         <strong><IconText icon={Brain}> Cortex</IconText></strong>
         <LazyMotion features={loadLayoutFeatures}>
           <nav aria-label="Navegação principal">
-            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('capture') }}>
+            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/') }}>
               {page === 'capture' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
             </m.button>
-            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setBoardProjectId(''); setPage('board') }}>
+            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/quadro') }}>
               {page === 'board' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={LayoutDashboard}> Quadro</IconText></span>
             </m.button>
-            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'projects' ? 'active' : ''} aria-current={page === 'projects' ? 'page' : undefined} onClick={() => { setSelectedProjectId(null); setPage('projects') }}>
-              {page === 'projects' && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
+            <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} className={page === 'projects' || page === 'project' ? 'active' : ''} aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => navigateTo('/projetos')}>
+              {(page === 'projects' || page === 'project') && <m.span className="nav-active-indicator" layoutId="active-nav-tab" transition={motionTransitions.indicator} aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={FolderKanban}> Projetos</IconText></span>
             </m.button>
             <m.button whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.97 }} transition={motionTransitions.button} onClick={showSummary}><span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span></m.button>
@@ -1582,12 +1669,14 @@ function App() {
       <p><IconText icon={Flame}> Alta prioridade:</IconText> <AnimatedCount value={summary.high_priority} /></p>
       <p><IconText icon={Timer}> Tempo hoje:</IconText> <AnimatedCount value={summary.estimated_minutes_today} /> min</p>
     </m.aside>}
-    <AnimatePresence mode="wait" initial={false}>
-    {page === 'capture'
-      ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
-      : page === 'projects'
-        ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} selectedProjectId={selectedProjectId} onProjectSelectionHandled={() => setSelectedProjectId(null)} />
-        : <m.main key="board" className="board-page page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
+    {page === 'project'
+      ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
+      : <AnimatePresence mode="wait" initial={false}>
+        {page === 'capture'
+          ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
+          : page === 'projects'
+            ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
+            : <m.main key="board" className="board-page page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
             <div className="board-filters">
@@ -1641,7 +1730,7 @@ function App() {
             </DndContext>
           </LazyMotion>
         </m.main>}
-    </AnimatePresence>
+      </AnimatePresence>}
   </div>
   </TaskEditorProvider>
 }

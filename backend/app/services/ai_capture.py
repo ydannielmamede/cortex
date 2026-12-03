@@ -39,6 +39,11 @@ def extract_json_object(text: str) -> dict:
 
 def validate_ai_response(text: str) -> AIResponse:
     parsed = extract_json_object(text)
+    tasks = parsed.get("tasks")
+    if isinstance(tasks, list):
+        for task in tasks:
+            if isinstance(task, dict) and task.get("estimated_minutes") is None:
+                task["estimated_minutes"] = 0
     try:
         return AIResponse.model_validate(parsed)
     except ValidationError as error:
@@ -71,6 +76,7 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "tarefas, devolva-o em directories. Sugestões são apenas prévias e serão salvas após confirmação. "
         "Use o nome exato de projetos existentes quando possível. "
         "priority: baixa, média ou alta. status: A fazer, Em andamento ou Concluído. "
+        "estimated_minutes deve ser um número inteiro; use 0 quando não houver estimativa. "
         "Para objetivos amplos de trabalho em projeto sem passos concretos (por exemplo, "
         "'trabalhar no projeto X'), devolva uma única tarefa com is_project=true, sem prazo "
         "e sem subtarefas. Não invente etapas nem datas. "
@@ -86,6 +92,7 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "max_tokens": 4000,
         "reasoning_effort": "low",
         "response_format": {"type": "json_object"},
+        "stream": False,
     }
 
     last_error: AICaptureError | None = None

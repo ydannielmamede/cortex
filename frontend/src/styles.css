@@ -82,6 +82,14 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .task-card-layout { min-width: 0; }
 .task-card.home-today-task { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 0 10px; min-height: 48px; margin: 0; padding: 7px 12px; }
 .task-card.home-today-task h3 { grid-column: 2; min-width: 0; overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
+.task-card.completed-compact { display: grid; grid-template-columns: max-content minmax(0, 1fr) minmax(0, 100px); align-items: center; gap: 0 10px; min-height: 40px; margin: 0 0 4px; padding: 3px 10px; border-left-width: 3px; box-shadow: none; opacity: 0.78; cursor: pointer; }
+.task-card.completed-compact:hover,
+.task-card.completed-compact:focus-visible { opacity: 1; box-shadow: 0 2px 8px #0001; }
+.task-card.completed-compact h3 { min-width: 0; overflow: hidden; margin: 0; color: #64748b; font-size: 13px; font-weight: 500; text-decoration: line-through; text-overflow: ellipsis; white-space: nowrap; }
+.task-card.completed-compact .today-task-complete { position: static; display: grid; width: 22px; height: 22px; place-items: center; padding: 0; border: 2px solid #15803d; border-radius: 50%; background: #15803d; color: white; }
+.task-card.completed-compact .today-task-complete > span { display: grid; place-items: center; }
+.task-card.completed-compact .today-task-complete .ui-icon { width: 14px; height: 14px; }
+.task-card.completed-compact .completed-task-project { min-width: 0; color: #94a3b8; font-size: 11px; font-weight: 400; }
 .home-today-task .home-today-meta { display: flex; min-width: max-content; grid-column: 3; align-items: center; flex-wrap: nowrap; justify-content: flex-start; gap: 8px; white-space: nowrap; }
 .home-today-task .task-card-deadline,
 .home-today-task .category-badge { flex: 0 0 auto; white-space: nowrap; }
@@ -833,6 +841,7 @@ textarea { min-height: 180px; resize: vertical; }
   .board-inline-task-form button:focus-visible { border-top-color: #818cf8; background: #172033; color: #e0e7ff; }
   .column-hidden-count { color: #94a3b8; }
   .task-card { box-shadow: 0 2px 8px #0004; }
+  .task-card.completed-compact h3 { color: #94a3b8; }
   .task-card-drag-preview { box-shadow: 0 18px 36px #0008; }
   .task-card-layout.dragging-placeholder::after { border-color: #a5b4fc; }
   .drag-handle { color: #94a3b8; }

@@ -288,7 +288,7 @@ function findProjectForTask(projects, task) {
     || project.directories.some((directory) => directory.tasks.some((projectTask) => projectTask.id === task.id))) || null
 }
 
-function TaskCard({ task, projects = [], compact = false, animateCompletedCheck = false }) {
+function TaskCard({ task, projects = [], compact = false, compactCompleted = false, animateCompletedCheck = false }) {
   const [error, setError] = useState('')
   const [completionPending, setCompletionPending] = useState(false)
   const { openTask } = useTaskEditor()
@@ -340,7 +340,7 @@ function TaskCard({ task, projects = [], compact = false, animateCompletedCheck 
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
       }}
       style={{ ...style, '--category-color': task.category.color }}
-      className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${isDragging ? ' is-dragging' : ''}`}
+      className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${isDragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
       aria-haspopup="dialog"
@@ -360,54 +360,69 @@ function TaskCard({ task, projects = [], compact = false, animateCompletedCheck 
         }
       }}
     >
-      {compact
-        ? <button
-          type="button"
-          className={task.status === 'Concluído' ? 'today-task-complete completed' : 'today-task-complete'}
-          aria-label={`${task.status === 'Concluído' ? 'Reabrir' : 'Concluir'} ${task.title}`}
-          aria-pressed={task.status === 'Concluído'}
-          onClick={toggleTodayCompletion}
-          disabled={completionPending}
-        ><m.span
-          key={task.status === 'Concluído' ? 'completed' : 'pending'}
-          initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
-          animate={{ scale: 1, rotate: 0 }}
-          transition={motionTransitions.pop}
-        ><Check className="ui-icon" aria-hidden="true" /></m.span></button>
-        : <span className="drag-handle" aria-hidden="true">⠿</span>}
-      <h3>{task.title}{task.status === 'Concluído' && <m.span
-        key="completed-check"
-        className="task-card-completed-check"
-        initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
-        animate={{ scale: 1, rotate: 0 }}
-        transition={motionTransitions.pop}
-        aria-hidden="true"
-      ><Check className="ui-icon" /></m.span>}</h3>
-      {compact
-        ? <div className="task-card-meta home-today-meta">
-          {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
-          <CategoryBadge category={task.category} />
-          {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
-        </div>
+      {compactCompleted
+        ? <>
+          <button
+            type="button"
+            className="today-task-complete completed"
+            aria-label={`Reabrir ${task.title}`}
+            aria-pressed="true"
+            onClick={toggleTodayCompletion}
+            disabled={completionPending}
+          ><span><Check className="ui-icon" aria-hidden="true" /></span></button>
+          <h3>{task.title}</h3>
+          {project && <span className="task-card-project completed-task-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+        </>
         : <>
-          <CategoryBadge category={task.category} />
-          {task.description && <p className="task-card-description">{task.description}</p>}
-          {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
-            {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
-            {taskPriority && <span
-              className="task-card-priority"
-              style={{ '--priority-color': taskPriority.color }}
-              role="img"
-              aria-label={`Prioridade ${taskPriority.label}`}
-              title={`Prioridade ${taskPriority.label}`}
-            />}
-            {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
-              {completedSubtasks}/{task.subtasks.length}
-            </span>}
-            {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
-          </div>}
+          {compact
+            ? <button
+              type="button"
+              className={task.status === 'Concluído' ? 'today-task-complete completed' : 'today-task-complete'}
+              aria-label={`${task.status === 'Concluído' ? 'Reabrir' : 'Concluir'} ${task.title}`}
+              aria-pressed={task.status === 'Concluído'}
+              onClick={toggleTodayCompletion}
+              disabled={completionPending}
+            ><m.span
+              key={task.status === 'Concluído' ? 'completed' : 'pending'}
+              initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={motionTransitions.pop}
+            ><Check className="ui-icon" aria-hidden="true" /></m.span></button>
+            : <span className="drag-handle" aria-hidden="true">⠿</span>}
+          <h3>{task.title}{task.status === 'Concluído' && <m.span
+            key="completed-check"
+            className="task-card-completed-check"
+            initial={justCompleted && !shouldReduceMotion ? { scale: 0, rotate: -25 } : false}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={motionTransitions.pop}
+            aria-hidden="true"
+          ><Check className="ui-icon" /></m.span>}</h3>
+          {compact
+            ? <div className="task-card-meta home-today-meta">
+              {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
+              <CategoryBadge category={task.category} />
+              {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+            </div>
+            : <>
+              <CategoryBadge category={task.category} />
+              {task.description && <p className="task-card-description">{task.description}</p>}
+              {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
+                {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
+                {taskPriority && <span
+                  className="task-card-priority"
+                  style={{ '--priority-color': taskPriority.color }}
+                  role="img"
+                  aria-label={`Prioridade ${taskPriority.label}`}
+                  title={`Prioridade ${taskPriority.label}`}
+                />}
+                {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
+                  {completedSubtasks}/{task.subtasks.length}
+                </span>}
+                {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+              </div>}
+            </>}
+          {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
         </>}
-      {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </m.article>
   </>
@@ -2017,7 +2032,12 @@ function App() {
         variants={motionVariants.boardItem}
         exit="exit"
       >
-        <TaskCard task={task} projects={projectContexts} animateCompletedCheck={task.id === completedCheckTaskId} />
+        <TaskCard
+          task={task}
+          projects={projectContexts}
+          compactCompleted={task.status === 'Concluído'}
+          animateCompletedCheck={task.id === completedCheckTaskId}
+        />
       </m.div>)}
     </AnimatePresence>
   </Column>

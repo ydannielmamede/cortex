@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DndContext, useDraggable, useDroppable } from '@dnd-kit/core'
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { animate, AnimatePresence, LazyMotion, MotionConfig, domAnimation, useIsPresent, useReducedMotion } from 'motion/react'
@@ -314,8 +315,9 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
   const [error, setError] = useState('')
   const [detailsOpen, setDetailsOpen] = useState(false)
   const cardRef = useRef(null)
-  const { attributes, listeners, setNodeRef, transform } = useDraggable({ id: String(task.id), data: task, disabled: compact })
-  const style = transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: String(task.id), data: task, disabled: compact })
+  const { onMouseDown, onTouchStart, onKeyDown: onDragKeyDown, ...otherDragListeners } = listeners || {}
+  const style = transform && !isDragging ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
   const project = findProjectForTask(projects, task)
@@ -357,14 +359,24 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
         setNodeRef(node)
         cardRef.current = node
       }}
+      {...otherDragListeners}
+      {...attributes}
+      onMouseDown={(event) => {
+        if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onMouseDown?.(event)
+      }}
+      onTouchStart={(event) => {
+        if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
+      }}
       style={{ ...style, '--category-color': task.category.color }}
-      className={`task-card${compact ? ' home-today-task' : ''}`}
+      className={`task-card${compact ? ' home-today-task' : ''}${isDragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
       aria-haspopup="dialog"
       aria-label={`Abrir detalhes da tarefa: ${task.title}`}
       onClick={openDetails}
       onKeyDown={(event) => {
+        if (event.target === event.currentTarget) onDragKeyDown?.(event)
+        if (event.defaultPrevented) return
         if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault()
           openDetails()
@@ -382,13 +394,7 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
             save({ status: task.status === 'Concluído' ? 'A fazer' : 'Concluído' })
           }}
         ><Check className="ui-icon" aria-hidden="true" /></button>
-        : <button
-          className="drag-handle"
-          {...listeners}
-          {...attributes}
-          aria-label="Arrastar tarefa"
-          onClick={(event) => event.stopPropagation()}
-        >⠿</button>}
+        : <span className="drag-handle" aria-hidden="true">⠿</span>}
       <h3>{task.title}</h3>
       <span className="category-badge">{task.category.name}</span>
       {task.description && <p className="task-card-description">{task.description}</p>}
@@ -418,6 +424,28 @@ function TaskCard({ task, categories, projects = [], onUpdate, onRefresh, compac
       initialError={error}
     />}
   </>
+}
+
+function TaskDragPreview({ task, projects }) {
+  const project = findProjectForTask(projects, task)
+  const dueDate = task.due_at?.slice(0, 10)
+  const overdue = Boolean(task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído')
+  const priority = PRIORITIES.find((item) => item.value === task.priority)
+  const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
+
+  return <article className="task-card task-card-drag-preview" style={{ '--category-color': task.category.color }} aria-hidden="true">
+    <h3>{task.title}</h3>
+    <span className="category-badge">{task.category.name}</span>
+    {task.description && <p className="task-card-description">{task.description}</p>}
+    {(dueDate || priority || task.subtasks?.length || project) && <div className="task-card-meta">
+      {dueDate && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
+        {formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}{overdue ? ' · atrasada' : ''}
+      </span>}
+      {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
+      {task.subtasks?.length > 0 && <span>{completedSubtasks}/{task.subtasks.length}</span>}
+      {project && <span className="task-card-project">{project.title}</span>}
+    </div>}
+  </article>
 }
 
 function Capture({ categories, onSaved }) {
@@ -1953,6 +1981,7 @@ function App() {
   const [boardScope, setBoardScope] = useState('relevant')
   const [expandedHistoryGroups, setExpandedHistoryGroups] = useState({})
   const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
+  const [activeDraggedTask, setActiveDraggedTask] = useState(null)
   const [summary, setSummary] = useState(null)
   const [page, setPage] = useState('capture')
   const [selectedProjectId, setSelectedProjectId] = useState(null)
@@ -2011,9 +2040,18 @@ function App() {
   function handleDragEnd(event) {
     const taskId = Number(event.active.id)
     const target = event.over?.id
-    if (!target) return
-    if (STATUSES.includes(target)) updateTask(taskId, { status: target })
+    const task = tasks.find((candidate) => candidate.id === taskId)
+    setActiveDraggedTask(null)
+    if (task && STATUSES.includes(target) && target !== task.status) {
+      updateTask(taskId, { status: target })
+    }
   }
+
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
 
   function openProject(projectId) {
     setSelectedProjectId(projectId)
@@ -2122,7 +2160,12 @@ function App() {
             <button onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}><IconText icon={ArrowLeftRight}> Agrupar por {groupBy === 'status' ? 'categoria' : 'status'}</IconText></button>
           </div>
           <LazyMotion features={loadLayoutFeatures}>
-            <DndContext onDragEnd={handleDragEnd}>
+            <DndContext
+              sensors={sensors}
+              onDragStart={(event) => setActiveDraggedTask(event.active.data.current || null)}
+              onDragEnd={handleDragEnd}
+              onDragCancel={() => setActiveDraggedTask(null)}
+            >
               <div className="board">{visibleGroups.map((group) => <Column
                 key={group.id}
                 id={group.id}
@@ -2141,11 +2184,14 @@ function App() {
                 onAddTask={addBoardTask}
               >
                 <AnimatePresence initial={false}>
-                  {group.tasks.map((task) => <m.div key={task.id} className="task-card-layout" layout layoutId={`board-task-${task.id}`} transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
+                  {group.tasks.map((task) => <m.div key={task.id} className={`task-card-layout${activeDraggedTask?.id === task.id ? ' dragging-placeholder' : ''}`} layout layoutId={`board-task-${task.id}`} transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
                     <TaskCard task={task} categories={categories} projects={projectContexts} onUpdate={updateTask} onRefresh={load} />
                   </m.div>)}
                 </AnimatePresence>
               </Column>)}</div>
+              <DragOverlay dropAnimation={null}>
+                {activeDraggedTask && <TaskDragPreview task={activeDraggedTask} projects={projectContexts} />}
+              </DragOverlay>
             </DndContext>
           </LazyMotion>
         </m.main>}

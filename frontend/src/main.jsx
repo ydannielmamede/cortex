@@ -731,6 +731,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
               {draft.sectionName && <span className="capture-preview-project">{draft.sectionName}</span>}
               {draft.isProject && <span className="capture-preview-project">Projeto</span>}
             </span>
+            {draft.invalidDateWarning && <span className="capture-preview-date-warning" role="status">{draft.invalidDateWarning}</span>}
           </button>
           {item.error && <p className="capture-preview-error" role="alert">{item.error}</p>}
           <button type="button" className="capture-preview-remove" aria-label={`Remover ${draft.title || 'sugestão'}`} title="Remover" onClick={() => removePreviewTask(item.id)} disabled={saving}>

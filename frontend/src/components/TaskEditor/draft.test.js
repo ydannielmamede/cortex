@@ -106,6 +106,19 @@ describe('captureTaskToEditorDraft', () => {
     expect(draft.aiSuggestedFields).not.toContain('dueTime')
   })
 
+  it('marks unknown dates for manual review and treats empty categories as new', () => {
+    const draft = captureTaskToEditorDraft({
+      title: 'Reunião',
+      category: 'Sem categoria',
+      priority: 'média',
+      due_at: null,
+      invalid_date: { expression: 'data não reconhecida' },
+    }, categories)
+
+    expect(draft.category).toMatchObject({ type: 'new', name: 'Sem categoria' })
+    expect(draft.invalidDateWarning).toBe('Data não entendida; defina manualmente.')
+  })
+
   it('keeps project suggestions as projects without task-only fields', () => {
     const draft = captureTaskToEditorDraft({
       title: 'Reformar a cozinha',

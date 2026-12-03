@@ -49,6 +49,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .capture-preview-edit:disabled { cursor: wait; opacity: .7; }
 .capture-preview-edit > strong { max-width: 100%; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .capture-preview-error { grid-column: 1 / -1; margin: 2px 0 0; color: #b91c1c; font-size: 12px; }
+.capture-preview-date-warning { color: #b45309; font-size: 12px; }
 .capture-preview-meta { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 6px; }
 .capture-preview-meta .capture-preview-category { width: auto; margin: 0; }
 .capture-preview-category small { margin-left: 4px; padding: 1px 4px; border-radius: 999px; background: color-mix(in srgb, var(--category-color) 18%, transparent); font-size: 10px; font-weight: 700; }
@@ -741,6 +742,7 @@ textarea { min-height: 180px; resize: vertical; }
   .capture-success { color: #bbf7d0; border-color: #166534; background: #052e16; }
   .capture-preview-stale { color: #fbbf24; }
   .capture-preview-error { color: #fca5a5; }
+  .capture-preview-date-warning { color: #fbbf24; }
   .capture-cancel-organize,
   .capture-retry-button,
   .capture-reorganize-button { border-color: #475569; background: #1e293b; color: #cbd5e1; }

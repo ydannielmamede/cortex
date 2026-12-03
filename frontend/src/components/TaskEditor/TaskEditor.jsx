@@ -540,6 +540,8 @@ export default function TaskEditor({
         sectionName: project?.directories.find((directory) => String(directory.id) === directoryId)?.name
           || draft?.sectionName
           || '',
+        invalidDateExpression: draft?.invalidDateExpression || '',
+        invalidDateWarning: draft?.invalidDateWarning || '',
         aiSuggestedFields: [...suggestedFields],
         recurrence: {
           mode: repeatMode,

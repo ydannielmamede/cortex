@@ -121,6 +121,7 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     directoryId: directory?.id ?? null,
     sectionName: directory?.name || directoryName,
     invalidDateExpression,
+    invalidDateWarning: invalidDateExpression ? 'Data não entendida; defina manualmente.' : '',
     recurrence: recurrence ? {
       mode: recurrenceMode,
       interval: String(recurrence.interval || 1),

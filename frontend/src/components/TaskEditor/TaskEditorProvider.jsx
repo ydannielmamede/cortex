@@ -57,9 +57,16 @@ export default function TaskEditorProvider({
       triggerRef.current = document.activeElement
       setEditorState({ type: 'task', taskId })
     },
-    openNewTask(initialValues = {}) {
+    openNewTask(initialValues = {}, options = {}) {
       triggerRef.current = document.activeElement
-      setEditorState({ type: 'create', initialValues })
+      setEditorState({
+        type: 'create',
+        initialValues,
+        draft: options.draft || null,
+        saveBehavior: options.saveBehavior || 'persist',
+        onReturn: options.onReturn || null,
+        onPersistedCreated: options.onPersistedCreated || null,
+      })
     },
     closeTask() {
       setEditorState(null)
@@ -71,7 +78,11 @@ export default function TaskEditorProvider({
     : null
   const selectedTaskContext = selectedTask ? findTaskContext(projects, selectedTask) : null
   const createProject = editorState?.type === 'create'
-    ? projects.find((project) => project.id === Number(editorState.initialValues.projectId)) || null
+    ? projects.find((project) => project.id === Number(
+      editorState.draft?.projectId
+        ?? editorState.draft?.project_id
+        ?? editorState.initialValues.projectId,
+    )) || null
     : null
   const taskContext = selectedTaskContext ? {
     ...selectedTaskContext,
@@ -82,8 +93,15 @@ export default function TaskEditorProvider({
     initialValues: {
       ...editorState.initialValues,
       categoryId: editorState.initialValues.categoryId ?? createProject?.category?.id ?? categories[0]?.id,
-      directoryId: editorState.initialValues.directoryId ?? null,
+      directoryId: editorState.draft?.directoryId
+        ?? editorState.draft?.directory_id
+        ?? editorState.initialValues.directoryId
+        ?? null,
     },
+    draft: editorState.draft,
+    saveBehavior: editorState.saveBehavior || 'persist',
+    onReturn: editorState.onReturn,
+    onPersistedCreated: editorState.onPersistedCreated,
     source: editorState.initialValues.source,
     initialError: '',
   } : null
@@ -99,6 +117,7 @@ export default function TaskEditorProvider({
 
   function handleCreated(taskId, errorMessage = '') {
     if (taskContext?.source === 'board') onBoardTaskCreated?.(taskId)
+    taskContext?.onPersistedCreated?.(taskId, errorMessage)
     if (errorMessage) setEditorState({ type: 'task', taskId, initialError: errorMessage })
   }
 
@@ -110,6 +129,10 @@ export default function TaskEditorProvider({
         task={taskContext.task}
         project={taskContext.project}
         initialValues={taskContext.initialValues}
+        draft={taskContext.draft}
+        saveBehavior={taskContext.saveBehavior}
+        onReturn={taskContext.onReturn}
+        onPersistedCreated={taskContext.onPersistedCreated}
         initialError={taskContext.initialError}
         categories={categories}
         api={api}

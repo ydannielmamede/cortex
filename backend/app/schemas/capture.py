@@ -41,5 +41,14 @@ class CapturePreviewOut(BaseModel):
     directories: list[DirectoryPreview] = Field(default_factory=list)
 
 
+class CaptureItemResult(BaseModel):
+    index: int = Field(ge=0)
+    saved: bool
+    error: str | None = None
+    id: int | None = Field(default=None, gt=0)
+
+
 class CaptureConfirmOut(BaseModel):
-    saved: int
+    saved: int = Field(ge=0)
+    tasks: list[CaptureItemResult] = Field(default_factory=list)
+    directories: list[CaptureItemResult] = Field(default_factory=list)

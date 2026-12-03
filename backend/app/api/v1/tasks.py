@@ -60,7 +60,22 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
             directory = db.get(ProjectDirectory, task.directory_id)
             project_id = directory.project_id if directory else None
     changes = payload.model_dump(exclude_unset=True)
-    if "category_id" in changes and not db.get(Category, changes["category_id"]):
+    if "category_name" in changes:
+        if changes.get("category_id") is not None:
+            raise HTTPException(422, "Escolha uma categoria existente ou informe uma nova, não ambas")
+        category_name = changes.pop("category_name").strip()
+        category_color = changes.pop("category_color", None)
+        if not category_name or not category_color:
+            raise HTTPException(422, "Informe o nome e a cor da nova categoria")
+        category = db.query(Category).filter(Category.name == category_name).first()
+        if not category:
+            category = Category(name=category_name, color=category_color)
+            db.add(category)
+            db.flush()
+        changes["category_id"] = category.id
+    elif "category_color" in changes:
+        raise HTTPException(422, "A cor só pode ser informada ao criar uma categoria")
+    if "category_id" in changes and (changes["category_id"] is None or not db.get(Category, changes["category_id"])):
         raise HTTPException(404, "Categoria não encontrada")
     sync_subtasks = "subtasks" in changes
     changes.pop("subtasks", None)

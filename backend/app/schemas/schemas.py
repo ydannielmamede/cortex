@@ -37,6 +37,8 @@ class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
     category_id: int | None = None
+    category_name: str | None = Field(default=None, min_length=1, max_length=100)
+    category_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     priority: TaskPriority | None = None
     due_at: datetime | None = None
     estimated_minutes: int | None = Field(default=None, ge=0, le=10080)

@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest'
+import { captureTaskToEditorDraft, editorDraftToCaptureTask, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
+
+const categories = [
+  { id: 1, name: 'Casa', color: '#65A30D' },
+  { id: 2, name: 'Trabalho', color: '#0284C7' },
+]
+
+describe('taskDraftToInitialTask', () => {
+  it('maps suggested fields into the editor model', () => {
+    const task = taskDraftToInitialTask({
+      title: 'Enviar email',
+      description: 'Enviar a proposta',
+      category: { id: 2, name: 'Trabalho' },
+      priority: 'alta',
+      dueAt: '2026-12-04T09:30:00-03:00',
+      estimatedMinutes: 30,
+      subtasks: [{ title: 'Revisar texto', completed: false }],
+    }, {}, categories)
+
+    expect(task).toMatchObject({
+      title: 'Enviar email',
+      description: 'Enviar a proposta',
+      category_id: 2,
+      priority: 'alta',
+      due_at: '2026-12-04T09:30:00',
+      estimated_minutes: 30,
+    })
+    expect(task.subtasks[0]).toMatchObject({ title: 'Revisar texto', key: 'draft-0' })
+  })
+
+  it('keeps new category name and color in the draft', () => {
+    const task = taskDraftToInitialTask({
+      category: { type: 'new', name: 'Trabalho', color: '#0284C7' },
+    }, {}, categories)
+
+    expect(task.category_id).toBe(NEW_CATEGORY_ID)
+    expect(task.new_category_name).toBe('Trabalho')
+    expect(task.new_category_color).toBe('#0284C7')
+  })
+
+  it('preserves a date without an explicit time', () => {
+    expect(taskDraftToInitialTask({ dueDate: '2026-12-04' }, {}, categories).due_at).toBe('2026-12-04')
+    expect(taskDraftToInitialTask({ dueAt: '2026-12-04T00:00:00' }, {}, categories).due_at).toBe('2026-12-04')
+  })
+
+  it('maps recurrence into the editor model', () => {
+    expect(taskDraftToInitialTask({
+      dueDate: '2026-12-04',
+      recurrence: { kind: 'weekly', interval: 2, weekdays: [5], end_date: '2027-01-01' },
+    }, {}, categories).recurrence).toEqual({
+      mode: 'weekly',
+      interval: '2',
+      weekdays: [5],
+      startDate: '2026-12-04',
+      endDate: '2027-01-01',
+    })
+  })
+})
+
+describe('captureTaskToEditorDraft', () => {
+  it('maps a capture suggestion to existing category, project, section, and suggested fields', () => {
+    const projects = [{
+      id: 12,
+      title: 'Lançamento',
+      is_archived: false,
+      directories: [{ id: 24, name: 'Preparação' }],
+    }]
+    const draft = captureTaskToEditorDraft({
+      title: 'Revisar email',
+      description: 'Revisar e enviar',
+      category: 'Trabalho',
+      priority: 'alta',
+      due_at: '2026-12-04T09:30:00',
+      estimated_minutes: 30,
+      status: 'A fazer',
+      project_name: 'Lançamento',
+      directory_name: 'Preparação',
+      subtasks: [{ title: 'Conferir destinatário', completed: false }],
+    }, categories, projects)
+
+    expect(draft).toMatchObject({
+      title: 'Revisar email',
+      category: { id: 2, name: 'Trabalho', color: '#0284C7' },
+      dueDate: '2026-12-04',
+      dueTime: '09:30',
+      projectId: 12,
+      directoryId: 24,
+      aiSuggestedFields: expect.arrayContaining(['title', 'dueDate', 'dueTime', 'estimate', 'subtasks', 'section']),
+    })
+  })
+
+  it('keeps date-only capture suggestions without adding a time', () => {
+    const draft = captureTaskToEditorDraft({
+      title: 'Ligar para a clínica',
+      category: 'Saúde',
+      priority: 'média',
+      due_at: '2026-12-04T00:00:00',
+      estimated_minutes: 0,
+      subtasks: [],
+    }, categories)
+
+    expect(draft.dueDate).toBe('2026-12-04')
+    expect(draft.dueTime).toBe('')
+    expect(draft.aiSuggestedFields).toContain('dueDate')
+    expect(draft.aiSuggestedFields).not.toContain('dueTime')
+  })
+
+  it('keeps project suggestions as projects without task-only fields', () => {
+    const draft = captureTaskToEditorDraft({
+      title: 'Reformar a cozinha',
+      category: 'Casa',
+      priority: 'média',
+      is_project: true,
+      due_at: null,
+      estimated_minutes: 0,
+      subtasks: [{ title: 'Comprar tinta', completed: false }],
+    }, categories)
+
+    expect(draft).toMatchObject({ isProject: true, dueDate: '', subtasks: [] })
+  })
+})
+
+describe('editorDraftToCaptureTask', () => {
+  it('converts an edited draft to the existing batch-confirm payload', () => {
+    const projects = [{
+      id: 12,
+      title: 'Lançamento',
+      directories: [{ id: 24, name: 'Preparação' }],
+    }]
+    const payload = editorDraftToCaptureTask({
+      title: '  Revisar email ',
+      description: 'Revisar e enviar',
+      category: { type: 'new', name: 'Trabalho', color: '#0284C7' },
+      priority: 'alta',
+      status: 'Em andamento',
+      dueDate: '2026-12-04',
+      dueTime: '',
+      estimatedMinutes: 45,
+      subtasks: [{ title: 'Conferir destinatário', completed: false }],
+      projectId: 12,
+      directoryId: 24,
+    }, projects)
+
+    expect(payload).toEqual({
+      title: 'Revisar email',
+      description: 'Revisar e enviar',
+      category: 'Trabalho',
+      is_project: false,
+      project_name: 'Lançamento',
+      directory_name: 'Preparação',
+      priority: 'alta',
+      due_at: '2026-12-04T00:00:00',
+      estimated_minutes: 45,
+      status: 'Em andamento',
+      subtasks: [{ title: 'Conferir destinatário', completed: false }],
+    })
+  })
+
+  it('omits task-only properties for a project suggestion', () => {
+    expect(editorDraftToCaptureTask({
+      title: 'Projeto da casa',
+      isProject: true,
+      category: { id: 1, name: 'Casa' },
+      priority: 'média',
+      dueDate: '2026-12-04',
+      estimatedMinutes: 60,
+      subtasks: [{ title: 'Comprar tinta', completed: false }],
+    })).toMatchObject({
+      is_project: true,
+      project_name: null,
+      directory_name: null,
+      due_at: null,
+      estimated_minutes: 0,
+      subtasks: [],
+    })
+  })
+})
+
+describe('getDraftSuggestedFields', () => {
+  it('returns the fields marked as AI suggestions and normalizes API field names', () => {
+    expect([...getDraftSuggestedFields({ aiSuggestedFields: ['dueDate', 'category'] })])
+      .toEqual(['dueDate', 'category', 'due_at', 'dueTime'])
+    expect(getDraftSuggestedFields({ ai_suggested_fields: ['estimated_minutes'] }).has('estimate')).toBe(true)
+  })
+})

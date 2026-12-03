@@ -51,6 +51,7 @@ import {
 } from 'lucide-react'
 import { loadLayoutFeatures, motionDurations, motionEasings, motionTransitions, motionVariants } from './motion.js'
 import TaskEditorProvider, { useTaskEditor } from './components/TaskEditor/TaskEditorProvider.jsx'
+import { captureTaskToEditorDraft, editorDraftToCaptureTask } from './components/TaskEditor/draft.js'
 import { PRIORITIES, STATUSES } from './components/TaskEditor/constants.js'
 import { useTaskActions, useTaskActionsController } from './hooks/useTaskActions.js'
 import './styles.css'
@@ -456,44 +457,208 @@ function TaskDragPreview({ task, projects }) {
   </article>
 }
 
-function Capture({ categories, onSaved, inputRef }) {
+function Capture({ categories, projects, onSaved, inputRef }) {
+  const { openNewTask } = useTaskEditor()
   const [text, setText] = useState('')
   const [preview, setPreview] = useState([])
   const [directoryPreview, setDirectoryPreview] = useState([])
   const [error, setError] = useState('')
+  const [savedMessage, setSavedMessage] = useState('')
   const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const previewIdRef = useRef(0)
+  const savingRef = useRef(false)
+  const organizingRef = useRef(false)
+  const textRef = useRef('')
+  const organizeControllerRef = useRef(null)
+  const [previewSource, setPreviewSource] = useState(null)
+  const [canRetryOrganize, setCanRetryOrganize] = useState(false)
+  const previewIsStale = (preview.length > 0 || directoryPreview.length > 0)
+    && previewSource !== null
+    && text !== previewSource
+
+  useEffect(() => () => organizeControllerRef.current?.abort(), [])
 
   async function organize() {
+    if (organizingRef.current) return
     setError('')
-    if (!text.trim()) return setError('Escreva algo para organizar.')
-    if (text.length > 4000) return setError('O texto excede 4.000 caracteres. Divida em partes menores.')
+    setSavedMessage('')
+    setCanRetryOrganize(false)
+    const requestText = textRef.current
+    if (!requestText.trim()) return setError('Escreva algo para organizar.')
+    if (requestText.length > 4000) return setError('O texto excede 4.000 caracteres. Divida em partes menores.')
+    const controller = new AbortController()
+    organizeControllerRef.current = controller
+    organizingRef.current = true
     setLoading(true)
     try {
-      const result = await api('/api/v1/capture/preview', { method: 'POST', body: JSON.stringify({ text }) })
-      setPreview(result.tasks)
-      setDirectoryPreview(result.directories || [])
+      const result = await api('/api/v1/capture/preview', {
+        method: 'POST',
+        body: JSON.stringify({ text: requestText }),
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      const directories = result.directories || []
+      if (!result.tasks.length && !directories.length) {
+        setPreview([])
+        setDirectoryPreview([])
+        setPreviewSource(null)
+        setError('A IA não identificou tarefas ou seções nesse texto. Revise e tente novamente.')
+        setCanRetryOrganize(true)
+      } else if (result.tasks.length === 1 && directories.length === 0 && textRef.current === requestText) {
+        const sourceText = requestText
+        const suggestedTask = result.tasks[0]
+        const draft = captureTaskToEditorDraft(suggestedTask, categories, projects)
+        openNewTask({}, {
+          draft,
+          onPersistedCreated: (_, saveError) => {
+            if (saveError) return
+            setText((current) => {
+              if (current !== sourceText) return current
+              textRef.current = ''
+              return ''
+            })
+            const dueLabel = draft.dueDate
+              ? format(new Date(`${draft.dueDate}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
+                .replace(/\./g, '')
+                .toLocaleLowerCase('pt-BR')
+              : ''
+            const message = draft.isProject
+              ? 'Projeto criado'
+              : draft.projectName
+                ? `1 tarefa criada no projeto ${draft.projectName}`
+                : dueLabel
+                  ? `1 tarefa criada para ${dueLabel}`
+                  : '1 tarefa criada sem prazo'
+            setSavedMessage(message)
+          },
+        })
+        setPreview([])
+        setDirectoryPreview([])
+        setPreviewSource(null)
+      } else {
+        setPreview(result.tasks.map((task) => ({
+          id: previewIdRef.current++,
+          draft: captureTaskToEditorDraft(task, categories, projects),
+          error: '',
+        })))
+        setDirectoryPreview(directories.map((directory) => ({ ...directory, error: '' })))
+        setPreviewSource(requestText)
+      }
+      setError((current) => current && !result.tasks.length && !directories.length ? current : '')
     } catch (error) {
-      setError(error.message)
+      if (error.name !== 'AbortError') {
+        setError(error.message)
+        setCanRetryOrganize(true)
+      }
     } finally {
-      setLoading(false)
+      if (organizeControllerRef.current === controller) {
+        organizeControllerRef.current = null
+        organizingRef.current = false
+        setLoading(false)
+      }
     }
+  }
+
+  function cancelOrganize() {
+    organizeControllerRef.current?.abort()
+    organizeControllerRef.current = null
+    organizingRef.current = false
+    setLoading(false)
   }
 
   async function confirm() {
+    if (savingRef.current || (!preview.length && !directoryPreview.length)) return
+    savingRef.current = true
+    setSaving(true)
     setError('')
     try {
-      await api('/api/v1/capture/confirm', { method: 'POST', body: JSON.stringify({ tasks: preview, directories: directoryPreview }) })
-      setText('')
-      setPreview([])
-      setDirectoryPreview([])
-      onSaved()
+      const tasks = preview.map(({ draft }) => editorDraftToCaptureTask(draft, projects))
+      const result = await api('/api/v1/capture/confirm', {
+        method: 'POST',
+        body: JSON.stringify({ tasks, directories: directoryPreview }),
+      })
+      const taskResults = result.tasks || preview.map((_, index) => ({ index, saved: true, error: null }))
+      const directoryResults = result.directories || directoryPreview.map((_, index) => ({ index, saved: true, error: null }))
+      const savedTaskCount = taskResults.filter((item) => item.saved).length
+      const failedTaskCount = taskResults.length - savedTaskCount
+      const failedDirectoryCount = directoryResults.filter((item) => !item.saved).length
+      const remainingTasks = preview
+        .map((item, index) => ({ ...item, error: taskResults.find((resultItem) => resultItem.index === index)?.error || '' }))
+        .filter((_, index) => !taskResults.find((resultItem) => resultItem.index === index)?.saved)
+      const remainingDirectories = directoryPreview
+        .map((item, index) => ({ ...item, error: directoryResults.find((resultItem) => resultItem.index === index)?.error || '' }))
+        .filter((_, index) => !directoryResults.find((resultItem) => resultItem.index === index)?.saved)
+      setPreview(remainingTasks)
+      setDirectoryPreview(remainingDirectories)
+      if (!remainingTasks.length && !remainingDirectories.length) {
+        if (previewSource !== null && textRef.current === previewSource) {
+          setText('')
+          textRef.current = ''
+        }
+        setPreviewSource(null)
+      }
+      const savedCount = result.saved ?? savedTaskCount
+      let message = savedCount
+        ? `${savedCount} ${savedCount === 1 ? 'tarefa criada' : 'tarefas criadas'}`
+        : 'Sugestões de seção processadas'
+      const projectNames = [...new Set(tasks.map((task) => task.project_name).filter(Boolean))]
+      const dueDates = [...new Set(tasks.filter((task) => !task.is_project && task.due_at).map((task) => task.due_at.slice(0, 10)))]
+      if (savedCount && projectNames.length === 1) {
+        message += ` no projeto ${projectNames[0]}`
+      } else if (savedCount && dueDates.length === 1) {
+        const dueLabel = format(new Date(`${dueDates[0]}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
+          .replace(/\./g, '')
+          .toLocaleLowerCase('pt-BR')
+        message += ` para ${dueLabel}`
+      } else if (savedCount && tasks.length && tasks.every((task) => task.is_project || !task.due_at)) {
+        message += ' sem prazo'
+      }
+      if (failedTaskCount || failedDirectoryCount) {
+        const failures = failedTaskCount + failedDirectoryCount
+        setSavedMessage(savedCount ? `${message}; ${failures} ${failures === 1 ? 'item permaneceu' : 'itens permaneceram'} para tentar novamente` : '')
+        setError(savedCount
+          ? 'Alguns itens não foram salvos. Veja o erro em cada linha e tente novamente.'
+          : 'Nenhum item foi salvo. Veja os erros em cada linha e tente novamente.')
+      } else {
+        setSavedMessage(message)
+        setError('')
+      }
+      try {
+        await onSaved()
+      } catch (refreshError) {
+        setError(`Os itens salvos foram criados, mas não foi possível atualizar as listas: ${refreshError.message}`)
+      }
     } catch (error) {
       setError(error.message)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
-  function updatePreview(index, patch) {
-    setPreview((current) => current.map((task, taskIndex) => taskIndex === index ? { ...task, ...patch } : task))
+  function updatePreview(id, draft) {
+    setPreview((current) => current.map((item) => item.id === id ? { ...item, draft, error: '' } : item))
+  }
+
+  function openPreviewTask(item) {
+    openNewTask({}, {
+      draft: item.draft,
+      saveBehavior: 'return',
+      onReturn: (draft) => updatePreview(item.id, draft),
+    })
+  }
+
+  function removePreviewTask(id) {
+    setPreview((current) => current.filter((item) => item.id !== id))
+  }
+
+  function discardPreview() {
+    setPreview([])
+    setDirectoryPreview([])
+    setPreviewSource(null)
+    setError('')
+    setSavedMessage('')
   }
 
   const hasContent = Boolean(text || preview.length || directoryPreview.length)
@@ -505,11 +670,16 @@ function Capture({ categories, onSaved, inputRef }) {
       rows={2}
       maxLength={4000}
       value={text}
-      onChange={(event) => setText(event.target.value)}
+      onChange={(event) => {
+        setSavedMessage('')
+        const value = event.target.value
+        textRef.current = value
+        setText(value)
+      }}
       onKeyDown={(event) => {
         if (event.ctrlKey && event.key === 'Enter') {
           event.preventDefault()
-          if (!loading && text.trim()) organize()
+          if (!organizingRef.current && textRef.current.trim()) organize()
         }
       }}
       placeholder="O que está na sua cabeça?"
@@ -521,34 +691,71 @@ function Capture({ categories, onSaved, inputRef }) {
           ? <span role="status"><SpinnerIcon tone="icon-tone-violet" /> Organizando...</span>
           : <IconText icon={Sparkles}> Organizar com IA</IconText>}
       </button>
+      {loading && <button type="button" className="capture-cancel-organize" onClick={cancelOrganize}>Cancelar</button>}
     </div>
-    {error && <p className="error">{error}</p>}
+    {error && <p className="error" role="alert">{error} {canRetryOrganize && <button type="button" className="capture-retry-button" onClick={organize} disabled={loading}>Tentar novamente</button>}</p>}
+    {savedMessage && <p className="capture-success" role="status" aria-live="polite">{savedMessage}</p>}
     <AnimatePresence>
-    {(preview.length > 0 || directoryPreview.length > 0) && <LazyMotion features={loadLayoutFeatures}><m.div className="preview" variants={motionVariants.list} initial="initial" animate="animate" exit="exit">
-      <h2><IconText icon={Eye}> Prévia — nada foi salvo</IconText></h2>
+    {(preview.length > 0 || directoryPreview.length > 0) && <LazyMotion features={loadLayoutFeatures}><m.div className="capture-preview" variants={motionVariants.list} initial="initial" animate="animate" exit="exit">
+      <div className="capture-preview-heading">
+        <h2>Prévia — nada foi salvo</h2>
+        {previewIsStale && <span className="capture-preview-stale" role="status">Prévia desatualizada</span>}
+        {previewIsStale && <button type="button" className="capture-reorganize-button" onClick={organize} disabled={loading || saving}>
+          {loading ? 'Reorganizando...' : 'Reorganizar'}
+        </button>}
+      </div>
       <AnimatePresence initial={false}>
-      {preview.map((task, index) => <m.article key={`task-${index}`} layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
-        <label>Título<input value={task.title} onChange={(event) => updatePreview(index, { title: event.target.value })} /></label>
-        <label>Categoria<input value={task.category} list="categories" onChange={(event) => updatePreview(index, { category: event.target.value })} /></label>
-        <label>Prioridade<select value={task.priority} onChange={(event) => updatePreview(index, { priority: event.target.value })}><option>baixa</option><option>média</option><option>alta</option></select></label>
-        <label className="project-preview-toggle"><input type="checkbox" checked={task.is_project || false} onChange={(event) => updatePreview(index, { is_project: event.target.checked, ...(event.target.checked ? { due_at: null, subtasks: [], project_name: null, directory_name: null } : {}) })} />Projeto principal (sem prazo)</label>
-        {!task.is_project && <>
-          <label>Projeto (opcional)<input value={task.project_name || ''} onChange={(event) => updatePreview(index, { project_name: event.target.value || null })} placeholder="Nome exato do projeto" /></label>
-          <label>Seção (opcional)<input value={task.directory_name || ''} onChange={(event) => updatePreview(index, { directory_name: event.target.value || null })} placeholder="Será criada após confirmar" /></label>
-        </>}
-        <button className="remove" onClick={() => setPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover</IconText></button>
-      </m.article>)}
-      {directoryPreview.map((directory, index) => <m.article key={`directory-${index}`} layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
-        <h3><IconText icon={FolderTree}> Sugestão de seção</IconText></h3>
-        <label>Projeto<input value={directory.project_name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value } : item))} /></label>
-        <label>Seção<input value={directory.name} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value } : item))} /></label>
-        <button className="remove" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))}><IconText icon={Trash2}> Remover sugestão</IconText></button>
+      {preview.map((item) => {
+        const { draft } = item
+        const category = draft.category && typeof draft.category === 'object'
+          ? draft.category
+          : categories.find((candidate) => candidate.name === draft.category)
+        const selectedProject = projects.find((project) => project.id === Number(draft.projectId))
+        const dueDate = draft.dueDate
+          ? format(new Date(`${draft.dueDate}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
+            .replace(/\./g, '')
+            .replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))
+          : ''
+        const priority = PRIORITIES.find((candidate) => candidate.value === draft.priority)
+        return <m.article className="capture-preview-row" key={item.id} layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
+          <button type="button" className="capture-preview-edit" onClick={() => openPreviewTask(item)} aria-label={`Editar sugestão: ${draft.title}`} disabled={saving}>
+            <strong>{draft.title || 'Sem título'}</strong>
+            <span className="capture-preview-meta">
+              {category && <span className={`category-badge capture-preview-category${category.type === 'new' ? ' is-new' : ''}`} style={{ '--category-color': category.color || '#64748B' }}>
+                <span>{category.name || 'Nova categoria'}</span>
+                {category.type === 'new' && <small>nova</small>}
+              </span>}
+              {priority && <span className="capture-preview-priority" style={{ '--priority-color': priority.color }}>{priority.label}</span>}
+              {dueDate && <span className="capture-preview-date">{dueDate}{draft.dueTime ? ` · ${draft.dueTime}` : ''}</span>}
+              {(selectedProject?.title || draft.projectName) && <span className="capture-preview-project">{selectedProject?.title || draft.projectName}</span>}
+              {draft.sectionName && <span className="capture-preview-project">{draft.sectionName}</span>}
+              {draft.isProject && <span className="capture-preview-project">Projeto</span>}
+            </span>
+          </button>
+          {item.error && <p className="capture-preview-error" role="alert">{item.error}</p>}
+          <button type="button" className="capture-preview-remove" aria-label={`Remover ${draft.title || 'sugestão'}`} title="Remover" onClick={() => removePreviewTask(item.id)} disabled={saving}>
+            <Trash2 className="ui-icon" aria-hidden="true" />
+          </button>
+        </m.article>
+      })}
+      {directoryPreview.map((directory, index) => <m.article className="capture-preview-directory" key={`directory-${index}`} layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit">
+        <input aria-label="Projeto da sugestão de seção" value={directory.project_name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value, error: '' } : item))} />
+        <span aria-hidden="true">›</span>
+        <input aria-label="Nome da seção sugerida" value={directory.name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value, error: '' } : item))} />
+        {directory.error && <p className="capture-preview-error" role="alert">{directory.error}</p>}
+        <button type="button" className="capture-preview-remove" aria-label={`Remover sugestão de seção ${directory.name}`} title="Remover sugestão" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))} disabled={saving}>
+          <Trash2 className="ui-icon" aria-hidden="true" />
+        </button>
       </m.article>)}
       </AnimatePresence>
-      <datalist id="categories">{categories.map((category) => <option key={category.id} value={category.name} />)}</datalist>
-      <button onClick={confirm}><IconText icon={Check}> Confirmar e salvar</IconText></button>
     </m.div></LazyMotion>}
     </AnimatePresence>
+    {(preview.length > 0 || directoryPreview.length > 0) && <div className="capture-save-bar">
+      <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>
+      <button type="button" className="capture-save-button" onClick={confirm} disabled={saving || (!preview.length && !directoryPreview.length)}>
+        {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : `Salvar ${preview.length} ${preview.length === 1 ? 'tarefa' : 'tarefas'}`}
+      </button>
+    </div>}
   </section>
 }
 
@@ -1902,7 +2109,7 @@ function App() {
       ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
       : <AnimatePresence mode="wait" initial={false}>
         {page === 'capture'
-          ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
+          ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
           : page === 'projects'
             ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
             : <m.main key="board" className="board-page page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">

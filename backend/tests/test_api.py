@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
@@ -65,6 +66,70 @@ def test_confirm_preview_and_summary():
 
     summary = client.get("/api/v1/tasks/summary/day", headers=headers)
     assert summary.status_code == 200
+
+
+def test_capture_confirm_reports_partial_task_failures():
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    headers = {}
+    title = f"Captura parcial {uuid4().hex}"
+    payload = {
+        "tasks": [
+            {
+                "title": title,
+                "category": "Faculdade",
+                "priority": "média",
+                "estimated_minutes": 0,
+            },
+            {
+                "title": title,
+                "category": "Faculdade",
+                "priority": "média",
+                "estimated_minutes": 0,
+            },
+            {
+                "title": f"{title} segunda",
+                "category": "Faculdade",
+                "priority": "baixa",
+                "estimated_minutes": 0,
+            },
+        ],
+    }
+
+    response = client.post("/api/v1/capture/confirm", headers=headers, json=payload)
+
+    assert response.status_code == 200
+    result = response.json()
+    assert result["saved"] == 2
+    assert [item["saved"] for item in result["tasks"]] == [True, False, True]
+    assert result["tasks"][1]["error"]
+    assert result["tasks"][0]["id"]
+    assert result["tasks"][1]["id"] is None
+
+    saved_tasks = client.get("/api/v1/tasks", headers=headers).json()
+    created = [task for task in saved_tasks if task["title"].startswith(title)]
+    assert len(created) == 2
+    for task in created:
+        client.delete(f"/api/v1/tasks/{task['id']}", headers=headers)
+
+
+def test_task_update_creates_category_in_same_transaction():
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    category = next(item for item in client.get("/api/v1/categories").json() if item["name"] == "Faculdade")
+    title = f"Categoria transacional {uuid4().hex}"
+    task = client.post(
+        "/api/v1/tasks",
+        json={"title": title, "category_id": category["id"]},
+    ).json()
+    category_name = f"Categoria nova {uuid4().hex}"
+
+    response = client.patch(
+        f"/api/v1/tasks/{task['id']}",
+        json={"category_id": None, "category_name": category_name, "category_color": "#0284C7"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["category"]["name"] == category_name
+    client.delete(f"/api/v1/tasks/{task['id']}")
 
 
 def test_capture_can_save_a_project_without_deadline_or_generated_subtasks():

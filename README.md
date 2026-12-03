@@ -98,6 +98,10 @@ A Etapa 2 expõe `POST /api/v1/capture/preview`. Configure `AI_BASE_URL`, `AI_AP
 
 O endpoint aceita no máximo 4.000 caracteres e exige autenticação. Ele cria uma prévia em memória: nenhum resultado é salvo até o frontend confirmar em uma etapa posterior.
 
+Na captura, uma sugestão única abre o painel de tarefa para revisão; várias sugestões aparecem em uma lista e cada linha abre o mesmo painel. As alterações da lista ficam apenas no navegador até **Salvar N tarefas**. Se uma criação em lote falhar parcialmente, os itens salvos saem da lista e os que falharam permanecem com o erro para nova tentativa. Cancelar uma chamada de IA ou fechar o painel não apaga o texto digitado.
+
+`POST /api/v1/capture/confirm` retorna a contagem de tarefas criadas e o resultado individual de cada tarefa e seção (`index`, `saved` e `error`), permitindo repetir apenas os itens que falharam.
+
 ## Banco e backup
 
 O SQLite usa WAL e `busy_timeout=5000`. Os arquivos auxiliares ficam na mesma pasta que o banco, por isso o volume Docker deve ser `/data`, não o arquivo isolado.

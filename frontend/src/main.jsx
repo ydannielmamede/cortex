@@ -1271,8 +1271,14 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
       >+ Adicionar primeira tarefa</button>}
       {completed && <div className="project-summary-completed-actions">
         <span>Concluído</span>
-        <button type="button" className="project-summary-card-action" onClick={handleArchiveProject} disabled={savingAction}>
-          {savingAction ? 'Salvando…' : project.is_archived ? 'Restaurar' : 'Arquivar'}
+        <button
+          type="button"
+          className="project-summary-card-action project-summary-archive-action"
+          onClick={handleArchiveProject}
+          disabled={savingAction}
+          aria-label={`${project.is_archived ? 'Restaurar' : 'Arquivar'} projeto ${project.title}`}
+        >
+          <IconText icon={project.is_archived ? ArchiveRestore : Archive}>{savingAction ? ' Salvando…' : project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText>
         </button>
       </div>}
       {actionError && <span className="project-summary-card-error" role="alert">{actionError}</span>}

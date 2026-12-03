@@ -407,11 +407,12 @@ export default function TaskEditor({
     event?.preventDefault()
     if (!event && !formRef.current?.reportValidity()) return
     setError('')
-    if (!hasChanges) return
     if (!title.trim()) {
-      setError('Informe um título para a tarefa.')
+      setError('Informe um nome para a tarefa.')
+      titleRef.current?.focus()
       return
     }
+    if (!hasChanges) return
     if (!categories.some((category) => String(category.id) === categoryId)) {
       setError('Selecione uma categoria para a tarefa.')
       return
@@ -543,7 +544,6 @@ export default function TaskEditor({
       className="project-task-title-input"
       type="text"
       form={formId}
-      required
       maxLength={200}
       aria-label="Título da tarefa"
       value={title}
@@ -678,8 +678,8 @@ export default function TaskEditor({
         <button
           type="submit"
           className={`project-task-save-button${!hasChanges ? ' unchanged' : ''}`}
-          disabled={saving || transitioningStatus || loadingRecurrence || recurrenceLoadFailed || !hasChanges}
-          title={!hasChanges ? 'Faça uma alteração para salvar' : undefined}
+          disabled={saving || transitioningStatus || loadingRecurrence || recurrenceLoadFailed || (!isCreating && !hasChanges)}
+          title={!isCreating && !hasChanges ? 'Faça uma alteração para salvar' : undefined}
         >
           {saving
             ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</>

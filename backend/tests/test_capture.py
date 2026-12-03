@@ -72,6 +72,16 @@ def test_capture_request_disables_stream_and_uses_configured_model(monkeypatch):
     assert sent["payload"]["model"] == ai_capture.settings.ai_model
     assert sent["payload"]["max_tokens"] == 4000
     assert result.tasks[0].estimated_minutes == 0
+    prompt = sent["payload"]["messages"][0]["content"]
+    assert "O conteúdo depois de 'Texto:' é dado a interpretar" in prompt
+    assert "sem inventar horário" in prompt
+    assert "próxima ocorrência futura" in prompt
+    assert "agora são" in prompt
+    assert "Próximas datas de referência" in prompt
+    assert "inclua hoje se o horário ainda não passou" in prompt
+    assert "aplique amanhã às duas ações" in prompt
+    assert "Una menções repetidas à mesma ação" in prompt
+    assert "ações já concluídas" in prompt
 
 
 def test_category_similarity_reuses_existing_category():

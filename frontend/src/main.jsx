@@ -1235,6 +1235,10 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
       </fieldset>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="project-task-editor-actions">
+        <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deleting || saving || transitioningStatus}>
+          {deleting ? <><SpinnerIcon tone="icon-tone-red" /> Excluindo...</> : 'Excluir'}
+        </button>
+        <span className="project-task-editor-spacer" />
         <button type="button" className="project-task-status-action" onClick={transitionTaskStatus} disabled={transitioningStatus || saving || deleting}>
           {transitioningStatus
             ? <><SpinnerIcon tone="icon-tone-violet" /> Atualizando...</>
@@ -1244,10 +1248,6 @@ function ProjectTaskEditor({ project, task, categories, onRefresh, onError, onCl
                 ? <IconText icon={Check}> Concluir</IconText>
                 : <IconText icon={RotateCcw}> Reabrir</IconText>}
         </button>
-        <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deleting || saving || transitioningStatus}>
-          {deleting ? <><SpinnerIcon tone="icon-tone-red" /> Excluindo...</> : <IconText icon={Trash2}> Excluir</IconText>}
-        </button>
-        <span className="project-task-editor-spacer" />
         <button type="button" className="project-task-cancel-button" onClick={onClose} disabled={saving || transitioningStatus}>Cancelar</button>
         <button
           type="submit"

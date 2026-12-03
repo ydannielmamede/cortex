@@ -222,7 +222,8 @@ textarea { min-height: 180px; resize: vertical; }
 .task-editor-backdrop { justify-items: end; padding: 0; background: #10182866; }
 .task-editor-panel { display: flex; width: min(560px, 100%); height: 100dvh; max-height: 100dvh; flex-direction: column; overflow: hidden; border-radius: 16px 0 0 16px; transform-origin: right center; }
 .task-editor-panel .task-modal-header { flex: 0 0 auto; padding-bottom: 14px; border-bottom: 1px solid #e2e8f0; }
-.project-task-editor-form { display: grid; min-height: 0; gap: 14px; overflow-y: auto; padding-top: 16px; overscroll-behavior: contain; }
+.project-task-editor-form { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 14px; overflow-y: auto; padding-top: 16px; overscroll-behavior: contain; }
+.project-task-editor-form > * { flex: 0 0 auto; }
 .project-task-editor-form > label,
 .project-task-editor-fieldset > label { display: grid; gap: 6px; font-weight: 600; }
 .project-task-editor-form input,
@@ -258,16 +259,20 @@ textarea { min-height: 180px; resize: vertical; }
 .project-task-cancel-button { min-height: 38px; padding: 8px 11px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #334155; }
 .project-weekday-picker { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 .project-weekday-picker label { display: flex; min-height: 36px; align-items: center; justify-content: center; gap: 4px; padding: 4px; border: 1px solid #cbd5e1; border-radius: 7px; color: #334155; font-size: 12px; }
-.project-task-editor-actions { position: sticky; bottom: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px 0 max(4px, env(safe-area-inset-bottom)); border-top: 1px solid #e2e8f0; background: white; }
+.project-task-editor-actions { position: sticky; z-index: 1; bottom: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: auto; padding: 12px 0 max(4px, env(safe-area-inset-bottom)); border-top: 1px solid #e2e8f0; background: white; }
 .project-task-editor-spacer { flex: 1; }
 .project-task-editor-actions button { min-height: 40px; padding: 8px 11px; border: 0; border-radius: 8px; font-weight: 600; }
 .project-task-editor-actions .project-task-save-button { background: #4f46e5; color: white; }
 .project-task-editor-actions .project-task-save-button:disabled { cursor: wait; opacity: .65; }
-.project-task-editor-actions .project-task-save-button.unchanged:disabled { cursor: not-allowed; background: #e2e8f0; color: #64748b; box-shadow: none; opacity: 1; }
-.project-task-editor-actions .project-task-status-action { background: #eef2ff; color: #3730a3; }
-.project-task-editor-actions .project-task-status-action:hover { background: #e0e7ff; }
+.project-task-editor-actions .project-task-save-button.unchanged:disabled { cursor: not-allowed; background: #c7d2fe; color: #3730a3; box-shadow: none; opacity: 1; }
+.project-task-editor-actions .project-task-status-action { background: transparent; color: #475569; }
+.project-task-editor-actions .project-task-status-action:hover { background: #f1f5f9; }
 .project-task-editor-actions .project-task-status-action:disabled { cursor: wait; opacity: .65; }
-.project-task-editor-actions .project-task-delete-button { background: #fee2e2; color: #b91c1c; }
+.project-task-editor-actions .project-task-delete-button { width: auto; padding-right: 8px; padding-left: 8px; background: transparent; color: #b91c1c; }
+.project-task-editor-actions .project-task-delete-button:hover { background: #fef2f2; }
+.project-task-editor-actions .project-task-delete-button:disabled { cursor: wait; opacity: .65; }
+.project-task-editor-actions .project-task-cancel-button { background: transparent; color: #475569; }
+.project-task-editor-actions .project-task-cancel-button:hover { background: #f1f5f9; }
 .task-modal-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .task-modal-header h2 { margin: 10px 0 0; overflow-wrap: anywhere; }
 .task-modal-header > h2 { margin-top: 0; }
@@ -339,6 +344,7 @@ textarea { min-height: 180px; resize: vertical; }
   .task-editor-panel { width: 100%; height: min(92dvh, 900px); max-height: 92dvh; border-radius: 20px 20px 0 0; transform-origin: center bottom; }
   .project-task-editor-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .project-task-editor-actions button { width: 100%; padding: 8px; }
+  .project-task-editor-actions .project-task-delete-button { justify-self: start; width: auto; }
   .project-task-editor-spacer { display: none; }
   .home-calendar .board-toolbar { align-items: center; }
   .home-calendar .board-toolbar label, .home-calendar .board-toolbar > button { width: auto; min-width: 0; }
@@ -471,6 +477,15 @@ textarea { min-height: 180px; resize: vertical; }
   .section-picker-options button[aria-selected="true"] { background: #312e81; color: #e0e7ff; }
   .task-editor-panel .task-modal-header,
   .project-task-editor-actions { border-color: #334155; background: #1e293b; }
+  .project-task-editor-actions .project-task-status-action,
+  .project-task-editor-actions .project-task-cancel-button { color: #cbd5e1; background: transparent; }
+  .project-task-editor-actions .project-task-status-action:hover,
+  .project-task-editor-actions .project-task-cancel-button:hover { background: #273449; }
+  .project-task-editor-actions .project-task-delete-button { color: #fca5a5; background: transparent; }
+  .project-task-editor-actions .project-task-delete-button:hover { background: #3b2029; }
+  .project-task-editor-actions .project-task-save-button { color: white; background: #4f46e5; }
+  .project-task-editor-actions .project-task-save-button:hover:not(:disabled) { background: #4338ca; }
+  .project-task-editor-actions .project-task-save-button.unchanged:disabled { color: #e0e7ff; background: #3730a3; }
   .project-subtask-remove,
   .project-task-add-subtask,
   .project-task-cancel-button { border-color: #475569; background: #334155; color: #e2e8f0; }
@@ -497,7 +512,7 @@ textarea { min-height: 180px; resize: vertical; }
   .error { color: #fca5a5; }
   .rescheduled-badge { color: #fde68a !important; background: #78350f; }
   .task-modal-close { color: #cbd5e1; background: #334155; }
-  .project-task-editor-actions .project-task-save-button.unchanged:disabled { background: #334155; color: #94a3b8; }
+  .project-task-editor-actions .project-task-save-button.unchanged:disabled { background: #3730a3; color: #e0e7ff; }
   .calendar-day { border-color: #334155; }
   .calendar-day.muted { color: #64748b; background: #172033; }
   .calendar-day.today { background: #312e81; }

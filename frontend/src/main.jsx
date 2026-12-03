@@ -1226,13 +1226,13 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
     <button type="button" className="project-summary-card-open" onClick={() => onOpenProject(project.id)} aria-label={`Abrir projeto ${project.title}`}>
       <span className="project-summary-card-top">
         <span
-          className="project-summary-progress"
+          className={`project-summary-progress${taskCount === 0 ? ' is-empty' : ''}`}
           role="progressbar"
           aria-label={`Tarefas concluídas de ${project.title}`}
           aria-valuemin={0}
           aria-valuemax={taskCount || 1}
           aria-valuenow={completedTasks}
-          aria-valuetext={`${completedTasks} de ${taskCount} tarefas concluídas`}
+          aria-valuetext={taskCount === 0 ? 'Sem tarefas cadastradas' : `${completedTasks} de ${taskCount} tarefas concluídas`}
         >
           <svg viewBox="0 0 42 42" aria-hidden="true">
             <circle className="project-summary-progress-track" cx="21" cy="21" r="17" />
@@ -1247,7 +1247,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
             />
           </svg>
           <span className={completed ? 'project-summary-progress-center completed' : 'project-summary-progress-center'}>
-            {completed ? <Check className="ui-icon" aria-label="Concluído" /> : `${completedTasks}/${taskCount}`}
+            {completed ? <Check className="ui-icon" aria-label="Concluído" /> : taskCount === 0 ? '–' : `${completedTasks}/${taskCount}`}
           </span>
         </span>
         <span className="category-badge project-category-badge">{project.category.name}</span>
@@ -1464,9 +1464,20 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [categoryId, setCategoryId] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
+  const [filterCategoryId, setFilterCategoryId] = useState('')
   const [error, setError] = useState('')
 
-  const visibleProjects = sortProjectSummaries(projects.filter((project) => project.is_archived === showArchived))
+  const activeProjectCount = projects.filter((project) => !project.is_archived).length
+  const archivedProjectCount = projects.length - activeProjectCount
+  const showProjectFilters = projects.length > 8
+  const normalizedSearch = searchQuery.trim().toLocaleLowerCase('pt-BR')
+  const visibleProjects = sortProjectSummaries(projects.filter((project) => {
+    if (project.is_archived !== showArchived) return false
+    if (filterCategoryId && String(project.category.id) !== filterCategoryId) return false
+    if (normalizedSearch && !`${project.title} ${project.description || ''}`.toLocaleLowerCase('pt-BR').includes(normalizedSearch)) return false
+    return true
+  }))
 
   function openCreateProject() {
     setError('')
@@ -1511,12 +1522,16 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
   return <m.main className="projects-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={openCreateProject}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
-      <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => onShowArchivedChange(false)}>Ativos</button>
-      <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => onShowArchivedChange(true)}>Arquivados</button>
+      <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => onShowArchivedChange(false)}>Ativos <span>{activeProjectCount}</span></button>
+      <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => onShowArchivedChange(true)}>Arquivados <span>{archivedProjectCount}</span></button>
     </div>
+    {showProjectFilters && <div className="project-list-filters">
+      <label className="project-search-label">Buscar projetos<input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Buscar por nome ou descrição" /></label>
+      <label>Categoria<select value={filterCategoryId} onChange={(event) => setFilterCategoryId(event.target.value)}><option value="">Todas as categorias</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+    </div>}
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
-      ? <p>{showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
+      ? <p>{showProjectFilters && (normalizedSearch || filterCategoryId) ? 'Nenhum projeto encontrado com esses filtros.' : showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
       : <LazyMotion features={loadLayoutFeatures}><div className="project-summary-grid"><AnimatePresence initial={false}>{visibleProjects.map((project) => <ProjectSummaryCard key={project.id} project={project} categories={categories} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} />)}</AnimatePresence>{!showArchived && <button type="button" className="project-summary-create-card" onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div></LazyMotion>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>

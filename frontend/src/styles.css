@@ -141,10 +141,12 @@ textarea { min-height: 180px; resize: vertical; }
 .project-summary-card:focus-within .project-summary-actions-menu { opacity: 1; pointer-events: auto; }
 .project-summary-card-top { display: flex; min-width: 0; align-items: center; gap: 8px; padding-right: 36px; }
 .project-summary-progress { position: relative; display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; color: #334155; font-size: 10px; font-weight: 700; }
+.project-summary-progress.is-empty { color: #64748b; }
 .project-summary-progress svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
 .project-summary-progress-track,
 .project-summary-progress-fill { fill: none; stroke-width: 4; }
 .project-summary-progress-track { stroke: #e2e8f0; }
+.project-summary-progress.is-empty .project-summary-progress-track { stroke: #94a3b8; stroke-dasharray: 2 3; }
 .project-summary-progress-fill { stroke: var(--category-color, #4f46e5); stroke-linecap: round; }
 .project-summary-card.is-completed .project-summary-progress-fill { stroke: #16a34a; }
 .project-summary-progress-center { position: relative; }
@@ -216,8 +218,16 @@ textarea { min-height: 180px; resize: vertical; }
 .project-action-button.primary:hover, .project-dialog-form button:hover { background: #e0e7ff; }
 .project-dialog-form .project-archive-button { background: #f1f5f9; color: #334155; }
 .project-list-tabs { display: flex; gap: 8px; }
-.project-list-tabs button { border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #334155; padding: 8px 14px; cursor: pointer; }
+.project-list-tabs button { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #cbd5e1; border-radius: 999px; background: white; color: #334155; padding: 8px 14px; cursor: pointer; }
+.project-list-tabs button span { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 12px; text-align: center; }
 .project-list-tabs button.active { border-color: #4f46e5; background: #eef2ff; color: #3730a3; font-weight: 600; }
+.project-list-tabs button.active span { background: #dbeafe; color: #3730a3; }
+.project-list-filters { display: flex; align-items: end; gap: 12px; }
+.project-list-filters label { display: grid; min-width: 0; gap: 5px; color: #475569; font-size: 13px; font-weight: 600; }
+.project-list-filters .project-search-label { flex: 1; }
+.project-list-filters input,
+.project-list-filters select { min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #172033; font-size: 14px; }
+.project-list-filters select { min-width: 190px; }
 .project-dialog-fields, .project-dialog-form { display: grid; gap: 14px; margin-top: 20px; }
 .project-dialog-fields label, .project-dialog-form label { display: grid; gap: 6px; font-weight: 600; }
 .project-dialog-form input, .project-dialog-form select, .project-dialog-fields select { font-weight: 400; }
@@ -469,6 +479,8 @@ textarea { min-height: 180px; resize: vertical; }
 @media (max-width: 760px) {
   .app header { position: static; }
   .page-container { padding-right: 16px; padding-left: 16px; }
+  .project-list-filters { align-items: stretch; flex-direction: column; }
+  .project-list-filters select { min-width: 0; }
   .app-header-content { align-items: stretch; flex-direction: column; gap: 10px; }
   .app nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .app nav button { width: 100%; padding: 9px 8px; }
@@ -591,7 +603,9 @@ textarea { min-height: 180px; resize: vertical; }
   .project-action-button.primary:hover,
   .project-dialog-form button:hover { background: #3730a3; }
   .project-summary-progress { color: #e2e8f0; }
+  .project-summary-progress.is-empty { color: #cbd5e1; }
   .project-summary-progress-track { stroke: #334155; }
+  .project-summary-progress.is-empty .project-summary-progress-track { stroke: #64748b; }
   .project-summary-card.is-completed .project-summary-progress-fill { stroke: #4ade80; }
   .project-summary-create-card { border-color: #475569; color: #cbd5e1; }
   .project-summary-create-card:hover { border-color: #818cf8; background: #273449; color: #c7d2fe; }
@@ -605,6 +619,13 @@ textarea { min-height: 180px; resize: vertical; }
   .project-summary-completed-actions { color: #cbd5e1; }
   .project-back-button { color: #c7d2fe; }
   .project-back-button:hover { background: #273449; }
+  .project-list-tabs button { border-color: #475569; background: #1e293b; color: #cbd5e1; }
+  .project-list-tabs button span { background: #334155; color: #cbd5e1; }
+  .project-list-tabs button.active { border-color: #818cf8; background: #312e81; color: #e0e7ff; }
+  .project-list-tabs button.active span { background: #3730a3; color: #e0e7ff; }
+  .project-list-filters label { color: #cbd5e1; }
+  .project-list-filters input,
+  .project-list-filters select { border-color: #475569; background: #1e293b; color: #e2e8f0; }
   .project-not-found p { color: #cbd5e1; }
   .home-projects-heading p,
   .home-today-heading p,

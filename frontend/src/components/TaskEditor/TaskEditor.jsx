@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
-import * as m from 'motion/react-m'
 import { Check, ChevronDown, LoaderCircle, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
-import { motionTransitions } from '../../motion.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, STATUSES, WEEKDAYS } from './constants.js'
 import { getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
@@ -12,9 +10,9 @@ function localDateToday() {
 }
 
 function SpinnerIcon({ tone = '' }) {
-  return <m.span className="spinning-icon" animate={{ rotate: 360 }} transition={motionTransitions.spinner} aria-hidden="true">
+  return <span className="spinning-icon" aria-hidden="true">
     <LoaderCircle className={`ui-icon ${tone}`} />
-  </m.span>
+  </span>
 }
 
 function SuggestedMarker({ suggested }) {
@@ -300,9 +298,13 @@ export default function TaskEditor({
 
   useEffect(() => {
     const textarea = descriptionRef.current
-    if (!textarea) return
-    textarea.style.height = 'auto'
-    textarea.style.height = `${textarea.scrollHeight}px`
+    if (!textarea) return undefined
+    if (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')) return undefined
+    const frame = window.requestAnimationFrame(() => {
+      textarea.style.height = 'auto'
+      textarea.style.height = `${textarea.scrollHeight}px`
+    })
+    return () => window.cancelAnimationFrame(frame)
   }, [description])
 
   useEffect(() => {

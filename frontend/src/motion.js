@@ -1,80 +1,128 @@
-export const motionDurations = {
-  quick: 0.16,
-  standard: 0.22,
-  progress: 0.55,
+import { useEffect, useState } from 'react'
+
+const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)'
+
+export function prefersReducedMotion() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false
+  return window.matchMedia(REDUCED_MOTION_QUERY).matches
 }
 
-export const motionEasings = {
-  enter: 'easeOut',
-  exit: 'easeIn',
+export function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(() => prefersReducedMotion())
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
+    const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY)
+    const handleChange = () => setReduced(mediaQuery.matches)
+    handleChange()
+    mediaQuery.addEventListener('change', handleChange)
+    return () => mediaQuery.removeEventListener('change', handleChange)
+  }, [])
+
+  return reduced
 }
 
-export const motionTransitions = {
-  button: { duration: motionDurations.quick, ease: motionEasings.enter },
-  indicator: { duration: motionDurations.standard, ease: motionEasings.enter },
-  calendar: { duration: motionDurations.standard, ease: motionEasings.enter },
-  spinner: { duration: 0.6, ease: 'linear', repeat: Infinity },
-  enter: { duration: motionDurations.standard, ease: motionEasings.enter },
-  exit: { duration: motionDurations.quick, ease: motionEasings.exit },
-  progress: { duration: motionDurations.progress, ease: motionEasings.enter },
-  layout: { type: 'spring', stiffness: 420, damping: 38, mass: 0.8 },
-  sharedLayout: { type: 'spring', stiffness: 360, damping: 34, mass: 0.85 },
-  pop: { type: 'spring', stiffness: 520, damping: 24 },
-  list: { staggerChildren: 0.04 },
+export function readCssDurationMs(variableName, fallbackMs = 150) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return fallbackMs
+  const raw = window.getComputedStyle(document.documentElement).getPropertyValue(variableName).trim()
+  if (!raw) return fallbackMs
+  if (raw.endsWith('ms')) {
+    const parsed = Number.parseFloat(raw)
+    return Number.isFinite(parsed) ? parsed : fallbackMs
+  }
+  if (raw.endsWith('s')) {
+    const parsed = Number.parseFloat(raw)
+    return Number.isFinite(parsed) ? parsed * 1000 : fallbackMs
+  }
+  return fallbackMs
 }
 
-export const motionVariants = {
-  page: {
-    initial: { opacity: 0, y: 4 },
-    animate: { opacity: 1, y: 0, transition: motionTransitions.enter },
-    exit: { opacity: 0, y: -4, transition: motionTransitions.exit },
-  },
-  calendar: {
-    initial: (direction = 1) => ({ opacity: 0, x: direction * 14 }),
-    animate: { opacity: 1, x: 0, transition: motionTransitions.calendar },
-    exit: (direction = 1) => ({
-      opacity: 0,
-      x: direction * -14,
-      transition: motionTransitions.exit,
-    }),
-  },
-  summary: {
-    initial: { opacity: 0, y: -6 },
-    animate: { opacity: 1, y: 0, transition: motionTransitions.enter },
-  },
-  backdrop: {
-    initial: { opacity: 0 },
-    animate: { opacity: 1, transition: motionTransitions.enter },
-    exit: { opacity: 0, transition: motionTransitions.exit },
-  },
-  modal: {
-    initial: { opacity: 0, scale: 0.95 },
-    animate: { opacity: 1, scale: 1, transition: motionTransitions.enter },
-    exit: { opacity: 0, scale: 0.98, transition: motionTransitions.exit },
-  },
-  drawer: {
-    initial: { opacity: 0, x: 32 },
-    animate: { opacity: 1, x: 0, transition: motionTransitions.enter },
-    exit: { opacity: 0, x: 32, transition: motionTransitions.exit },
-  },
-  sheet: {
-    initial: { opacity: 0, y: 32 },
-    animate: { opacity: 1, y: 0, transition: motionTransitions.enter },
-    exit: { opacity: 0, y: 32, transition: motionTransitions.exit },
-  },
-  list: {
-    initial: {},
-    animate: { transition: motionTransitions.list },
-  },
-  listItem: {
-    initial: { opacity: 0, y: 6 },
-    animate: { opacity: 1, y: 0, transition: motionTransitions.enter },
-    exit: { opacity: 0, y: -4, transition: motionTransitions.exit },
-  },
-  boardItem: {
-    exit: { opacity: 0, scale: 0.98, transition: motionTransitions.exit },
-  },
+export function usePresence(isOpen, {
+  enterVar = '--duracao-media',
+  exitVar = '--duracao-rapida',
+  fallbackEnterMs = 250,
+  fallbackExitMs = 150,
+} = {}) {
+  const [state, setState] = useState(() => (
+    isOpen ? { mounted: true, phase: 'entering' } : { mounted: false, phase: 'exited' }
+  ))
+
+  useEffect(() => {
+    if (isOpen) {
+      setState({ mounted: true, phase: 'entering' })
+      const enterMs = readCssDurationMs(enterVar, fallbackEnterMs)
+      const timer = window.setTimeout(() => {
+        setState((current) => (current.mounted && current.phase === 'entering'
+          ? { mounted: true, phase: 'entered' }
+          : current))
+      }, enterMs + 20)
+      return () => window.clearTimeout(timer)
+    }
+
+    let timer = null
+    setState((current) => {
+      if (!current.mounted || current.phase === 'exited') return current
+      const exitMs = readCssDurationMs(exitVar, fallbackExitMs)
+      timer = window.setTimeout(() => {
+        setState({ mounted: false, phase: 'exited' })
+      }, exitMs + 20)
+      return { mounted: true, phase: 'exiting' }
+    })
+    return () => {
+      if (timer !== null) window.clearTimeout(timer)
+    }
+  }, [enterVar, exitVar, fallbackEnterMs, fallbackExitMs, isOpen])
+
+  const isAnimating = state.phase === 'entering' || state.phase === 'exiting'
+  return {
+    mounted: state.mounted,
+    phase: state.phase,
+    isAnimating,
+    willChangeStyle: isAnimating ? { willChange: 'transform, opacity' } : undefined,
+  }
 }
 
-export const loadLayoutFeatures = () =>
-  import('./motion-layout-features.js').then((module) => module.default)
+export function useTemporaryWillChange(triggerKey, durationVar = '--duracao-media', fallbackMs = 250) {
+  const [active, setActive] = useState(true)
+
+  useEffect(() => {
+    setActive(true)
+    const durationMs = readCssDurationMs(durationVar, fallbackMs)
+    const timer = window.setTimeout(() => setActive(false), durationMs + 30)
+    return () => window.clearTimeout(timer)
+  }, [durationVar, fallbackMs, triggerKey])
+
+  return active ? { willChange: 'transform, opacity' } : undefined
+}
+
+export function animateCountValue(targetValue, onUpdate) {
+  if (prefersReducedMotion()) {
+    onUpdate(targetValue)
+    return () => {}
+  }
+  const durationMs = readCssDurationMs('--duracao-media', 250)
+  const startTime = performance.now()
+  let frameId = 0
+
+  function step(now) {
+    const progress = Math.min(1, (now - startTime) / durationMs)
+    const eased = 1 - Math.pow(1 - progress, 3)
+    onUpdate(targetValue * eased)
+    if (progress < 1) {
+      frameId = window.requestAnimationFrame(step)
+    } else {
+      onUpdate(targetValue)
+    }
+  }
+
+  frameId = window.requestAnimationFrame(step)
+  return () => window.cancelAnimationFrame(frameId)
+}
+
+export function getDropAnimationConfig(reducedMotion = false) {
+  if (reducedMotion) return { duration: 0 }
+  return {
+    duration: 150,
+    easing: 'cubic-bezier(0.2, 0, 0, 1)',
+  }
+}

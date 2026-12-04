@@ -8,7 +8,7 @@ export function useTaskActions() {
   return actions
 }
 
-export function useTaskActionsController({ api, tasks, onRefresh, onTaskUpdated, onTaskCompleted }) {
+export function useTaskActionsController({ api, tasks, onRefresh, onTaskUpdated, onTaskCompleted, onTaskReopened }) {
   const saveTask = useCallback(async (taskId, patch) => {
     const previousTask = tasks.find((task) => task.id === taskId)
     const updatedTask = await api(`/api/v1/tasks/${taskId}`, {
@@ -18,9 +18,11 @@ export function useTaskActionsController({ api, tasks, onRefresh, onTaskUpdated,
     onTaskUpdated?.(updatedTask)
     if (patch.status === 'Concluído' && previousTask?.status !== 'Concluído') {
       onTaskCompleted?.({ id: taskId, title: updatedTask.title, previousStatus: previousTask?.status })
+    } else if (patch.status && previousTask?.status === 'Concluído' && patch.status !== 'Concluído') {
+      onTaskReopened?.({ id: taskId, title: updatedTask.title, previousStatus: previousTask.status })
     }
     return updatedTask
-  }, [api, onTaskCompleted, onTaskUpdated, tasks])
+  }, [api, onTaskCompleted, onTaskReopened, onTaskUpdated, tasks])
 
   const moveTaskStatus = useCallback(async (taskId, status) => {
     const updatedTask = await saveTask(taskId, { status })

@@ -5,6 +5,7 @@ import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { isCompletedTaskVisible } from './boardFilters.js'
+import { groupCompletedHistoryTasks, isCompletedTaskBeforeToday } from './completedHistory.js'
 import { animate, AnimatePresence, LazyMotion, MotionConfig, domAnimation, useIsPresent, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import {
@@ -150,9 +151,10 @@ function Login({ onLoggedIn }) {
   return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
 }
 
-function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, children, open, presentation = 'modal', mobile = false, layoutId }) {
+function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, children, open, presentation = 'modal', mobile = false, layoutId, className = '' }) {
   const titleId = useId()
   const closeRef = useRef(null)
+  const backdropRef = useRef(null)
   const onCloseRef = useRef(onClose)
   const onSaveShortcutRef = useRef(onSaveShortcut)
   onCloseRef.current = onClose
@@ -163,6 +165,8 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, chi
     if (initialFocusRef?.current) initialFocusRef.current.focus()
     else closeRef.current?.focus()
     function handleKeyboardShortcut(event) {
+      const backdrops = document.querySelectorAll('.task-modal-backdrop')
+      if (backdrops[backdrops.length - 1] !== backdropRef.current) return
       if (event.key === 'Escape') {
         event.preventDefault()
         onCloseRef.current()
@@ -181,6 +185,7 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, chi
 
   return <AnimatePresence>
     {open && <m.div
+      ref={backdropRef}
       className={`task-modal-backdrop${presentation === 'drawer' ? ' task-editor-backdrop' : ''}`}
       variants={motionVariants.backdrop}
       initial="initial"
@@ -193,7 +198,7 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, chi
       <m.section
         layoutId={layoutId}
         transition={layoutId ? motionTransitions.sharedLayout : undefined}
-        className={`task-modal${presentation === 'drawer' ? ' task-editor-panel' : ''}`}
+        className={`task-modal${presentation === 'drawer' ? ' task-editor-panel' : ''}${className ? ` ${className}` : ''}`}
         variants={layoutId ? undefined : panelVariants}
         initial={layoutId ? false : 'initial'}
         animate={layoutId ? { opacity: 1 } : 'animate'}
@@ -263,6 +268,9 @@ function Column({
   showDropHint = false,
   canAddTask = false,
   newTaskContext,
+  historyCount = 0,
+  onShowHistory,
+  emptyMessage = '',
 }) {
   const { setNodeRef, isOver } = useDroppable({ id })
   const { openNewTask } = useTaskEditor()
@@ -275,10 +283,14 @@ function Column({
     <div className="column-tasks">
       {children}
       {showDropHint && <div className="column-empty-drop-hint">Arraste tarefas para cá</div>}
+      {emptyMessage && <div className="column-empty-message">{emptyMessage}</div>}
       {canAddTask && <div className="board-inline-task-form">
         <button type="button" onClick={() => openNewTask(newTaskContext)}>+ Adicionar tarefa</button>
       </div>}
     </div>
+    {historyCount > 0 && <button type="button" className="column-history-link" onClick={onShowHistory}>
+      +{historyCount} anteriores
+    </button>}
   </section>
 }
 
@@ -288,7 +300,7 @@ function findProjectForTask(projects, task) {
     || project.directories.some((directory) => directory.tasks.some((projectTask) => projectTask.id === task.id))) || null
 }
 
-function TaskCard({ task, projects = [], compact = false, compactCompleted = false, animateCompletedCheck = false }) {
+function TaskCard({ task, projects = [], compact = false, compactCompleted = false, disableDrag = false, animateCompletedCheck = false }) {
   const [error, setError] = useState('')
   const [completionPending, setCompletionPending] = useState(false)
   const { openTask } = useTaskEditor()
@@ -296,7 +308,7 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
   const shouldReduceMotion = useReducedMotion()
   const wasCompleted = useRef(task.status === 'Concluído')
   const justCompleted = task.status === 'Concluído' && (!wasCompleted.current || animateCompletedCheck)
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: String(task.id), data: task, disabled: compact })
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: String(task.id), data: task, disabled: compact || disableDrag })
   const { onMouseDown, onTouchStart, onKeyDown: onDragKeyDown, ...otherDragListeners } = listeners || {}
   const style = transform && !isDragging ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
   const dueDate = task.due_at?.slice(0, 10)
@@ -332,6 +344,7 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
       }}
       {...otherDragListeners}
       {...attributes}
+      aria-disabled={disableDrag ? undefined : attributes['aria-disabled']}
       transition={motionTransitions.sharedLayout}
       onMouseDown={(event) => {
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onMouseDown?.(event)
@@ -426,6 +439,82 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
       {error && <p className="error" role="alert">{error}</p>}
     </m.article>
   </>
+}
+
+function CompletedHistoryDrawer({ open, tasks, projects, today, onClose, initialFocusRef }) {
+  const [search, setSearch] = useState('')
+  const [projectFilter, setProjectFilter] = useState('')
+  const tasksWithProjects = tasks.map((task) => ({
+    ...task,
+    historyProject: findProjectForTask(projects, task),
+  }))
+  const projectOptions = [...new Map(
+    tasksWithProjects
+      .filter((task) => task.historyProject)
+      .map((task) => [task.historyProject.id, task.historyProject]),
+  ).values()].sort((left, right) => left.title.localeCompare(right.title, 'pt-BR'))
+  const normalizedSearch = search.trim().toLocaleLowerCase('pt-BR')
+  const filteredTasks = tasksWithProjects.filter((task) => {
+    const matchesSearch = !normalizedSearch
+      || task.title.toLocaleLowerCase('pt-BR').includes(normalizedSearch)
+      || task.historyProject?.title.toLocaleLowerCase('pt-BR').includes(normalizedSearch)
+    const matchesProject = !projectFilter
+      || (projectFilter === 'none' ? !task.historyProject : String(task.historyProject?.id) === projectFilter)
+    return matchesSearch && matchesProject
+  })
+  const groupedTasks = groupCompletedHistoryTasks(filteredTasks, today)
+
+  return <Dialog
+    open={open}
+    title="Histórico de tarefas concluídas"
+    subtitle={`${filteredTasks.length} ${filteredTasks.length === 1 ? 'tarefa' : 'tarefas'} anteriores`}
+    presentation="drawer"
+    className="completed-history-panel"
+    initialFocusRef={initialFocusRef}
+    onClose={onClose}
+  >
+    <div className="completed-history-content">
+      <div className="completed-history-filters">
+        <label className="completed-history-search">
+          <Search className="ui-icon" aria-hidden="true" />
+          <input
+            ref={initialFocusRef}
+            type="search"
+            aria-label="Buscar tarefas concluídas"
+            placeholder="Buscar tarefa ou projeto"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+        <label>Projeto<select aria-label="Filtrar histórico por projeto" value={projectFilter} onChange={(event) => setProjectFilter(event.target.value)}>
+          <option value="">Todos os projetos</option>
+          <option value="none">Sem projeto</option>
+          {projectOptions.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
+        </select></label>
+      </div>
+      <div className="completed-history-list">
+        {groupedTasks.length === 0
+          ? <p className="completed-history-empty">Nenhuma tarefa anterior encontrada.</p>
+          : <DndContext><div className="completed-history-groups">
+            {groupedTasks.map((period) => <section key={period.key} className="completed-history-period">
+              <h3>{period.label} · {period.days.reduce((total, day) => total + day.tasks.length, 0)}</h3>
+              {period.days.map((day) => <section key={day.key} className="completed-history-day">
+                {period.key !== 'yesterday' && <h4>{day.label} <span>· {day.tasks.length}</span></h4>}
+                <div className="completed-history-day-tasks">
+                  {day.tasks.map((task) => <TaskCard
+                    key={task.id}
+                    task={task}
+                    projects={projects}
+                    compactCompleted
+                    disableDrag
+                  />)}
+                </div>
+              </section>)}
+            </section>)}
+          </div></DndContext>}
+      </div>
+    </div>
+  </Dialog>
 }
 
 function TaskDragPreview({ task, projects }) {
@@ -753,10 +842,9 @@ function Capture({ categories, projects, onSaved, inputRef }) {
   </section>
 }
 
-function HomeToday({ tasks, projects, onUpdate, completedCheckTaskId }) {
+function HomeToday({ tasks, projects, completedCheckTaskId }) {
   const [leavingCompletedIds, setLeavingCompletedIds] = useState(() => new Set())
   const [hasCompletedTodayTask, setHasCompletedTodayTask] = useState(false)
-  const [completionToast, setCompletionToast] = useState(null)
   const { registerTaskCompletedHandler } = useTaskEditor()
   const today = format(new Date(), 'yyyy-MM-dd')
 
@@ -765,15 +853,6 @@ function HomeToday({ tasks, projects, onUpdate, completedCheckTaskId }) {
     const timeout = window.setTimeout(() => setLeavingCompletedIds(new Set()), 650)
     return () => window.clearTimeout(timeout)
   }, [leavingCompletedIds])
-
-  useEffect(() => {
-    if (!completionToast) return undefined
-    const timeout = window.setTimeout(
-      () => setCompletionToast(null),
-      Math.max(0, completionToast.expiresAt - Date.now()),
-    )
-    return () => window.clearTimeout(timeout)
-  }, [completionToast?.expiresAt])
 
   const todayTasks = tasks
     .filter((task) => {
@@ -794,29 +873,15 @@ function HomeToday({ tasks, projects, onUpdate, completedCheckTaskId }) {
       return left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pt-BR')
     })
 
-  function showCompletionToast(completedTask) {
+  const keepCompletedTaskVisible = useCallback((completedTask) => {
     setLeavingCompletedIds((current) => new Set(current).add(completedTask.id))
     setHasCompletedTodayTask(true)
-    setCompletionToast({ ...completedTask, expiresAt: Date.now() + 5000, undoing: false, error: '' })
-  }
+  }, [])
 
-  useEffect(() => registerTaskCompletedHandler(showCompletionToast), [registerTaskCompletedHandler, showCompletionToast])
-
-  async function undoCompletion() {
-    if (!completionToast || completionToast.undoing) return
-    setCompletionToast((current) => current && { ...current, undoing: true, error: '' })
-    try {
-      await onUpdate(completionToast.id, { status: completionToast.previousStatus })
-      setLeavingCompletedIds((current) => {
-        const next = new Set(current)
-        next.delete(completionToast.id)
-        return next
-      })
-      setCompletionToast(null)
-    } catch (error) {
-      setCompletionToast((current) => current && { ...current, undoing: false, error: error.message })
-    }
-  }
+  useEffect(
+    () => registerTaskCompletedHandler(keepCompletedTaskVisible),
+    [keepCompletedTaskVisible, registerTaskCompletedHandler],
+  )
 
   return <section className="home-today" aria-labelledby="home-today-title">
     <div className="home-today-heading">
@@ -831,22 +896,6 @@ function HomeToday({ tasks, projects, onUpdate, completedCheckTaskId }) {
     </p>}
     <LazyMotion features={loadLayoutFeatures}>
       {todayTasks.length > 0 && <DndContext><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} projects={projects} compact animateCompletedCheck={task.id === completedCheckTaskId} /></m.div>)}</AnimatePresence></m.div></DndContext>}
-      <AnimatePresence>
-        {completionToast && <m.div
-          className="home-today-toast"
-          initial={{ opacity: 0, y: 12, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 8, scale: 0.98 }}
-          transition={motionTransitions.enter}
-          role="status"
-          aria-live="polite"
-        >
-          <span>{completionToast.error || `Tarefa concluída: ${completionToast.title}`}</span>
-          {!completionToast.error && <button type="button" onClick={undoCompletion} disabled={completionToast.undoing}>
-            {completionToast.undoing ? 'Desfazendo…' : 'Desfazer'}
-          </button>}
-        </m.div>}
-      </AnimatePresence>
     </LazyMotion>
   </section>
 }
@@ -1830,7 +1879,11 @@ function App() {
   const [route, setRoute] = useState(() => routeFromPathname(window.location.pathname))
   const { page, projectId } = route
   const [boardProjectId, setBoardProjectId] = useState('')
+  const [completedHistoryColumnId, setCompletedHistoryColumnId] = useState(null)
+  const [taskStatusUndo, setTaskStatusUndo] = useState(null)
   const taskCompletionHandlerRef = useRef(null)
+  const completedHistoryTriggerRef = useRef(null)
+  const completedHistorySearchRef = useRef(null)
   const captureInputRef = useRef(null)
   const captureFocusPendingRef = useRef(false)
   const attachCaptureInput = useCallback((element) => {
@@ -1891,8 +1944,27 @@ function App() {
     api('/api/v1/auth/me').then(() => { setAuthenticated(true); load() }).catch(() => setAuthenticated(false))
   }, [])
 
+  useEffect(() => {
+    if (!taskStatusUndo || taskStatusUndo.undoing) return undefined
+    const timeout = window.setTimeout(
+      () => setTaskStatusUndo(null),
+      Math.max(0, taskStatusUndo.expiresAt - Date.now()),
+    )
+    return () => window.clearTimeout(timeout)
+  }, [taskStatusUndo?.expiresAt, taskStatusUndo?.undoing])
+
   const applyTaskUpdate = useCallback((updated) => {
     setTasks((current) => current.map((task) => task.id === updated.id ? updated : task))
+  }, [])
+
+  const showTaskStatusUndo = useCallback((task, action) => {
+    setTaskStatusUndo({
+      ...task,
+      action,
+      expiresAt: Date.now() + 5000,
+      undoing: false,
+      error: '',
+    })
   }, [])
 
   const handleTaskCompleted = useCallback((completedTask) => {
@@ -1900,8 +1972,13 @@ function App() {
     window.setTimeout(() => {
       setCompletedCheckTaskId((current) => current === completedTask.id ? null : current)
     }, 700)
+    showTaskStatusUndo(completedTask, 'completed')
     taskCompletionHandlerRef.current?.(completedTask)
-  }, [])
+  }, [showTaskStatusUndo])
+
+  const handleTaskReopened = useCallback((reopenedTask) => {
+    showTaskStatusUndo(reopenedTask, 'reopened')
+  }, [showTaskStatusUndo])
 
   const taskActions = useTaskActionsController({
     api,
@@ -1909,10 +1986,32 @@ function App() {
     onRefresh: load,
     onTaskUpdated: applyTaskUpdate,
     onTaskCompleted: handleTaskCompleted,
+    onTaskReopened: handleTaskReopened,
   })
 
   async function updateTask(id, patch) {
     return taskActions.saveTask(id, patch)
+  }
+
+  async function undoTaskStatusChange() {
+    if (!taskStatusUndo || taskStatusUndo.undoing) return
+    const undoingTaskId = taskStatusUndo.id
+    setTaskStatusUndo((current) => current?.id === undoingTaskId
+      ? { ...current, undoing: true, error: '' }
+      : current)
+    try {
+      await updateTask(undoingTaskId, { status: taskStatusUndo.previousStatus })
+      setTaskStatusUndo((current) => current?.id === undoingTaskId ? null : current)
+    } catch (error) {
+      setTaskStatusUndo((current) => current?.id === undoingTaskId
+        ? {
+          ...current,
+          undoing: false,
+          error: error.message,
+          expiresAt: Date.now() + 5000,
+        }
+        : current)
+    }
   }
 
   async function showSummary() {
@@ -1950,6 +2049,13 @@ function App() {
     navigateTo(`/projetos/${projectId}`)
   }
 
+  function closeCompletedHistory() {
+    setCompletedHistoryColumnId(null)
+    const trigger = completedHistoryTriggerRef.current
+    completedHistoryTriggerRef.current = null
+    if (trigger?.isConnected) requestAnimationFrame(() => trigger.focus())
+  }
+
   if (authenticated === null) return <main>Carregando...</main>
   if (!authenticated) return <Login onLoggedIn={() => { setAuthenticated(true); load() }} />
 
@@ -1968,7 +2074,7 @@ function App() {
     : tasks.filter((task) => !task.is_project)
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
   function isTaskVisible(task) {
-    if (task.status === 'Concluído') return isCompletedTaskVisible(task, boardScope, today)
+    if (task.status === 'Concluído') return isCompletedTaskVisible(task, 'relevant', today)
     if (!isFilteredBoard) return true
     if (task.status === 'Em andamento') return true
     if (task.status === 'A fazer' && newlyCreatedBoardTaskIds.has(task.id)) return true
@@ -1981,14 +2087,18 @@ function App() {
   function buildStatusColumns(groupTasks, keyPrefix = '') {
     return STATUSES.map((status) => {
       const statusTasks = groupTasks.filter((task) => task.status === status)
-      const defaultVisibleTasks = statusTasks.filter(isTaskVisible)
-      const hiddenCount = statusTasks.length - defaultVisibleTasks.length
+      const visibleTasks = statusTasks.filter(isTaskVisible)
+      const historyTasks = status === 'Concluído'
+        ? statusTasks.filter((task) => isCompletedTaskBeforeToday(task, today))
+        : []
+      const hiddenCount = status === 'Concluído' ? 0 : statusTasks.length - visibleTasks.length
       const categoryId = keyPrefix ? Number(keyPrefix.match(/\d+/)?.[0]) : null
 
       return {
         id: keyPrefix ? `${keyPrefix}status:${status}` : `status:${status}`,
         title: status,
-        tasks: defaultVisibleTasks,
+        tasks: visibleTasks,
+        historyTasks,
         hiddenCount,
         statusColor: status === 'A fazer' ? '#64748b' : status === 'Em andamento' ? '#6366f1' : '#22c55e',
         canAddTask: status === 'A fazer',
@@ -2005,15 +2115,23 @@ function App() {
       `category:${category.id}:`,
     ),
   }))
+  const historyColumns = [...statusColumns, ...categoryLanes.flatMap((category) => category.columns)]
+  const activeHistoryColumn = historyColumns.find((column) => column.id === completedHistoryColumnId)
   const renderBoardColumn = (column) => <Column
     key={column.id}
     id={column.id}
     title={column.title}
-    count={column.tasks.length}
+    count={column.title === 'Concluído' ? `${column.tasks.length} hoje` : column.tasks.length}
     status
     statusColor={column.statusColor}
     hiddenCount={column.hiddenCount}
-    showDropHint={column.tasks.length === 0}
+    showDropHint={column.tasks.length === 0 && column.title !== 'Concluído'}
+    emptyMessage={column.title === 'Concluído' && column.tasks.length === 0 ? 'Nada concluído ainda hoje.' : ''}
+    historyCount={column.historyTasks.length}
+    onShowHistory={(event) => {
+      completedHistoryTriggerRef.current = event.currentTarget
+      setCompletedHistoryColumnId(column.id)
+    }}
     canAddTask={column.canAddTask}
     newTaskContext={{
       projectId: selectedBoardProject?.id ?? null,
@@ -2090,7 +2208,7 @@ function App() {
       ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
       : <AnimatePresence mode="wait" initial={false}>
         {page === 'capture'
-          ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} onUpdate={updateTask} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
+          ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
           : page === 'projects'
             ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
             : <m.main key="board" className="board-page page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">
@@ -2148,6 +2266,30 @@ function App() {
           </LazyMotion>
         </m.main>}
       </AnimatePresence>}
+    <CompletedHistoryDrawer
+      open={Boolean(activeHistoryColumn)}
+      tasks={activeHistoryColumn?.historyTasks || []}
+      projects={projectContexts}
+      today={today}
+      onClose={closeCompletedHistory}
+      initialFocusRef={completedHistorySearchRef}
+    />
+    <AnimatePresence>
+      {taskStatusUndo && <m.div
+        className="home-today-toast"
+        initial={{ opacity: 0, y: 12, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 8, scale: 0.98 }}
+        transition={motionTransitions.enter}
+        role="status"
+        aria-live="polite"
+      >
+        <span>{taskStatusUndo.error || `Tarefa ${taskStatusUndo.action === 'reopened' ? 'reaberta' : 'concluída'}: ${taskStatusUndo.title}`}</span>
+        {!taskStatusUndo.error && <button type="button" onClick={undoTaskStatusChange} disabled={taskStatusUndo.undoing}>
+          {taskStatusUndo.undoing ? 'Desfazendo…' : 'Desfazer'}
+        </button>}
+      </m.div>}
+    </AnimatePresence>
   </div>
   </TaskEditorProvider>
 }

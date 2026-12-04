@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { isCompletedTaskVisible } from './boardFilters.js'
@@ -900,16 +901,70 @@ function HomeToday({ tasks, projects, completedCheckTaskId }) {
   </section>
 }
 
+function CalendarDayCell({ dayKey, className, label, ariaCurrent, onClick, onKeyDown, children }) {
+  const { isOver, setNodeRef } = useDroppable({ id: dayKey, data: { type: 'calendar-day' } })
+  return <section
+    ref={setNodeRef}
+    className={`${className}${isOver ? ' drag-over' : ''}`}
+    role="group"
+    aria-label={label}
+    aria-current={ariaCurrent}
+    tabIndex={0}
+    onClick={onClick}
+    onKeyDown={onKeyDown}
+  >
+    {children}
+  </section>
+}
+
+function CalendarTaskEvent({ item, task, color, onOpen, isDragging }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging: eventIsDragging } = useDraggable({
+    id: item.id,
+    data: { calendarEvent: item },
+    disabled: !task,
+  })
+  return <article
+    ref={setNodeRef}
+    className={`${item.completed ? 'calendar-event completed' : 'calendar-event'}${isDragging || eventIsDragging ? ' dragging' : ''}`}
+    style={{
+      '--event-color': color,
+      transform: transform ? CSS.Transform.toString(transform) : undefined,
+    }}
+    {...attributes}
+    {...listeners}
+    aria-label={task ? `Editar tarefa: ${item.title}` : undefined}
+    onClick={(event) => {
+      event.stopPropagation()
+      if (task) onOpen(task.id)
+    }}
+    title={task?.category?.name || 'Categoria indisponível'}
+  >
+    {item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}
+  </article>
+}
+
 function CalendarView({ tasks, categories }) {
-  const { openNewTask } = useTaskEditor()
+  const { openTask, openNewTask } = useTaskEditor()
+  const { saveTask } = useTaskActions()
   const [month, setMonth] = useState(new Date())
   const [view, setView] = useState('month')
   const [occurrences, setOccurrences] = useState([])
+  const [draggingEventId, setDraggingEventId] = useState(null)
+  const [calendarMessage, setCalendarMessage] = useState('')
   const navigationDirection = useRef(1)
+  const suppressDayClickRef = useRef(false)
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
+    }),
+  )
 
   useEffect(() => {
-    const start = view === 'month' ? startOfMonth(month) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
-    const end = view === 'month' ? endOfMonth(month) : view === 'week' ? endOfWeek(month, { weekStartsOn: 0 }) : month
+    const start = view === 'month' ? startOfWeek(startOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
+    const end = view === 'month' ? endOfWeek(endOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? endOfWeek(month, { weekStartsOn: 0 }) : month
     api(`/api/v1/recurrence/occurrences?start=${format(start, 'yyyy-MM-dd')}&end=${format(end, 'yyyy-MM-dd')}`)
       .then(setOccurrences)
       .catch(() => setOccurrences([]))
@@ -940,6 +995,47 @@ function CalendarView({ tasks, categories }) {
     })
   }
 
+  async function moveCalendarEvent(calendarEvent, dayKey) {
+    suppressDayClickRef.current = true
+    window.setTimeout(() => { suppressDayClickRef.current = false }, 0)
+    if (!calendarEvent || calendarEvent.occurrence_date === dayKey) {
+      setDraggingEventId(null)
+      return
+    }
+
+    const dueAt = `${dayKey}T${calendarEvent.time || '00:00'}:00`
+    setCalendarMessage('')
+    try {
+      if (calendarEvent.rule_id) {
+        const occurrenceId = calendarEvent.id.replace(/^occurrence-/, '')
+        await api(`/api/v1/recurrence/occurrences/${occurrenceId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ due_override: dueAt }),
+        })
+      } else {
+        await saveTask(calendarEvent.task_id, { due_at: dueAt })
+      }
+      setOccurrences((current) => current.map((item) => item.id === calendarEvent.id
+        ? { ...item, occurrence_date: dayKey }
+        : item))
+      setCalendarMessage(`Prazo de "${calendarEvent.title}" remarcado para ${format(new Date(`${dayKey}T12:00:00`), 'd MMM', { locale: ptBR })}.`)
+    } catch (error) {
+      setCalendarMessage(`Não foi possível remarcar "${calendarEvent.title}": ${error.message}`)
+    } finally {
+      setDraggingEventId(null)
+    }
+  }
+
+  function finishCalendarDrag({ active, over }) {
+    const calendarEvent = active.data.current?.calendarEvent
+    const dayKey = over?.id
+    if (over?.data.current?.type === 'calendar-day' && typeof dayKey === 'string') {
+      void moveCalendarEvent(calendarEvent, dayKey)
+    } else {
+      setDraggingEventId(null)
+    }
+  }
+
   return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><h2 className="calendar-period-title">{periodTitle}</h2><div className="calendar-controls">
       <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
       <button type="button" className="calendar-today-button" onClick={() => { navigationDirection.current = 0; setMonth(new Date()) }}>Hoje</button>
@@ -950,18 +1046,29 @@ function CalendarView({ tasks, categories }) {
         <option value="month">Mês</option>
       </select>
     </div></div>
+    <DndContext
+      sensors={sensors}
+      onDragStart={({ active }) => {
+        setDraggingEventId(String(active.id))
+        setCalendarMessage('')
+      }}
+      onDragEnd={finishCalendarDrag}
+      onDragCancel={() => setDraggingEventId(null)}
+    >
     <div className="calendar-transition-container"><AnimatePresence initial={false} custom={navigationDirection.current}>
     <CalendarAnimatedFrame key={`${view}-${format(start, 'yyyy-MM-dd')}`} view={view}>{days.map((day) => {
       const dayKey = format(day, 'yyyy-MM-dd')
       const isToday = dayKey === today
-      return <section
+      return <CalendarDayCell
         key={dayKey}
+        dayKey={dayKey}
         className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}`}
-        role="button"
-        aria-current={isToday ? 'date' : undefined}
-        aria-label={`${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}. Clique para criar uma tarefa.`}
-        tabIndex={0}
-        onClick={() => openTaskForm(day)}
+        label={`${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}. Clique para criar uma tarefa ou solte aqui para remarcar.`}
+        ariaCurrent={isToday ? 'date' : undefined}
+        onClick={() => {
+          if (suppressDayClickRef.current) return
+          openTaskForm(day)
+        }}
         onKeyDown={(event) => {
           if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault()
@@ -973,19 +1080,20 @@ function CalendarView({ tasks, categories }) {
         {occurrences.filter((item) => item.occurrence_date === dayKey).map((item) => {
           const task = tasks.find((candidate) => candidate.id === item.task_id)
           const color = task?.category?.color || '#64748b'
-          return <article
+          return <CalendarTaskEvent
             key={item.id}
-            className={item.completed ? 'calendar-event completed' : 'calendar-event'}
-            style={{ '--event-color': color }}
-            onClick={(event) => event.stopPropagation()}
-            title={task?.category?.name || 'Categoria indisponível'}
-          >
-            {item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}
-          </article>
+            item={item}
+            task={task}
+            color={color}
+            onOpen={openTask}
+            isDragging={draggingEventId === item.id}
+          />
         })}
-      </section>
+      </CalendarDayCell>
     })}</CalendarAnimatedFrame>
     </AnimatePresence></div>
+    </DndContext>
+    {calendarMessage && <p className="calendar-action-message" role="status" aria-live="polite">{calendarMessage}</p>}
   </section>
 }
 

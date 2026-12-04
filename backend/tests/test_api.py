@@ -791,6 +791,71 @@ def test_recurrence_rule_get_edit_and_delete_preserve_completed_occurrences():
     finally:
         db.close()
     assert client.delete(f"/api/v1/recurrence/rules/{rule_id}", headers=headers).status_code == 404
-
     assert client.delete(f"/api/v1/tasks/{task['id']}", headers=headers).status_code == 204
     assert client.delete(f"/api/v1/tasks/{task_without_rule['id']}", headers=headers).status_code == 204
+
+
+def test_moving_recurring_occurrence_keeps_time_and_uses_override_date():
+    headers = {}
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    today = date.today()
+    task = client.post(
+        "/api/v1/tasks",
+        headers=headers,
+        json={
+            "title": "Recorrência remarcável",
+            "category_id": category["id"],
+            "due_at": f"{today.isoformat()}T08:15:00",
+        },
+    ).json()
+    rule = client.post(
+        f"/api/v1/recurrence/tasks/{task['id']}/rules",
+        headers=headers,
+        json={
+            "kind": "daily",
+            "interval": 1,
+            "start_date": today.isoformat(),
+            "end_date": None,
+        },
+    ).json()
+    original_events = client.get(
+        "/api/v1/recurrence/occurrences",
+        headers=headers,
+        params={"start": today.isoformat(), "end": today.isoformat()},
+    ).json()
+    occurrence = next(
+        event for event in original_events
+        if event.get("rule_id") == rule["id"]
+    )
+    assert occurrence["time"] == "08:15"
+
+    moved_date = today + timedelta(days=2)
+    moved = client.patch(
+        f"/api/v1/recurrence/occurrences/{occurrence['id'].removeprefix('occurrence-')}",
+        headers=headers,
+        json={"due_override": f"{moved_date.isoformat()}T08:15:00"},
+    )
+    assert moved.status_code == 200
+    assert moved.json()["occurrence_date"] == moved_date.isoformat()
+    assert moved.json()["time"] == "08:15"
+
+    moved_events = client.get(
+        "/api/v1/recurrence/occurrences",
+        headers=headers,
+        params={"start": moved_date.isoformat(), "end": moved_date.isoformat()},
+    ).json()
+    assert any(event["id"] == occurrence["id"] for event in moved_events)
+    assert next(event for event in moved_events if event["id"] == occurrence["id"])["time"] == "08:15"
+    original_events = client.get(
+        "/api/v1/recurrence/occurrences",
+        headers=headers,
+        params={"start": today.isoformat(), "end": today.isoformat()},
+    ).json()
+    assert all(event["id"] != occurrence["id"] for event in original_events)
+
+    assert client.delete(f"/api/v1/recurrence/rules/{rule['id']}", headers=headers).status_code == 204
+    assert client.delete(f"/api/v1/tasks/{task['id']}", headers=headers).status_code == 204

@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -45,3 +45,4 @@ class OccurrenceUpdate(BaseModel):
     title_override: str | None = None
     status_override: str | None = Field(default=None, pattern=r"^(A fazer|Em andamento|Concluído)?$")
     completed: bool | None = None
+    due_override: datetime | None = None

@@ -1,7 +1,8 @@
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
@@ -71,9 +72,21 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
     if end_date < start_date:
         raise HTTPException(422, "A data final não pode ser anterior à data inicial")
 
+    range_start = datetime.combine(start_date, time.min)
+    range_end = datetime.combine(end_date + timedelta(days=1), time.min)
     occurrences = db.query(TaskOccurrence).filter(
-        TaskOccurrence.occurrence_date >= start_date,
-        TaskOccurrence.occurrence_date <= end_date,
+        or_(
+            and_(
+                TaskOccurrence.due_override.is_(None),
+                TaskOccurrence.occurrence_date >= start_date,
+                TaskOccurrence.occurrence_date <= end_date,
+            ),
+            and_(
+                TaskOccurrence.due_override.is_not(None),
+                TaskOccurrence.due_override >= range_start,
+                TaskOccurrence.due_override < range_end,
+            ),
+        )
     ).order_by(TaskOccurrence.occurrence_date).all()
 
     recurring_task_ids = {
@@ -98,13 +111,14 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
     for occurrence in occurrences:
         rule = db.get(RecurrenceRule, occurrence.rule_id)
         task = db.get(Task, rule.task_id)
+        effective_due = occurrence.due_override or task.due_at
         result.append({
             "id": f"occurrence-{occurrence.id}",
             "rule_id": occurrence.rule_id,
             "task_id": task.id,
             "title": occurrence.title_override or task.title,
-            "occurrence_date": occurrence.occurrence_date.isoformat(),
-            "time": occurrence.due_override.strftime("%H:%M") if occurrence.due_override else None,
+            "occurrence_date": (occurrence.due_override.date() if occurrence.due_override else occurrence.occurrence_date).isoformat(),
+            "time": effective_due.strftime("%H:%M") if effective_due and (effective_due.hour or effective_due.minute) else None,
             "completed": occurrence.completed,
             "status": occurrence.status_override or task.status.value,
         })
@@ -120,7 +134,12 @@ def update_occurrence(occurrence_id: int, payload: OccurrenceUpdate, db: Session
         setattr(occurrence, field, value)
     db.commit()
     db.refresh(occurrence)
-    return {"id": occurrence.id, "completed": occurrence.completed}
+    return {
+        "id": occurrence.id,
+        "completed": occurrence.completed,
+        "occurrence_date": (occurrence.due_override.date() if occurrence.due_override else occurrence.occurrence_date).isoformat(),
+        "time": occurrence.due_override.strftime("%H:%M") if occurrence.due_override and (occurrence.due_override.hour or occurrence.due_override.minute) else None,
+    }
 
 
 @router.patch("/rules/{rule_id}", dependencies=[Depends(require_auth)])

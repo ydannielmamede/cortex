@@ -46,6 +46,13 @@ class TaskUpdate(BaseModel):
     subtasks: list[SubtaskUpdate] | None = None
 
 
+class TaskMove(BaseModel):
+    status: TaskStatus
+    antes_id: int | None = Field(default=None, gt=0)
+    depois_id: int | None = Field(default=None, gt=0)
+    category_id: int | None = Field(default=None, gt=0)
+
+
 class SubtaskOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
@@ -65,6 +72,7 @@ class TaskOut(BaseModel):
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus
+    ordem: float
     created_at: datetime
     completed_at: datetime | None
     auto_rescheduled_at: datetime | None = None

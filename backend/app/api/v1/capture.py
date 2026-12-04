@@ -15,6 +15,7 @@ from backend.app.services.ai_capture import AICaptureError, capture_tasks
 from backend.app.services.category_matcher import match_category
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.recurrence import create_recurrence_rule
+from backend.app.services.task_ordering import append_task_to_column
 from zoneinfo import ZoneInfo
 
 router = APIRouter(prefix="/capture", tags=["capture"])
@@ -106,6 +107,7 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                     )
                     db.add(project)
                     db.flush()
+                    append_task_to_column(db, project)
                 projects[project.title.casefold()] = project
                 task_results[index]["saved"] = True
                 task_results[index]["id"] = project.id
@@ -184,6 +186,7 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                 )
                 db.add(task)
                 db.flush()
+                append_task_to_column(db, task)
                 for subtask in preview.subtasks:
                     db.add(Subtask(task_id=task.id, title=subtask.title, completed=subtask.completed))
                 if preview.recurrence:

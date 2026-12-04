@@ -13,6 +13,7 @@ from backend.app.schemas.schemas import (
     ProjectTaskMove,
 )
 from backend.app.services.project_completion import refresh_project_completion
+from backend.app.services.task_ordering import append_task_to_column
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -131,6 +132,7 @@ def create_project_task(
     )
     db.add(task)
     db.flush()
+    append_task_to_column(db, task)
     refresh_project_completion(db, project.id)
     db.commit()
     return get_project(db, project.id)

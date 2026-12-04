@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskPriority, TaskStatus
-from backend.app.schemas.schemas import TaskCreate, TaskOut, TaskUpdate
+from backend.app.schemas.schemas import TaskCreate, TaskMove, TaskOut, TaskUpdate
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_scheduling import reschedule_overdue_high_priority_tasks
+from backend.app.services.task_ordering import append_task_to_column, move_task
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -16,7 +17,7 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 @router.get("", response_model=list[TaskOut], dependencies=[Depends(require_auth)])
 def list_tasks(db: Session = Depends(get_db)):
     reschedule_overdue_high_priority_tasks(db)
-    return db.query(Task).order_by(Task.created_at.desc()).all()
+    return db.query(Task).order_by(Task.ordem.asc(), Task.id.asc()).all()
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
@@ -25,9 +26,40 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
         raise HTTPException(404, "Categoria não encontrada")
     task = Task(**payload.model_dump())
     db.add(task)
+    db.flush()
+    append_task_to_column(db, task)
     db.commit()
     db.refresh(task)
     return task
+
+
+@router.patch("/{task_id}/mover", dependencies=[Depends(require_auth)])
+def move_task_endpoint(task_id: int, payload: TaskMove, db: Session = Depends(get_db)):
+    task = db.get(Task, task_id)
+    if not task:
+        raise HTTPException(404, "Tarefa não encontrada")
+    try:
+        ordered_ids = move_task(
+            db,
+            task,
+            payload.status,
+            payload.antes_id,
+            payload.depois_id,
+            payload.category_id,
+        )
+    except ValueError as error:
+        raise HTTPException(404, str(error)) from error
+
+    project_id = None
+    if not task.is_project:
+        project_id = task.parent_task_id
+        if task.directory_id:
+            directory = db.get(ProjectDirectory, task.directory_id)
+            project_id = directory.project_id if directory else None
+    if project_id:
+        refresh_project_completion(db, project_id)
+    db.commit()
+    return {"ids": ordered_ids}
 
 
 @router.get("/summary/day", dependencies=[Depends(require_auth)])
@@ -54,6 +86,7 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     if not task:
         raise HTTPException(404, "Tarefa não encontrada")
     project_id = None
+    previous_status = task.status
     if not task.is_project:
         project_id = task.parent_task_id
         if task.directory_id:
@@ -94,6 +127,9 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
         task.auto_rescheduled_at = None
     for field, value in changes.items():
         setattr(task, field, value)
+    if task.status != previous_status and not task.is_project:
+        db.flush()
+        append_task_to_column(db, task)
     if sync_subtasks:
         retained_ids = set(supplied_ids)
         for subtask_id, subtask in existing_subtasks.items():

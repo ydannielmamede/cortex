@@ -859,3 +859,30 @@ def test_moving_recurring_occurrence_keeps_time_and_uses_override_date():
 
     assert client.delete(f"/api/v1/recurrence/rules/{rule['id']}", headers=headers).status_code == 204
     assert client.delete(f"/api/v1/tasks/{task['id']}", headers=headers).status_code == 204
+
+
+def test_occurrence_list_skips_rows_with_missing_recurrence_rule():
+    assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
+    today = date.today()
+    db = SessionLocal()
+    orphan = TaskOccurrence(rule_id=999999, occurrence_date=today)
+    db.add(orphan)
+    db.commit()
+    db.refresh(orphan)
+    occurrence_id = orphan.id
+    db.close()
+
+    try:
+        response = client.get(
+            "/api/v1/recurrence/occurrences",
+            params={"start": today.isoformat(), "end": today.isoformat()},
+        )
+        assert response.status_code == 200
+        assert all(event["id"] != f"occurrence-{occurrence_id}" for event in response.json())
+    finally:
+        db = SessionLocal()
+        try:
+            db.query(TaskOccurrence).filter(TaskOccurrence.id == occurrence_id).delete()
+            db.commit()
+        finally:
+            db.close()

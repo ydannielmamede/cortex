@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
@@ -13,6 +14,7 @@ from backend.app.schemas.recurrence import OccurrenceUpdate, RecurrenceRuleIn, R
 from backend.app.services.recurrence import create_recurrence_rule, generate_occurrences
 
 router = APIRouter(prefix="/recurrence", tags=["recurrence"])
+logger = logging.getLogger(__name__)
 
 
 def recurrence_rule_out(rule: RecurrenceRule) -> RecurrenceRuleOut:
@@ -110,7 +112,21 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
 
     for occurrence in occurrences:
         rule = db.get(RecurrenceRule, occurrence.rule_id)
+        if not rule:
+            logger.warning(
+                "Ignoring recurrence occurrence %s with missing rule %s",
+                occurrence.id,
+                occurrence.rule_id,
+            )
+            continue
         task = db.get(Task, rule.task_id)
+        if not task:
+            logger.warning(
+                "Ignoring recurrence occurrence %s with missing task %s",
+                occurrence.id,
+                rule.task_id,
+            )
+            continue
         effective_due = occurrence.due_override or task.due_at
         result.append({
             "id": f"occurrence-{occurrence.id}",

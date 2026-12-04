@@ -52,7 +52,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import { animateCountValue, getDropAnimationConfig, prefersReducedMotion, usePrefersReducedMotion, usePresence, useTemporaryWillChange } from './motion.js'
+import { animateCountValue, getDropAnimationConfig, getStaggerStyle, prefersReducedMotion, usePrefersReducedMotion, usePresence, useTemporaryWillChange } from './motion.js'
 import TaskEditorProvider, { useTaskEditor } from './components/TaskEditor/TaskEditorProvider.jsx'
 import { captureTaskToEditorDraft, editorDraftToCaptureTask } from './components/TaskEditor/draft.js'
 import { PRIORITIES, STATUSES } from './components/TaskEditor/constants.js'
@@ -480,13 +480,14 @@ function CompletedHistoryDrawer({ open, tasks, projects, today, onClose, initial
               {period.days.map((day) => <section key={day.key} className="completed-history-day">
                 {period.key !== 'yesterday' && <h4>{day.label} <span>· {day.tasks.length}</span></h4>}
                 <div className="completed-history-day-tasks">
-                  {day.tasks.map((task) => <TaskCard
-                    key={task.id}
-                    task={task}
-                    projects={projects}
-                    compactCompleted
-                    disableDrag
-                  />)}
+                  {day.tasks.map((task, index) => <div key={task.id} className="stagger-item" style={getStaggerStyle(index)}>
+                    <TaskCard
+                      task={task}
+                      projects={projects}
+                      compactCompleted
+                      disableDrag
+                    />
+                  </div>)}
                 </div>
               </section>)}
             </section>)}
@@ -766,7 +767,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
           {loading ? 'Reorganizando...' : 'Reorganizar'}
         </button>}
       </div>
-      {preview.map((item) => {
+      {preview.map((item, index) => {
         const { draft } = item
         const category = draft.category && typeof draft.category === 'object'
           ? draft.category
@@ -778,7 +779,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
             .replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))
           : ''
         const priority = PRIORITIES.find((candidate) => candidate.value === draft.priority)
-        return <article className="capture-preview-row" key={item.id}>
+        return <article className="capture-preview-row stagger-item" style={getStaggerStyle(index)} key={item.id}>
           <button type="button" className="capture-preview-edit" onClick={() => openPreviewTask(item)} aria-label={`Editar sugestão: ${draft.title}`} disabled={saving}>
             <strong>{draft.title || 'Sem título'}</strong>
             <span className="capture-preview-meta">
@@ -800,7 +801,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
           </button>
         </article>
       })}
-      {directoryPreview.map((directory, index) => <article className="capture-preview-directory" key={`directory-${index}`}>
+      {directoryPreview.map((directory, index) => <article className="capture-preview-directory stagger-item" style={getStaggerStyle(preview.length + index)} key={`directory-${index}`}>
         <input aria-label="Projeto da sugestão de seção" value={directory.project_name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value, error: '' } : item))} />
         <span aria-hidden="true">›</span>
         <input aria-label="Nome da seção sugerida" value={directory.name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value, error: '' } : item))} />
@@ -819,7 +820,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
   </section>
 }
 
-function HomeToday({ tasks, projects, completedCheckTaskId }) {
+function HomeToday({ tasks, projects, completedCheckTaskId, loading = false }) {
   const [leavingCompletedIds, setLeavingCompletedIds] = useState(() => new Set())
   const [hasCompletedTodayTask, setHasCompletedTodayTask] = useState(false)
   const [reschedulingOverdue, setReschedulingOverdue] = useState(false)
@@ -902,10 +903,17 @@ function HomeToday({ tasks, projects, completedCheckTaskId }) {
       </button>
     </div>}
     {rescheduleMessage && <p className={`home-reschedule-message${rescheduleFailed ? ' error' : ''}`} role="status" aria-live="polite">{rescheduleMessage}</p>}
-    {todayTasks.length === 0 && <p className="home-today-empty">
-      {hasCompletedTodayTask ? 'Tudo certo por hoje. Você concluiu suas tarefas.' : 'Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.'}
-    </p>}
-    {todayTasks.length > 0 && <DndContext><div className="home-today-list">{todayTasks.map((task) => <div key={task.id} className="task-card-layout"><TaskCard task={task} projects={projects} compact animateCompletedCheck={task.id === completedCheckTaskId} overdueHighlight={isTaskOverdue(task, now)} /></div>)}</div></DndContext>}
+    {loading
+      ? <div className="home-today-list" aria-busy="true" aria-label="Carregando tarefas de hoje">
+        <div className="skeleton-card skeleton-row" />
+        <div className="skeleton-card skeleton-row" />
+      </div>
+      : <>
+        {todayTasks.length === 0 && <p className="home-today-empty content-fade-in">
+          {hasCompletedTodayTask ? 'Tudo certo por hoje. Você concluiu suas tarefas.' : 'Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.'}
+        </p>}
+        {todayTasks.length > 0 && <DndContext><div className="home-today-list">{todayTasks.map((task, index) => <div key={task.id} className="task-card-layout stagger-item" style={getStaggerStyle(index)}><TaskCard task={task} projects={projects} compact animateCompletedCheck={task.id === completedCheckTaskId} overdueHighlight={isTaskOverdue(task, now)} /></div>)}</div></DndContext>}
+      </>}
   </section>
 }
 
@@ -1010,13 +1018,12 @@ function UndatedTasksPanel({ tasks, projects, onOpen, draggingEventId, canRemove
     <p>{canRemoveDeadline ? 'Solte aqui para remover o prazo.' : 'Arraste uma tarefa para o dia desejado.'}</p>
     {tasks.length === 0
       ? <p className="undated-tasks-empty">Nenhuma tarefa sem prazo.</p>
-      : <div className="undated-tasks-list">{tasks.map((task) => <UndatedTaskItem
-        key={task.id}
+      : <div className="undated-tasks-list">{tasks.map((task, index) => <div key={task.id} className="stagger-item" style={getStaggerStyle(index)}><UndatedTaskItem
         task={task}
         projects={projects}
         onOpen={onOpen}
         isDragging={draggingEventId === `undated-task-${task.id}`}
-      />)}</div>}
+      /></div>)}</div>}
   </aside>
 }
 
@@ -1453,7 +1460,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
   </section>
 }
 
-function ProjectTaskRow({ task, onError }) {
+function ProjectTaskRow({ task, onError, staggerIndex = null }) {
   const completed = task.status === 'Concluído'
   const shouldReduceMotion = usePrefersReducedMotion()
   const [savingStatus, setSavingStatus] = useState(false)
@@ -1485,7 +1492,8 @@ function ProjectTaskRow({ task, onError }) {
 
   return <>
     <li
-      className={completed ? 'completed' : ''}
+      className={`${completed ? 'completed' : ''}${staggerIndex !== null ? ' stagger-item' : ''}`}
+      style={staggerIndex !== null ? getStaggerStyle(staggerIndex) : undefined}
     >
       <button
         type="button"
@@ -1560,13 +1568,13 @@ function ProjectTaskList({ tasks, onError }) {
   const pendingTasks = tasks.filter((task) => task.status !== 'Concluído')
   const completedTasks = tasks.filter((task) => task.status === 'Concluído')
 
-  function renderTasks(taskList) {
+  function renderTasks(taskList, stagger = false) {
     if (!taskList.length) return null
-    return <ul className="project-task-list">{taskList.map((task) => <ProjectTaskRow key={task.id} task={task} onError={onError} />)}</ul>
+    return <ul className="project-task-list">{taskList.map((task, index) => <ProjectTaskRow key={task.id} task={task} onError={onError} staggerIndex={stagger ? index : null} />)}</ul>
   }
 
   return <>
-    {renderTasks(pendingTasks)}
+    {renderTasks(pendingTasks, true)}
     {completedTasks.length > 0 && <>
       <button
         type="button"
@@ -1660,7 +1668,7 @@ function sortProjectSummaries(projects) {
     .map(({ project }) => project)
 }
 
-function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchiveProject, onDeleteProject, onTasksChanged }) {
+function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchiveProject, onDeleteProject, onTasksChanged, staggerIndex = null }) {
   const { openNewTask } = useTaskEditor()
   const projectMenuRef = useRef(null)
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
@@ -1745,8 +1753,8 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
   }
 
   return <article
-    className={`project-summary-card${completed ? ' is-completed' : ''}`}
-    style={{ '--category-color': project.category.color }}
+    className={`project-summary-card${completed ? ' is-completed' : ''}${staggerIndex !== null ? ' stagger-item' : ''}`}
+    style={{ '--category-color': project.category.color, ...(staggerIndex !== null ? getStaggerStyle(staggerIndex) : {}) }}
   >
     <div className="project-actions-menu project-summary-actions-menu" ref={projectMenuRef}>
       <button type="button" className="project-menu-trigger" aria-label={`Ações do projeto ${project.title}`} aria-haspopup="menu" aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen((open) => !open)}>
@@ -2063,7 +2071,9 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
     await onTasksChanged()
   }
 
-  return <main className="projects-view page-container">
+  const pageWillChange = useTemporaryWillChange(`projects-${showArchived}`, '--duracao-media', 250)
+
+  return <main className="projects-view page-container page-enter" style={pageWillChange}>
     <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={openCreateProject}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
     <div className="project-list-toolbar">
       <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
@@ -2088,8 +2098,8 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
     </div>}
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
-      ? <p>{showProjectFilters && (normalizedSearch || filterCategoryId) ? 'Nenhum projeto encontrado com esses filtros.' : showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
-      : <div className="project-summary-grid">{visibleProjects.map((project) => <ProjectSummaryCard key={project.id} project={project} categories={categories} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} />)}{!showArchived && <button type="button" className="project-summary-create-card" onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div>}
+      ? <p className="content-fade-in">{showProjectFilters && (normalizedSearch || filterCategoryId) ? 'Nenhum projeto encontrado com esses filtros.' : showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
+      : <div key={showArchived ? 'archived' : 'active'} className="project-summary-grid board-view-enter">{visibleProjects.map((project, index) => <ProjectSummaryCard key={project.id} project={project} categories={categories} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} staggerIndex={index} />)}{!showArchived && <button type="button" className="project-summary-create-card stagger-item" style={getStaggerStyle(visibleProjects.length)} onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
@@ -2103,15 +2113,23 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
 }
 
 function ProjectDetailPage({ project, onBack, onRefresh, loading }) {
-  return <main className="project-detail-page page-container">
+  const pageWillChange = useTemporaryWillChange(`project-${project?.id ?? 'loading'}`, '--duracao-media', 250)
+
+  return <main className="project-detail-page page-container page-enter" style={pageWillChange}>
     <button type="button" className="project-back-button" onClick={onBack}>
       <ChevronLeft className="ui-icon" aria-hidden="true" /> Voltar aos projetos
     </button>
     {loading
-      ? <p>Carregando projeto...</p>
+      ? <section className="project-detail-skeleton" aria-busy="true" aria-label="Carregando projeto">
+        <div className="skeleton-line skeleton-title" />
+        <div className="skeleton-line skeleton-subtitle" />
+        <div className="skeleton-card skeleton-row" />
+        <div className="skeleton-card skeleton-row" />
+        <div className="skeleton-card skeleton-row" />
+      </section>
       : project
-        ? <ProjectDetail project={project} onRefresh={onRefresh} onProjectDeleted={onBack} />
-      : <section className="project-not-found">
+        ? <div className="content-fade-in"><ProjectDetail project={project} onRefresh={onRefresh} onProjectDeleted={onBack} /></div>
+      : <section className="project-not-found content-fade-in">
         <h1>Projeto não encontrado</h1>
         <p>Este projeto pode ter sido excluído ou não está disponível.</p>
         <button type="button" className="project-action-button primary" onClick={onBack}>Voltar aos projetos</button>
@@ -2147,6 +2165,7 @@ function App() {
   const [boardProjectId, setBoardProjectId] = useState('')
   const [completedHistoryColumnId, setCompletedHistoryColumnId] = useState(null)
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
+  const pageWillChange = useTemporaryWillChange(`${page}-${projectId ?? ''}`, '--duracao-media', 250)
   const lastSummaryRef = useRef(null)
   if (summary) lastSummaryRef.current = summary
   const { mounted: summaryMounted, phase: summaryPhase, willChangeStyle: summaryWillChange } = usePresence(Boolean(summary))
@@ -2331,7 +2350,19 @@ function App() {
     if (trigger?.isConnected) requestAnimationFrame(() => trigger.focus())
   }
 
-  if (authenticated === null) return <main>Carregando...</main>
+  if (authenticated === null) return <div className="app">
+    <header>
+      <div className="app-header-content page-container">
+        <strong><IconText icon={Brain}> Cortex</IconText></strong>
+      </div>
+    </header>
+    <main className="page-container app-skeleton-page" aria-busy="true" aria-label="Carregando Cortex">
+      <div className="skeleton-line skeleton-title" />
+      <div className="skeleton-card skeleton-row" />
+      <div className="skeleton-card skeleton-row" />
+      <div className="skeleton-card skeleton-block" />
+    </main>
+  </div>
   if (!authenticated) return <Login onLoggedIn={() => { setAuthenticated(true); load() }} />
 
   const today = format(new Date(), 'yyyy-MM-dd')
@@ -2415,9 +2446,10 @@ function App() {
       source: 'board',
     }}
   >
-    {column.tasks.map((task) => <div
+    {column.tasks.map((task, index) => <div
       key={task.id}
-      className={`task-card-layout${activeDraggedTask?.id === task.id ? ' dragging-placeholder' : ''}`}
+      className={`task-card-layout stagger-item${activeDraggedTask?.id === task.id ? ' dragging-placeholder' : ''}`}
+      style={getStaggerStyle(index)}
     >
       <TaskCard
         task={task}
@@ -2473,10 +2505,10 @@ function App() {
     {page === 'project'
       ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
       : page === 'capture'
-        ? <main key="capture" className="home-view page-container"><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} projects={projectContexts} /></main>
+        ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} projects={projectContexts} /></main>
         : page === 'projects'
           ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
-          : <main key="board" className="board-page page-container">
+          : <main key="board" className="board-page page-container page-enter" style={pageWillChange}>
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
             <div className="board-filters">
@@ -2515,8 +2547,8 @@ function App() {
             onDragCancel={() => setActiveDraggedTask(null)}
           >
             {groupBy === 'status'
-              ? <div className="board">{statusColumns.map(renderBoardColumn)}</div>
-              : <div className="board-category-lanes">{categoryLanes.map((category) => {
+              ? <div key={`status-${boardScope}-${boardProjectId}`} className="board board-view-enter">{statusColumns.map(renderBoardColumn)}</div>
+              : <div key={`category-${boardScope}-${boardProjectId}`} className="board-category-lanes board-view-enter">{categoryLanes.map((category) => {
                 const visibleCount = category.columns.reduce((total, column) => total + column.tasks.length, 0)
                 return <section className="board-category-lane" key={category.id} style={{ '--category-color': category.color }}>
                   <h2><span className="board-category-dot" aria-hidden="true" />{category.name} · {visibleCount}</h2>

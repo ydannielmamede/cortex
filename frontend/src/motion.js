@@ -126,3 +126,8 @@ export function getDropAnimationConfig(reducedMotion = false) {
     easing: 'cubic-bezier(0.2, 0, 0, 1)',
   }
 }
+
+export function getStaggerStyle(index, stepMs = 35, maxItems = 10) {
+  const clampedIndex = Math.max(0, Math.min(index, maxItems))
+  return { '--stagger-delay': `${clampedIndex * stepMs}ms` }
+}

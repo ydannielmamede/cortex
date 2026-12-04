@@ -723,6 +723,8 @@ function Capture({ categories, projects, onSaved, inputRef }) {
   }
 
   const hasContent = Boolean(text || preview.length || directoryPreview.length)
+  const hasPreview = preview.length > 0 || directoryPreview.length > 0
+  const { mounted: saveBarMounted, phase: saveBarPhase, willChangeStyle: saveBarWillChange } = usePresence(hasPreview)
 
   return <section className={`capture${hasContent ? ' has-content' : ''}`}>
     <h2 className="capture-title">Despejo rápido</h2>
@@ -808,9 +810,9 @@ function Capture({ categories, projects, onSaved, inputRef }) {
         </button>
       </article>)}
     </div>}
-    {(preview.length > 0 || directoryPreview.length > 0) && <div className="capture-save-bar">
+    {saveBarMounted && <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
       <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>
-      <button type="button" className="capture-save-button" onClick={confirm} disabled={saving || (!preview.length && !directoryPreview.length)}>
+      <button type="button" className="capture-save-button" onClick={confirm} disabled={saving || !hasPreview}>
         {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : `Salvar ${preview.length} ${preview.length === 1 ? 'tarefa' : 'tarefas'}`}
       </button>
     </div>}
@@ -1576,8 +1578,10 @@ function ProjectTaskList({ tasks, onError }) {
         <ChevronDown className={`ui-icon disclosure-arrow${completedExpanded ? ' expanded' : ''}`} aria-hidden="true" />
         {completedTasks.length} {completedTasks.length === 1 ? 'concluída' : 'concluídas'}
       </button>
-      <div id={completedListId} hidden={!completedExpanded}>
-        {renderTasks(completedTasks)}
+      <div id={completedListId} className={`accordion-collapse${completedExpanded ? ' is-open' : ''}`} aria-hidden={!completedExpanded}>
+        <div className="accordion-collapse-inner">
+          {renderTasks(completedTasks)}
+        </div>
       </div>
     </>}
   </>
@@ -1660,6 +1664,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
   const { openNewTask } = useTaskEditor()
   const projectMenuRef = useRef(null)
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
+  const { mounted: menuMounted, phase: menuPhase, willChangeStyle: menuWillChange } = usePresence(projectMenuOpen)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [projectTitle, setProjectTitle] = useState(project.title)
   const [projectDescription, setProjectDescription] = useState(project.description || '')
@@ -1747,7 +1752,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
       <button type="button" className="project-menu-trigger" aria-label={`Ações do projeto ${project.title}`} aria-haspopup="menu" aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen((open) => !open)}>
         <MoreHorizontal className="ui-icon" aria-hidden="true" />
       </button>
-      {projectMenuOpen && <div className="project-menu-popover" role="menu" aria-label={`Ações do projeto ${project.title}`}>
+      {menuMounted && <div className={`project-menu-popover is-${menuPhase}`} style={menuWillChange} role="menu" aria-label={`Ações do projeto ${project.title}`}>
         <button type="button" role="menuitem" onClick={() => {
           setProjectTitle(project.title)
           setProjectDescription(project.description || '')
@@ -1829,6 +1834,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
+  const { mounted: menuMounted, phase: menuPhase, willChangeStyle: menuWillChange } = usePresence(projectMenuOpen)
   const [deletingProject, setDeletingProject] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
   const [error, setError] = useState('')
@@ -1927,7 +1933,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
         <button type="button" className="project-menu-trigger" aria-label={`Ações do projeto ${project.title}`} aria-haspopup="menu" aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen((open) => !open)}>
           <MoreHorizontal className="ui-icon" aria-hidden="true" />
         </button>
-        {projectMenuOpen && <div className="project-menu-popover" role="menu" aria-label={`Ações do projeto ${project.title}`}>
+        {menuMounted && <div className={`project-menu-popover is-${menuPhase}`} style={menuWillChange} role="menu" aria-label={`Ações do projeto ${project.title}`}>
           <button type="button" role="menuitem" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={Settings}> Gerenciar</IconText></button>
           <button type="button" role="menuitem" onClick={updateProjectArchive}><IconText icon={project.is_archived ? ArchiveRestore : Archive}>{project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText></button>
           <button type="button" role="menuitem" className="danger" disabled={deletingProject} onClick={deleteProject}><IconText icon={Trash2}> Excluir</IconText></button>
@@ -1968,10 +1974,12 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
           <div className="project-directory-heading">
             <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small aria-label={`${completedDirectoryTasks} de ${directory.tasks.length} tarefas concluídas`}>{completedDirectoryTasks}/{directory.tasks.length}</small></h4>
           </div>
-          {expandedDirectories[directory.id] && <>
-            {directory.tasks.length ? <ProjectTaskList tasks={directory.tasks} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
-            <ProjectTaskForm projectId={project.id} directoryId={directory.id} />
-          </>}
+          <div className={`accordion-collapse${expandedDirectories[directory.id] ? ' is-open' : ''}`} aria-hidden={!expandedDirectories[directory.id]}>
+            <div className="accordion-collapse-inner">
+              {directory.tasks.length ? <ProjectTaskList tasks={directory.tasks} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
+              <ProjectTaskForm projectId={project.id} directoryId={directory.id} />
+            </div>
+          </div>
         </section>
       })}
       <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas sem seção</IconText></h3></div>
@@ -2139,6 +2147,14 @@ function App() {
   const [boardProjectId, setBoardProjectId] = useState('')
   const [completedHistoryColumnId, setCompletedHistoryColumnId] = useState(null)
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
+  const lastSummaryRef = useRef(null)
+  if (summary) lastSummaryRef.current = summary
+  const { mounted: summaryMounted, phase: summaryPhase, willChangeStyle: summaryWillChange } = usePresence(Boolean(summary))
+  const renderedSummary = summary || (summaryMounted ? lastSummaryRef.current : null)
+  const lastUndoRef = useRef(null)
+  if (taskStatusUndo) lastUndoRef.current = taskStatusUndo
+  const { mounted: undoMounted, phase: undoPhase, willChangeStyle: undoWillChange } = usePresence(Boolean(taskStatusUndo))
+  const renderedUndo = taskStatusUndo || (undoMounted ? lastUndoRef.current : null)
   const taskCompletionHandlerRef = useRef(null)
   const completedHistoryTriggerRef = useRef(null)
   const completedHistorySearchRef = useRef(null)
@@ -2445,14 +2461,14 @@ function App() {
         </nav>
       </div>
     </header>
-    {summary && <aside className="summary">
+    {renderedSummary && <aside className={`summary is-${summaryPhase}`} style={summaryWillChange}>
       <button className="summary-close" onClick={() => setSummary(null)}><IconText icon={X}> Fechar</IconText></button>
       <h2><IconText icon={ChartColumn}> Resumo do dia</IconText></h2>
-      <p><IconText icon={CalendarDays}> Hoje:</IconText> <AnimatedCount value={summary.today} /></p>
-      <p><IconText icon={TriangleAlert}> Atrasadas:</IconText> <AnimatedCount value={summary.overdue} /></p>
-      <p><IconText icon={Clock3}> Próximas:</IconText> <AnimatedCount value={summary.upcoming} /></p>
-      <p><IconText icon={Flame}> Alta prioridade:</IconText> <AnimatedCount value={summary.high_priority} /></p>
-      <p><IconText icon={Timer}> Tempo hoje:</IconText> <AnimatedCount value={summary.estimated_minutes_today} /> min</p>
+      <p><IconText icon={CalendarDays}> Hoje:</IconText> <AnimatedCount value={renderedSummary.today} /></p>
+      <p><IconText icon={TriangleAlert}> Atrasadas:</IconText> <AnimatedCount value={renderedSummary.overdue} /></p>
+      <p><IconText icon={Clock3}> Próximas:</IconText> <AnimatedCount value={renderedSummary.upcoming} /></p>
+      <p><IconText icon={Flame}> Alta prioridade:</IconText> <AnimatedCount value={renderedSummary.high_priority} /></p>
+      <p><IconText icon={Timer}> Tempo hoje:</IconText> <AnimatedCount value={renderedSummary.estimated_minutes_today} /> min</p>
     </aside>}
     {page === 'project'
       ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
@@ -2520,14 +2536,15 @@ function App() {
       onClose={closeCompletedHistory}
       initialFocusRef={completedHistorySearchRef}
     />
-    {taskStatusUndo && <div
-      className="home-today-toast"
+    {renderedUndo && <div
+      className={`home-today-toast is-${undoPhase}`}
+      style={undoWillChange}
       role="status"
       aria-live="polite"
     >
-      <span>{taskStatusUndo.error || `Tarefa ${taskStatusUndo.action === 'reopened' ? 'reaberta' : 'concluída'}: ${taskStatusUndo.title}`}</span>
-      {!taskStatusUndo.error && <button type="button" onClick={undoTaskStatusChange} disabled={taskStatusUndo.undoing}>
-        {taskStatusUndo.undoing ? 'Desfazendo…' : 'Desfazer'}
+      <span>{renderedUndo.error || `Tarefa ${renderedUndo.action === 'reopened' ? 'reaberta' : 'concluída'}: ${renderedUndo.title}`}</span>
+      {!renderedUndo.error && <button type="button" onClick={undoTaskStatusChange} disabled={renderedUndo.undoing}>
+        {renderedUndo.undoing ? 'Desfazendo…' : 'Desfazer'}
       </button>}
     </div>}
   </div>

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import TaskEditor from './TaskEditor.jsx'
 import { TaskActionsContext } from '../../hooks/useTaskActions.js'
+import { usePresence } from '../../motion.js'
 
 const TaskEditorContext = createContext(null)
 
@@ -106,6 +107,11 @@ export default function TaskEditorProvider({
     initialError: '',
   } : null
 
+  const activeTaskContextRef = useRef(null)
+  if (taskContext) activeTaskContextRef.current = taskContext
+  const { mounted: editorMounted } = usePresence(Boolean(taskContext))
+  const renderedContext = taskContext || (editorMounted ? activeTaskContextRef.current : null)
+
   useEffect(() => {
     if (editorState !== null) return
     const trigger = triggerRef.current
@@ -124,16 +130,17 @@ export default function TaskEditorProvider({
   return <TaskEditorContext.Provider value={editor}>
     <TaskActionsContext.Provider value={actions}>
       {children}
-      {taskContext && <TaskEditor
-        key={taskContext.task?.id ?? 'new-task'}
-        task={taskContext.task}
-        project={taskContext.project}
-        initialValues={taskContext.initialValues}
-        draft={taskContext.draft}
-        saveBehavior={taskContext.saveBehavior}
-        onReturn={taskContext.onReturn}
-        onPersistedCreated={taskContext.onPersistedCreated}
-        initialError={taskContext.initialError}
+      {renderedContext && <TaskEditor
+        key={renderedContext.task?.id ?? 'new-task'}
+        open={Boolean(taskContext)}
+        task={renderedContext.task}
+        project={renderedContext.project}
+        initialValues={renderedContext.initialValues}
+        draft={renderedContext.draft}
+        saveBehavior={renderedContext.saveBehavior}
+        onReturn={renderedContext.onReturn}
+        onPersistedCreated={renderedContext.onPersistedCreated}
+        initialError={renderedContext.initialError}
         categories={categories}
         api={api}
         DialogComponent={DialogComponent}

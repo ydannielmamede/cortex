@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
 import { Check, ChevronDown, LoaderCircle, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
+import { usePresence } from '../../motion.js'
 import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, STATUSES, WEEKDAYS } from './constants.js'
 import { getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
 
@@ -109,6 +110,7 @@ function ChoicePicker({ label, options, value, onChange, suggestedFields, sugges
   const triggerRef = useRef(null)
   const optionRefs = useRef([])
   const [open, setOpen] = useState(false)
+  const { mounted: menuMounted, phase: menuPhase, willChangeStyle: menuWillChange } = usePresence(open)
   const selectedIndex = options.findIndex((option) => String(option.id) === value)
   const activeIndex = selectedIndex < 0 ? 0 : selectedIndex
   const selectedOption = options[activeIndex]
@@ -184,7 +186,12 @@ function ChoicePicker({ label, options, value, onChange, suggestedFields, sugges
       </span>
       <ChevronDown className="ui-icon" aria-hidden="true" />
     </button>
-    {open && <div className="section-picker-options" role="listbox" aria-labelledby={labelId}>
+    {menuMounted && <div
+      className={`section-picker-options is-${menuPhase}`}
+      style={menuWillChange}
+      role="listbox"
+      aria-labelledby={labelId}
+    >
       {options.map((option, index) => <button
         key={option.id || 'none'}
         ref={(element) => { optionRefs.current[index] = element }}
@@ -214,6 +221,7 @@ function SectionPicker({ directories, value, onChange, suggestedFields, onEdit }
 }
 
 export default function TaskEditor({
+  open = true,
   project = null,
   task,
   categories,
@@ -699,7 +707,7 @@ export default function TaskEditor({
   }
 
   return <Dialog
-    open
+    open={open}
     initialFocusRef={isCreating ? titleRef : undefined}
     title={<span className="project-task-title-with-suggestion">
       <input
@@ -784,26 +792,32 @@ export default function TaskEditor({
           }
         }}
       />
-      {categoryId === NEW_CATEGORY_ID && <div className="project-task-editor-new-category">
-        <label>Nome da categoria<input
-          required
-          maxLength={100}
-          value={newCategoryName}
-          onChange={(event) => {
-            markFieldEdited('category')
-            setNewCategoryName(event.target.value)
-          }}
-          placeholder="Nome da nova categoria"
-        /></label>
-        <label>Cor<input
-          type="color"
-          value={newCategoryColor || '#64748B'}
-          onChange={(event) => {
-            markFieldEdited('category')
-            setNewCategoryColor(event.target.value)
-          }}
-        /></label>
-      </div>}
+      <div className={`accordion-collapse${categoryId === NEW_CATEGORY_ID ? ' is-open' : ''}`} aria-hidden={categoryId !== NEW_CATEGORY_ID}>
+        <div className="accordion-collapse-inner">
+          <div className="project-task-editor-new-category">
+            <label>Nome da categoria<input
+              required={categoryId === NEW_CATEGORY_ID}
+              disabled={categoryId !== NEW_CATEGORY_ID}
+              maxLength={100}
+              value={newCategoryName}
+              onChange={(event) => {
+                markFieldEdited('category')
+                setNewCategoryName(event.target.value)
+              }}
+              placeholder="Nome da nova categoria"
+            /></label>
+            <label>Cor<input
+              type="color"
+              disabled={categoryId !== NEW_CATEGORY_ID}
+              value={newCategoryColor || '#64748B'}
+              onChange={(event) => {
+                markFieldEdited('category')
+                setNewCategoryColor(event.target.value)
+              }}
+            /></label>
+          </div>
+        </div>
+      </div>
       {project && !isProjectDraft && <SectionPicker
         directories={project.directories}
         value={directoryId}
@@ -882,36 +896,40 @@ export default function TaskEditor({
           <span><strong>Repetir:</strong> {loadingRecurrence ? 'Carregando...' : recurrenceLoadFailed ? 'Indisponível' : repeatModeLabel}<SuggestedMarker suggested={suggestedFields.has('recurrence')} /></span>
           <ChevronDown className={`ui-icon disclosure-arrow${recurrenceExpanded ? ' expanded' : ''}`} aria-hidden="true" />
         </button>
-        {recurrenceExpanded && <div id={`${formId}-recurrence-options`} className="project-task-recurrence-options">
-          {loadingRecurrence
-            ? <p role="status">Carregando regra de repetição...</p>
-            : <>
-              <label><span>Frequência</span><select value={repeatMode} onChange={(event) => {
-                markFieldEdited('recurrence')
-                setRepeatMode(event.target.value)
-              }}>
-                {REPEAT_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select></label>
-              {['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && <div className="project-weekday-picker" aria-label="Dias da semana">
-                {WEEKDAYS.map((day) => <label key={day.value}><input type="checkbox" checked={repeatWeekdays.includes(day.value)} onChange={() => toggleWeekday(day.value)} />{day.label}</label>)}
-              </div>}
-              {repeatMode === 'weekly' && <p className="project-editor-help">Repete no dia da semana escolhido pela data de início.</p>}
-              {['every_n_days', 'weekly', 'selected_weekdays_interval', 'monthly_interval'].includes(repeatMode) && <label>{['weekly', 'selected_weekdays_interval'].includes(repeatMode) ? 'Intervalo em semanas' : repeatMode === 'monthly_interval' ? 'Intervalo em meses' : 'Intervalo em dias'}<input type="number" min="1" max="365" required value={repeatInterval} onChange={(event) => {
-                markFieldEdited('recurrence')
-                setRepeatInterval(event.target.value)
-              }} /></label>}
-              {repeatMode !== 'none' && <div className="project-task-editor-grid">
-                <label>Começa em<input type="date" required value={repeatStartDate} onChange={(event) => {
-                  markFieldEdited('recurrence')
-                  setRepeatStartDate(event.target.value)
-                }} /></label>
-                <label>Termina em (opcional)<input type="date" min={repeatStartDate} value={repeatEndDate} onChange={(event) => {
-                  markFieldEdited('recurrence')
-                  setRepeatEndDate(event.target.value)
-                }} /></label>
-              </div>}
-            </>}
-        </div>}
+        <div id={`${formId}-recurrence-options`} className={`accordion-collapse${recurrenceExpanded ? ' is-open' : ''}`} aria-hidden={!recurrenceExpanded}>
+          <div className="accordion-collapse-inner">
+            <div className="project-task-recurrence-options">
+              {loadingRecurrence
+                ? <p role="status">Carregando regra de repetição...</p>
+                : <>
+                  <label><span>Frequência</span><select disabled={!recurrenceExpanded} value={repeatMode} onChange={(event) => {
+                    markFieldEdited('recurrence')
+                    setRepeatMode(event.target.value)
+                  }}>
+                    {REPEAT_MODE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select></label>
+                  {['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && <div className="project-weekday-picker" aria-label="Dias da semana">
+                    {WEEKDAYS.map((day) => <label key={day.value}><input type="checkbox" disabled={!recurrenceExpanded} checked={repeatWeekdays.includes(day.value)} onChange={() => toggleWeekday(day.value)} />{day.label}</label>)}
+                  </div>}
+                  {repeatMode === 'weekly' && <p className="project-editor-help">Repete no dia da semana escolhido pela data de início.</p>}
+                  {['every_n_days', 'weekly', 'selected_weekdays_interval', 'monthly_interval'].includes(repeatMode) && <label>{['weekly', 'selected_weekdays_interval'].includes(repeatMode) ? 'Intervalo em semanas' : repeatMode === 'monthly_interval' ? 'Intervalo em meses' : 'Intervalo em dias'}<input type="number" min="1" max="365" required={recurrenceExpanded} disabled={!recurrenceExpanded} value={repeatInterval} onChange={(event) => {
+                    markFieldEdited('recurrence')
+                    setRepeatInterval(event.target.value)
+                  }} /></label>}
+                  {repeatMode !== 'none' && <div className="project-task-editor-grid">
+                    <label>Começa em<input type="date" required={recurrenceExpanded} disabled={!recurrenceExpanded} value={repeatStartDate} onChange={(event) => {
+                      markFieldEdited('recurrence')
+                      setRepeatStartDate(event.target.value)
+                    }} /></label>
+                    <label>Termina em (opcional)<input type="date" disabled={!recurrenceExpanded} min={repeatStartDate} value={repeatEndDate} onChange={(event) => {
+                      markFieldEdited('recurrence')
+                      setRepeatEndDate(event.target.value)
+                    }} /></label>
+                  </div>}
+                </>}
+            </div>
+          </div>
+        </div>
       </section>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="project-task-editor-actions">

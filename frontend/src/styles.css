@@ -506,7 +506,9 @@ textarea { min-height: 180px; resize: vertical; }
 .section-picker-trigger { display: flex; width: 100%; min-height: 40px; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 8px; background: white; color: #334155; text-align: left; }
 .section-picker-trigger:hover,
 .section-picker-trigger[aria-expanded="true"] { border-color: #a5b4fc; background: #f8fafc; }
-.section-picker-options { position: absolute; z-index: 20; top: calc(100% + 5px); right: 0; left: 0; display: grid; max-height: 240px; overflow-y: auto; gap: 2px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 9px; background: white; box-shadow: 0 8px 24px #17203324; }
+.section-picker-trigger .ui-icon { transition: transform var(--duracao-rapida) var(--easing-padrao); }
+.section-picker-trigger[aria-expanded="true"] .ui-icon { transform: rotate(180deg); }
+.section-picker-options { position: absolute; z-index: 20; top: calc(100% + 5px); right: 0; left: 0; display: grid; max-height: 240px; overflow-y: auto; gap: 2px; padding: 5px; border: 1px solid #cbd5e1; border-radius: 9px; background: white; box-shadow: 0 8px 24px #17203324; transform-origin: top center; }
 .section-picker-options button { display: flex; min-height: 36px; align-items: center; gap: 8px; padding: 7px 9px; border: 0; border-radius: 6px; background: transparent; color: #334155; text-align: left; }
 .section-picker-options button:hover,
 .section-picker-options button[aria-selected="true"] { background: #eef2ff; color: #3730a3; }
@@ -682,6 +684,61 @@ textarea { min-height: 180px; resize: vertical; }
   .summary { right: 8px; top: 8px; width: calc(100vw - 16px); }
 }
 
+.task-modal-backdrop.is-entering { animation: cortex-fade-in var(--duracao-media) var(--easing-entrada) forwards; }
+.task-modal-backdrop.is-exiting { pointer-events: none; animation: cortex-fade-out var(--duracao-rapida) var(--easing-saida) forwards; }
+.dialog-surface-modal.is-entering { animation: cortex-modal-in var(--duracao-media) var(--easing-entrada) forwards; }
+.dialog-surface-modal.is-exiting { animation: cortex-modal-out var(--duracao-rapida) var(--easing-saida) forwards; }
+.dialog-surface-drawer.is-entering { animation: cortex-drawer-in var(--duracao-media) var(--easing-entrada) forwards; }
+.dialog-surface-drawer.is-exiting { animation: cortex-drawer-out var(--duracao-rapida) var(--easing-saida) forwards; }
+.dialog-surface-sheet.is-entering { animation: cortex-sheet-in var(--duracao-media) var(--easing-entrada) forwards; }
+.dialog-surface-sheet.is-exiting { animation: cortex-sheet-out var(--duracao-rapida) var(--easing-saida) forwards; }
+
+.project-menu-popover.is-entering,
+.section-picker-options.is-entering { animation: cortex-popover-in var(--duracao-rapida) var(--easing-entrada) forwards; }
+.project-menu-popover.is-exiting,
+.section-picker-options.is-exiting { pointer-events: none; animation: cortex-popover-out var(--duracao-rapida) var(--easing-saida) forwards; }
+
+.summary.is-entering { animation: cortex-summary-in var(--duracao-media) var(--easing-entrada) forwards; }
+.summary.is-exiting { pointer-events: none; animation: cortex-summary-out var(--duracao-rapida) var(--easing-saida) forwards; }
+
+.capture-save-bar.is-entering { animation: cortex-bar-in var(--duracao-media) var(--easing-entrada) forwards; }
+.capture-save-bar.is-exiting { pointer-events: none; animation: cortex-bar-out var(--duracao-rapida) var(--easing-saida) forwards; }
+
+.home-today-toast.is-entering { animation: cortex-toast-in var(--duracao-media) var(--easing-entrada) forwards; }
+.home-today-toast.is-exiting { pointer-events: none; animation: cortex-toast-out var(--duracao-rapida) var(--easing-saida) forwards; }
+
+.accordion-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows var(--duracao-media) var(--easing-padrao), opacity var(--duracao-rapida) var(--easing-padrao), visibility 0s linear var(--duracao-media);
+}
+.accordion-collapse.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows var(--duracao-media) var(--easing-padrao), opacity var(--duracao-media) var(--easing-entrada), visibility 0s linear 0s;
+}
+.accordion-collapse-inner { min-height: 0; overflow: hidden; }
+
+@keyframes cortex-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes cortex-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes cortex-modal-in { from { opacity: 0; transform: scale(0.96) translateY(6px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes cortex-modal-out { from { opacity: 1; transform: scale(1) translateY(0); } to { opacity: 0; transform: scale(0.98) translateY(4px); } }
+@keyframes cortex-drawer-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes cortex-drawer-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(28px); } }
+@keyframes cortex-sheet-in { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes cortex-sheet-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(28px); } }
+@keyframes cortex-popover-in { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+@keyframes cortex-popover-out { from { opacity: 1; transform: scale(1) translateY(0); } to { opacity: 0; transform: scale(0.97) translateY(-2px); } }
+@keyframes cortex-summary-in { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes cortex-summary-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+@keyframes cortex-bar-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes cortex-bar-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(16px); } }
+@keyframes cortex-toast-in { from { opacity: 0; transform: translateY(12px) scale(0.97); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes cortex-toast-out { from { opacity: 1; transform: translateY(0) scale(1); } to { opacity: 0; transform: translateY(8px) scale(0.98); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
@@ -690,6 +747,31 @@ textarea { min-height: 180px; resize: vertical; }
   .check-pop-animate,
   .calendar-frame-enter {
     animation: none !important;
+  }
+  .task-modal-backdrop.is-entering,
+  .dialog-surface-modal.is-entering,
+  .dialog-surface-drawer.is-entering,
+  .dialog-surface-sheet.is-entering,
+  .project-menu-popover.is-entering,
+  .section-picker-options.is-entering,
+  .summary.is-entering,
+  .capture-save-bar.is-entering,
+  .home-today-toast.is-entering {
+    animation: cortex-fade-in var(--duracao-rapida) var(--easing-entrada) forwards !important;
+  }
+  .task-modal-backdrop.is-exiting,
+  .dialog-surface-modal.is-exiting,
+  .dialog-surface-drawer.is-exiting,
+  .dialog-surface-sheet.is-exiting,
+  .project-menu-popover.is-exiting,
+  .section-picker-options.is-exiting,
+  .summary.is-exiting,
+  .capture-save-bar.is-exiting,
+  .home-today-toast.is-exiting {
+    animation: cortex-fade-out var(--duracao-rapida) var(--easing-saida) forwards !important;
+  }
+  .accordion-collapse {
+    transition: opacity var(--duracao-rapida) var(--easing-padrao);
   }
   button:hover:not(:disabled),
   button:active:not(:disabled),

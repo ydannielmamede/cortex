@@ -79,9 +79,18 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-today-heading p { margin: 4px 0 0; color: #64748b; font-size: 14px; }
 .home-today-count { display: grid; min-width: 32px; height: 32px; place-items: center; padding: 0 8px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 14px; font-weight: 700; }
 .home-today-list { display: grid; gap: 8px; }
+.home-overdue-actions { margin: 0 0 10px; }
+.home-overdue-actions button { display: inline-flex; min-height: 34px; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2; color: #b91c1c; font-size: 13px; font-weight: 700; }
+.home-overdue-actions button:hover:not(:disabled) { border-color: #fca5a5; background: #fee2e2; }
+.home-overdue-actions button:disabled { cursor: wait; opacity: .7; }
+.home-overdue-actions .ui-icon { width: 15px; height: 15px; }
+.home-reschedule-message { margin: 0 0 10px; color: #166534; font-size: 13px; }
+.home-reschedule-message.error { color: #b91c1c; }
 .task-card-layout { min-width: 0; }
 .task-card.home-today-task { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; align-items: center; gap: 0 10px; min-height: 48px; margin: 0; padding: 7px 12px; }
 .task-card.home-today-task h3 { grid-column: 2; min-width: 0; overflow: hidden; margin: 0; text-overflow: ellipsis; white-space: nowrap; }
+.task-card.home-today-task.overdue { border-left-color: #dc2626; background: #fff7f7; }
+.task-card.home-today-task.overdue h3 { color: #991b1b; }
 .task-card.completed-compact { display: grid; grid-template-columns: max-content minmax(0, 1fr) minmax(0, 100px); align-items: center; gap: 0 10px; min-height: 40px; margin: 0 0 4px; padding: 3px 10px; border-left-width: 3px; box-shadow: none; opacity: 0.78; cursor: pointer; }
 .task-card.completed-compact:hover,
 .task-card.completed-compact:focus-visible { opacity: 1; box-shadow: 0 2px 8px #0001; }
@@ -148,6 +157,20 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-calendar .calendar-controls .calendar-today-button { background: #f8fafc; }
 .home-calendar .calendar { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .home-calendar .calendar-day { min-width: 0; min-height: 115px; overflow-wrap: anywhere; }
+.calendar-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 250px); gap: 16px; align-items: start; }
+.calendar-grid-panel { min-width: 0; }
+.undated-tasks-panel { min-width: 0; max-height: 560px; overflow: hidden; padding: 12px; border: 1px solid #dde3ef; border-radius: 10px; background: #fff; }
+.undated-tasks-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.undated-tasks-heading h2 { margin: 0; font-size: 16px; }
+.undated-tasks-heading > span { display: grid; min-width: 26px; height: 26px; place-items: center; padding: 0 6px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 12px; font-weight: 700; }
+.undated-tasks-panel > p { margin: 5px 0 10px; color: #64748b; font-size: 12px; }
+.undated-tasks-list { display: grid; max-height: 460px; gap: 7px; overflow-y: auto; overscroll-behavior: contain; }
+.undated-task-item { display: grid; gap: 3px; padding: 8px 9px; border: 1px solid #e2e8f0; border-left: 3px solid var(--category-color, #64748b); border-radius: 7px; background: #f8fafc; color: #172033; cursor: grab; touch-action: manipulation; }
+.undated-task-item strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.undated-task-item > span { overflow: hidden; color: #64748b; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.undated-task-item:hover, .undated-task-item:focus-visible { border-color: #a5b4fc; outline: none; box-shadow: 0 2px 8px #17203314; }
+.undated-task-item.dragging { opacity: .45; cursor: grabbing; }
+.undated-tasks-empty { padding: 10px; border-radius: 7px; background: #f8fafc; }
 .login { min-height: 100vh; display: grid; place-items: center; }
 .login form { width: min(360px, calc(100vw - 32px)); background: white; padding: 24px; border-radius: 12px; box-shadow: 0 8px 30px #0001; display: grid; gap: 14px; }
 .login label, .quick-controls label { display: grid; gap: 5px; }
@@ -560,8 +583,11 @@ textarea { min-height: 180px; resize: vertical; }
   .app nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .app nav button { width: 100%; padding: 9px 8px; }
   main, .capture { width: 100%; margin-top: 14px; }
-  .home-calendar { overflow-x: auto; }
-  .home-calendar .calendar:not(.day) { min-width: 630px; }
+  .calendar-workspace { grid-template-columns: minmax(0, 1fr); }
+  .calendar-grid-panel { overflow-x: auto; }
+  .calendar-grid-panel .calendar:not(.day) { min-width: 630px; }
+  .undated-tasks-panel { max-height: none; }
+  .undated-tasks-list { max-height: 280px; }
   .home-project-card { flex-basis: calc((100% - 12px) / 1.5); }
   .board { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: minmax(60dvh, auto); }
   .column { min-height: 60dvh; height: auto; }
@@ -774,6 +800,19 @@ textarea { min-height: 180px; resize: vertical; }
   .home-today-count { color: #e0e7ff; background: #312e81; }
   .home-today-empty { color: #cbd5e1; border-color: #334155; background: #1e293b; }
   .home-today-task.completed h3 { color: #94a3b8; }
+  .home-overdue-actions button { color: #fecaca; border-color: #7f1d1d; background: #3f1d24; }
+  .home-overdue-actions button:hover:not(:disabled) { background: #51242c; }
+  .home-reschedule-message { color: #bbf7d0; }
+  .home-reschedule-message.error { color: #fca5a5; }
+  .task-card.home-today-task.overdue { border-left-color: #ef4444; background: #321f29; }
+  .task-card.home-today-task.overdue h3 { color: #fecaca; }
+  .undated-tasks-panel { border-color: #334155; background: #1e293b; }
+  .undated-tasks-heading > span { color: #e0e7ff; background: #312e81; }
+  .undated-tasks-panel > p { color: #94a3b8; }
+  .undated-task-item { border-color: #334155; border-left-color: var(--category-color, #64748b); background: #172033; color: #e2e8f0; }
+  .undated-task-item > span { color: #94a3b8; }
+  .undated-task-item:hover, .undated-task-item:focus-visible { border-color: #818cf8; box-shadow: 0 2px 8px #0005; }
+  .undated-tasks-empty { background: #172033; }
   .home-today-toast { color: #bbf7d0; border-color: #166534; background: #052e16; box-shadow: 0 8px 28px #0008; }
   .home-today-toast button { color: #bbf7d0; }
   .home-today-toast button:hover:not(:disabled) { background: #14532d; }

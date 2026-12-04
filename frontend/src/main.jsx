@@ -7,6 +7,7 @@ import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMo
 import { ptBR } from 'date-fns/locale'
 import { isCompletedTaskVisible } from './boardFilters.js'
 import { groupCompletedHistoryTasks, isCompletedTaskBeforeToday } from './completedHistory.js'
+import { getOverdueRescheduleDueAt, isTaskOverdue } from './deadlineActions.js'
 import { animate, AnimatePresence, LazyMotion, MotionConfig, domAnimation, useIsPresent, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import {
@@ -295,13 +296,13 @@ function Column({
   </section>
 }
 
-function findProjectForTask(projects, task) {
+function findProjectForTask(projects = [], task) {
   return projects.find((project) => project.id === task.parent_task_id
     || project.tasks.some((projectTask) => projectTask.id === task.id)
     || project.directories.some((directory) => directory.tasks.some((projectTask) => projectTask.id === task.id))) || null
 }
 
-function TaskCard({ task, projects = [], compact = false, compactCompleted = false, disableDrag = false, animateCompletedCheck = false }) {
+function TaskCard({ task, projects = [], compact = false, compactCompleted = false, disableDrag = false, animateCompletedCheck = false, overdueHighlight = false }) {
   const [error, setError] = useState('')
   const [completionPending, setCompletionPending] = useState(false)
   const { openTask } = useTaskEditor()
@@ -354,7 +355,7 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
       }}
       style={{ ...style, '--category-color': task.category.color }}
-      className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${isDragging ? ' is-dragging' : ''}`}
+      className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && (overdue || overdueHighlight) ? ' overdue' : ''}${isDragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
       aria-haspopup="dialog"
@@ -846,8 +847,13 @@ function Capture({ categories, projects, onSaved, inputRef }) {
 function HomeToday({ tasks, projects, completedCheckTaskId }) {
   const [leavingCompletedIds, setLeavingCompletedIds] = useState(() => new Set())
   const [hasCompletedTodayTask, setHasCompletedTodayTask] = useState(false)
+  const [reschedulingOverdue, setReschedulingOverdue] = useState(false)
+  const [rescheduleMessage, setRescheduleMessage] = useState('')
+  const [rescheduleFailed, setRescheduleFailed] = useState(false)
   const { registerTaskCompletedHandler } = useTaskEditor()
-  const today = format(new Date(), 'yyyy-MM-dd')
+  const { saveTask } = useTaskActions()
+  const now = new Date()
+  const today = format(now, 'yyyy-MM-dd')
 
   useEffect(() => {
     if (!leavingCompletedIds.size) return undefined
@@ -873,6 +879,25 @@ function HomeToday({ tasks, projects, completedCheckTaskId }) {
       }
       return left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pt-BR')
     })
+  const overdueTasks = todayTasks.filter((task) => isTaskOverdue(task, now))
+
+  async function rescheduleOverdueTasks() {
+    if (!overdueTasks.length || reschedulingOverdue) return
+    setReschedulingOverdue(true)
+    setRescheduleMessage('')
+    setRescheduleFailed(false)
+    const results = await Promise.allSettled(overdueTasks.map(async (task) => (
+      saveTask(task.id, { due_at: getOverdueRescheduleDueAt(task.due_at, now) })
+    )))
+    const succeeded = results.filter((result) => result.status === 'fulfilled').length
+    const failures = results.filter((result) => result.status === 'rejected')
+    const firstError = failures[0]?.reason?.message
+    setRescheduleFailed(failures.length > 0)
+    setRescheduleMessage(failures.length
+      ? `${succeeded} de ${results.length} tarefas remarcadas. Falha em ${failures.length}: ${firstError || 'erro desconhecido'}.`
+      : `${succeeded} ${succeeded === 1 ? 'tarefa atrasada remarcada' : 'tarefas atrasadas remarcadas'}.`)
+    setReschedulingOverdue(false)
+  }
 
   const keepCompletedTaskVisible = useCallback((completedTask) => {
     setLeavingCompletedIds((current) => new Set(current).add(completedTask.id))
@@ -892,13 +917,45 @@ function HomeToday({ tasks, projects, completedCheckTaskId }) {
       </div>
       <span className="home-today-count">{todayTasks.length}</span>
     </div>
+    {overdueTasks.length > 0 && <div className="home-overdue-actions">
+      <button type="button" onClick={rescheduleOverdueTasks} disabled={reschedulingOverdue}>
+        <TriangleAlert className="ui-icon" aria-hidden="true" />
+        {reschedulingOverdue
+          ? 'Remarcando…'
+          : `${overdueTasks.length} atrasada${overdueTasks.length === 1 ? '' : 's'} · Remarcar`}
+      </button>
+    </div>}
+    {rescheduleMessage && <p className={`home-reschedule-message${rescheduleFailed ? ' error' : ''}`} role="status" aria-live="polite">{rescheduleMessage}</p>}
     {todayTasks.length === 0 && <p className="home-today-empty">
       {hasCompletedTodayTask ? 'Tudo certo por hoje. Você concluiu suas tarefas.' : 'Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.'}
     </p>}
     <LazyMotion features={loadLayoutFeatures}>
-      {todayTasks.length > 0 && <DndContext><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} projects={projects} compact animateCompletedCheck={task.id === completedCheckTaskId} /></m.div>)}</AnimatePresence></m.div></DndContext>}
+      {todayTasks.length > 0 && <DndContext><m.div className="home-today-list" variants={motionVariants.list} initial="initial" animate="animate"><AnimatePresence initial={false}>{todayTasks.map((task) => <m.div key={task.id} className="task-card-layout" layout transition={motionTransitions.enter} variants={motionVariants.listItem} initial="initial" animate="animate" exit="exit"><TaskCard task={task} projects={projects} compact animateCompletedCheck={task.id === completedCheckTaskId} overdueHighlight={isTaskOverdue(task, now)} /></m.div>)}</AnimatePresence></m.div></DndContext>}
     </LazyMotion>
   </section>
+}
+
+function UndatedTaskItem({ task, projects, onOpen, isDragging }) {
+  const { attributes, listeners, setNodeRef, transform, isDragging: itemIsDragging } = useDraggable({
+    id: `undated-task-${task.id}`,
+    data: { undatedTask: task },
+  })
+  const project = findProjectForTask(projects, task)
+  return <article
+    ref={setNodeRef}
+    className={`undated-task-item${isDragging || itemIsDragging ? ' dragging' : ''}`}
+    style={{
+      '--category-color': task.category?.color || '#64748b',
+      transform: transform ? CSS.Transform.toString(transform) : undefined,
+    }}
+    {...attributes}
+    {...listeners}
+    onClick={() => onOpen(task.id)}
+    title="Arraste para um dia do calendário ou clique para editar"
+  >
+    <strong>{task.title}</strong>
+    <span>{project?.title || task.category?.name || 'Sem categoria'}</span>
+  </article>
 }
 
 function CalendarDayCell({ dayKey, className, label, ariaCurrent, onClick, onKeyDown, children }) {
@@ -943,7 +1000,7 @@ function CalendarTaskEvent({ item, task, color, onOpen, isDragging }) {
   </article>
 }
 
-function CalendarView({ tasks, categories }) {
+function CalendarView({ tasks, categories, projects }) {
   const { openTask, openNewTask } = useTaskEditor()
   const { saveTask } = useTaskActions()
   const [month, setMonth] = useState(new Date())
@@ -986,6 +1043,9 @@ function CalendarView({ tasks, categories }) {
   const formattedMonth = format(month, 'MMMM yyyy', { locale: ptBR })
   const periodTitle = formattedMonth.charAt(0).toLocaleUpperCase('pt-BR') + formattedMonth.slice(1)
   const today = format(new Date(), 'yyyy-MM-dd')
+  const undatedTasks = tasks
+    .filter((task) => !task.is_project && !task.due_at && task.status !== 'Concluído')
+    .sort((left, right) => left.title.localeCompare(right.title, 'pt-BR'))
 
   function openTaskForm(day) {
     openNewTask({
@@ -1026,11 +1086,28 @@ function CalendarView({ tasks, categories }) {
     }
   }
 
+  async function moveUndatedTask(task, dayKey) {
+    if (!task) return
+    suppressDayClickRef.current = true
+    window.setTimeout(() => { suppressDayClickRef.current = false }, 0)
+    setCalendarMessage('')
+    try {
+      await saveTask(task.id, { due_at: `${dayKey}T00:00:00` })
+      setCalendarMessage(`Prazo de "${task.title}" definido para ${format(new Date(`${dayKey}T12:00:00`), 'd MMM', { locale: ptBR })}.`)
+    } catch (error) {
+      setCalendarMessage(`Não foi possível definir o prazo de "${task.title}": ${error.message}`)
+    } finally {
+      setDraggingEventId(null)
+    }
+  }
+
   function finishCalendarDrag({ active, over }) {
-    const calendarEvent = active.data.current?.calendarEvent
+    const activeData = active.data.current
     const dayKey = over?.id
-    if (over?.data.current?.type === 'calendar-day' && typeof dayKey === 'string') {
-      void moveCalendarEvent(calendarEvent, dayKey)
+    if (over?.data.current?.type === 'calendar-day' && typeof dayKey === 'string' && activeData?.undatedTask) {
+      void moveUndatedTask(activeData.undatedTask, dayKey)
+    } else if (over?.data.current?.type === 'calendar-day' && typeof dayKey === 'string' && activeData?.calendarEvent) {
+      void moveCalendarEvent(activeData.calendarEvent, dayKey)
     } else {
       setDraggingEventId(null)
     }
@@ -1055,7 +1132,8 @@ function CalendarView({ tasks, categories }) {
       onDragEnd={finishCalendarDrag}
       onDragCancel={() => setDraggingEventId(null)}
     >
-    <div className="calendar-transition-container"><AnimatePresence initial={false} custom={navigationDirection.current}>
+    <div className="calendar-workspace">
+    <div className="calendar-grid-panel"><div className="calendar-transition-container"><AnimatePresence initial={false} custom={navigationDirection.current}>
     <CalendarAnimatedFrame key={`${view}-${format(start, 'yyyy-MM-dd')}`} view={view}>{days.map((day) => {
       const dayKey = format(day, 'yyyy-MM-dd')
       const isToday = dayKey === today
@@ -1091,7 +1169,24 @@ function CalendarView({ tasks, categories }) {
         })}
       </CalendarDayCell>
     })}</CalendarAnimatedFrame>
-    </AnimatePresence></div>
+    </AnimatePresence></div></div>
+    <aside className="undated-tasks-panel" aria-label="Tarefas sem data">
+      <div className="undated-tasks-heading">
+        <h2>Sem data</h2>
+        <span>{undatedTasks.length}</span>
+      </div>
+      <p>Arraste uma tarefa para o dia desejado.</p>
+      {undatedTasks.length === 0
+        ? <p className="undated-tasks-empty">Nenhuma tarefa sem prazo.</p>
+        : <div className="undated-tasks-list">{undatedTasks.map((task) => <UndatedTaskItem
+          key={task.id}
+          task={task}
+          projects={projects}
+          onOpen={openTask}
+          isDragging={draggingEventId === `undated-task-${task.id}`}
+        />)}</div>}
+    </aside>
+    </div>
     </DndContext>
     {calendarMessage && <p className="calendar-action-message" role="status" aria-live="polite">{calendarMessage}</p>}
   </section>
@@ -2316,7 +2411,7 @@ function App() {
       ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
       : <AnimatePresence mode="wait" initial={false}>
         {page === 'capture'
-          ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} /></m.main>
+          ? <m.main key="capture" className="home-view page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit"><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} projects={projectContexts} /></m.main>
           : page === 'projects'
             ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
             : <m.main key="board" className="board-page page-container" variants={motionVariants.page} initial="initial" animate="animate" exit="exit">

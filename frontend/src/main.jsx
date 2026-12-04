@@ -947,7 +947,7 @@ function UndatedTaskItem({ task, projects, onOpen, isDragging }) {
     className={`undated-task-item${isDragging || itemIsDragging ? ' dragging' : ''}`}
     style={{
       '--category-color': task.category?.color || '#64748b',
-      transform: transform ? CSS.Transform.toString(transform) : undefined,
+      transform: transform && !itemIsDragging ? CSS.Transform.toString(transform) : undefined,
     }}
     {...attributes}
     {...listeners}
@@ -978,7 +978,7 @@ function CalendarDayCell({ dayKey, className, label, ariaCurrent, onClick, onKey
 function CalendarTaskEvent({ item, task, color, onOpen, isDragging }) {
   const { attributes, listeners, setNodeRef, transform, isDragging: eventIsDragging } = useDraggable({
     id: item.id,
-    data: { calendarEvent: item },
+    data: { calendarEvent: item, task },
     disabled: !task,
   })
   return <article
@@ -986,7 +986,7 @@ function CalendarTaskEvent({ item, task, color, onOpen, isDragging }) {
     className={`${item.completed ? 'calendar-event completed' : 'calendar-event'}${isDragging || eventIsDragging ? ' dragging' : ''}`}
     style={{
       '--event-color': color,
-      transform: transform ? CSS.Transform.toString(transform) : undefined,
+      transform: transform && !eventIsDragging ? CSS.Transform.toString(transform) : undefined,
     }}
     {...attributes}
     {...listeners}
@@ -996,6 +996,24 @@ function CalendarTaskEvent({ item, task, color, onOpen, isDragging }) {
       if (task) onOpen(task.id)
     }}
     title={task?.category?.name || 'Categoria indisponível'}
+  >
+    {item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}
+  </article>
+}
+
+function CalendarDragPreview({ drag }) {
+  const task = drag.calendarEvent ? drag.task : drag.undatedTask
+  const item = drag.calendarEvent || task
+  if (!item) return null
+
+  return <article
+    className={`calendar-drag-preview${item.completed ? ' completed' : ''}`}
+    style={{
+      '--event-color': task?.category?.color || '#64748b',
+      width: drag.rect?.width,
+      height: drag.rect?.height,
+    }}
+    aria-hidden="true"
   >
     {item.time && <time>{item.time} </time>}{item.title}{item.completed ? ' ✓' : ''}
   </article>
@@ -1036,6 +1054,7 @@ function CalendarView({ tasks, categories, projects }) {
   const [view, setView] = useState('month')
   const [occurrences, setOccurrences] = useState([])
   const [draggingEventId, setDraggingEventId] = useState(null)
+  const [activeCalendarDrag, setActiveCalendarDrag] = useState(null)
   const [canRemoveCalendarDeadline, setCanRemoveCalendarDeadline] = useState(false)
   const [calendarMessage, setCalendarMessage] = useState('')
   const navigationDirection = useRef(1)
@@ -1203,13 +1222,21 @@ function CalendarView({ tasks, categories, projects }) {
       collisionDetection={calendarCollisionDetection}
       onDragStart={({ active }) => {
         setDraggingEventId(String(active.id))
+        setActiveCalendarDrag({
+          ...active.data.current,
+          rect: active.rect.current.initial,
+        })
         const calendarEvent = active.data.current?.calendarEvent
         setCanRemoveCalendarDeadline(Boolean(calendarEvent && !calendarEvent.rule_id && !calendarEvent.completed))
         setCalendarMessage('')
       }}
-      onDragEnd={finishCalendarDrag}
+      onDragEnd={(event) => {
+        finishCalendarDrag(event)
+        setActiveCalendarDrag(null)
+      }}
       onDragCancel={() => {
         setDraggingEventId(null)
+        setActiveCalendarDrag(null)
         setCanRemoveCalendarDeadline(false)
       }}
     >
@@ -1259,6 +1286,9 @@ function CalendarView({ tasks, categories, projects }) {
       canRemoveDeadline={canRemoveCalendarDeadline}
     />
     </div>
+    <DragOverlay dropAnimation={null}>
+      {activeCalendarDrag && <CalendarDragPreview drag={activeCalendarDrag} />}
+    </DragOverlay>
     </DndContext>
     {calendarMessage && <p className="calendar-action-message" role="status" aria-live="polite">{calendarMessage}</p>}
   </section>

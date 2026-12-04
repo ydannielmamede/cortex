@@ -787,6 +787,26 @@ textarea { min-height: 180px; resize: vertical; }
 @keyframes cortex-list-item-enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes cortex-skeleton-pulse { from { opacity: 0.45; } to { opacity: 0.9; } }
 
+.error,
+.capture-preview-error,
+.project-summary-card-error,
+.home-reschedule-message.error { animation: cortex-error-in var(--duracao-media) var(--easing-entrada); }
+.capture-success,
+.home-reschedule-message:not(.error),
+.calendar-action-message { animation: cortex-status-in var(--duracao-media) var(--easing-entrada); }
+.project-subtask-editor-row { animation: cortex-list-item-enter var(--duracao-rapida) var(--easing-entrada); }
+
+@keyframes cortex-error-in {
+  0% { opacity: 0; transform: translateX(-3px); }
+  35% { opacity: 1; transform: translateX(3px); }
+  70% { opacity: 1; transform: translateX(-1px); }
+  100% { opacity: 1; transform: translateX(0); }
+}
+@keyframes cortex-status-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     scroll-behavior: auto !important;
@@ -800,7 +820,14 @@ textarea { min-height: 180px; resize: vertical; }
   .board-view-enter,
   .content-fade-in,
   .stagger-item,
-  .app nav .nav-active-indicator {
+  .app nav .nav-active-indicator,
+  .error,
+  .capture-preview-error,
+  .project-summary-card-error,
+  .home-reschedule-message,
+  .capture-success,
+  .calendar-action-message,
+  .project-subtask-editor-row {
     animation: cortex-fade-in var(--duracao-rapida) var(--easing-entrada) both !important;
     animation-delay: 0ms !important;
   }

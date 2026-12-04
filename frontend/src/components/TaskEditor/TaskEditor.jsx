@@ -931,7 +931,7 @@ export default function TaskEditor({
           </div>
         </div>
       </section>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p key={error} className="error" role="alert">{error}</p>}
       <div className="project-task-editor-actions">
         {!isCreating && <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deleting || saving || transitioningStatus}>
           {deleting ? <><SpinnerIcon tone="icon-tone-red" /> Excluindo...</> : 'Excluir'}

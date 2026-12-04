@@ -139,17 +139,22 @@ async function api(path, options = {}) {
 function Login({ onLoggedIn }) {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   async function submit(event) {
     event.preventDefault()
+    if (submitting) return
     setError('')
+    setSubmitting(true)
     try {
       await api('/api/v1/auth/login', { method: 'POST', body: JSON.stringify({ password }) })
       onLoggedIn()
     } catch (error) {
       setError(error.message)
+    } finally {
+      setSubmitting(false)
     }
   }
-  return <main className="login"><form onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p className="error">{error}</p>}<button><IconText icon={LockKeyhole}> Entrar</IconText></button></form></main>
+  return <main className="login"><form className="page-enter" onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} disabled={submitting} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p key={error} className="error" role="alert">{error}</p>}<button type="submit" disabled={submitting} aria-busy={submitting}>{submitting ? <><SpinnerIcon tone="icon-tone-slate" /> Entrando...</> : <IconText icon={LockKeyhole}> Entrar</IconText>}</button></form></main>
 }
 
 function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, children, open, presentation = 'modal', mobile = false, className = '' }) {
@@ -1844,6 +1849,8 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
   const { mounted: menuMounted, phase: menuPhase, willChangeStyle: menuWillChange } = usePresence(projectMenuOpen)
   const [deletingProject, setDeletingProject] = useState(false)
+  const [savingStatus, setSavingStatus] = useState(false)
+  const [creatingDirectory, setCreatingDirectory] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
   const [error, setError] = useState('')
 
@@ -1866,13 +1873,17 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
 
   async function saveProjectStatus(event) {
     event.preventDefault()
+    if (savingStatus) return
     setError('')
+    setSavingStatus(true)
     try {
       await api(`/api/v1/tasks/${project.id}`, { method: 'PATCH', body: JSON.stringify({ status: projectStatus }) })
       await onRefresh()
       setProjectDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
+    } finally {
+      setSavingStatus(false)
     }
   }
 
@@ -1906,12 +1917,14 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
 
   async function createDirectory(event) {
     event.preventDefault()
+    if (creatingDirectory) return
     setError('')
+    if (!directoryName.trim()) {
+      setError('Informe um nome para a seção.')
+      return
+    }
+    setCreatingDirectory(true)
     try {
-      if (!directoryName.trim()) {
-        setError('Informe um nome para a seção.')
-        return
-      }
       await api(`/api/v1/projects/${project.id}/directories`, {
         method: 'POST',
         body: JSON.stringify({ name: directoryName.trim() }),
@@ -1921,6 +1934,8 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
       setDirectoryDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
+    } finally {
+      setCreatingDirectory(false)
     }
   }
 
@@ -1994,18 +2009,22 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
       {project.tasks.length ? <ProjectTaskList tasks={project.tasks} onError={setError} /> : <p>Ainda não há tarefas sem seção.</p>}
     </div>
     {error && <p className="error">{error}</p>}
-    <Dialog open={directoryDialogOpen} title="Nova seção" onClose={() => setDirectoryDialogOpen(false)}>
+    <Dialog open={directoryDialogOpen} title="Nova seção" onClose={() => { if (!creatingDirectory) setDirectoryDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={createDirectory}>
-        <label>Nome da seção<input required maxLength={100} autoFocus value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit"><IconText icon={Check}> Criar seção</IconText></button>
+        <label>Nome da seção<input required maxLength={100} autoFocus disabled={creatingDirectory} value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
+        {error && <p key={error} className="error" role="alert">{error}</p>}
+        <button type="submit" disabled={creatingDirectory} aria-busy={creatingDirectory}>
+          {creatingDirectory ? <><SpinnerIcon tone="icon-tone-violet" /> Criando seção...</> : <IconText icon={Check}> Criar seção</IconText>}
+        </button>
       </form>
     </Dialog>
-    <Dialog open={projectDialogOpen} title={`Gerenciar projeto: ${project.title}`} onClose={() => setProjectDialogOpen(false)}>
+    <Dialog open={projectDialogOpen} title={`Gerenciar projeto: ${project.title}`} onClose={() => { if (!savingStatus) setProjectDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={saveProjectStatus}>
-        <label>Status do projeto<select value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit"><IconText icon={Check}> Salvar status</IconText></button>
+        <label>Status do projeto<select disabled={savingStatus} value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+        {error && <p key={error} className="error" role="alert">{error}</p>}
+        <button type="submit" disabled={savingStatus} aria-busy={savingStatus}>
+          {savingStatus ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : <IconText icon={Check}> Salvar status</IconText>}
+        </button>
       </form>
     </Dialog>
   </article>
@@ -2018,6 +2037,7 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
   const [categoryId, setCategoryId] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [filterCategoryId, setFilterCategoryId] = useState('')
+  const [creatingProject, setCreatingProject] = useState(false)
   const [error, setError] = useState('')
 
   const activeProjectCount = projects.filter((project) => !project.is_archived).length
@@ -2038,7 +2058,9 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
 
   async function createProject(event) {
     event.preventDefault()
+    if (creatingProject) return
     setError('')
+    setCreatingProject(true)
     try {
       await api('/api/v1/projects', {
         method: 'POST',
@@ -2055,6 +2077,8 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
       setDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
+    } finally {
+      setCreatingProject(false)
     }
   }
 
@@ -2100,13 +2124,15 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
     {visibleProjects.length === 0
       ? <p className="content-fade-in">{showProjectFilters && (normalizedSearch || filterCategoryId) ? 'Nenhum projeto encontrado com esses filtros.' : showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
       : <div key={showArchived ? 'archived' : 'active'} className="project-summary-grid board-view-enter">{visibleProjects.map((project, index) => <ProjectSummaryCard key={project.id} project={project} categories={categories} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} staggerIndex={index} />)}{!showArchived && <button type="button" className="project-summary-create-card stagger-item" style={getStaggerStyle(visibleProjects.length)} onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div>}
-    <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => setDialogOpen(false)}>
+    <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => { if (!creatingProject) setDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={createProject}>
-        <label>Nome do projeto<input required maxLength={200} autoFocus value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
-        <label>Descrição (opcional)<input value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-        <label>Categoria<select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-        {error && <p className="error">{error}</p>}
-        <button type="submit"><IconText icon={Check}> Criar projeto</IconText></button>
+        <label>Nome do projeto<input required maxLength={200} autoFocus disabled={creatingProject} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
+        <label>Descrição (opcional)<input disabled={creatingProject} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>Categoria<select required disabled={creatingProject} value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        {error && <p key={error} className="error" role="alert">{error}</p>}
+        <button type="submit" disabled={creatingProject} aria-busy={creatingProject}>
+          {creatingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Criando projeto...</> : <IconText icon={Check}> Criar projeto</IconText>}
+        </button>
       </form>
     </Dialog>
   </main>

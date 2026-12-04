@@ -1,8 +1,165 @@
 # Cortex
 
-Aplicação de tarefas com IA. Esta etapa entrega o backend, o banco SQLite, login por cookie e autorização Bearer.
+**Seu centro pessoal de comando para tarefas, projetos e rotinas — auto-hospedado, determinístico e potencializado por IA.**
 
-## Instalação local
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-API%20%2F%20SPA-009688?logo=fastapi&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19%20%2B%20Vite-61DAFB?logo=react&logoColor=111827)
+![SQLite WAL](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?logo=sqlite&logoColor=white)
+![Docker ARM64](https://img.shields.io/badge/Docker-Multi--stage%20%7C%20ARM64-2496ED?logo=docker&logoColor=white)
+![Tailscale Ready](https://img.shields.io/badge/Rede-Tailscale%20Private-1F2937)
+
+O **Cortex** é uma aplicação web pessoal de produtividade em português, construída para um único usuário que deseja capturar ideias em segundos com linguagem natural sem abrir mão de controle total sobre seus dados, prazos e regras de negócio.
+
+Projetado para rodar com leveza desde uma máquina de desenvolvimento até um **Raspberry Pi (ARM64)** acessível exclusivamente via **Tailscale**, o Cortex combina um backend **FastAPI + SQLite (WAL)** com uma interface **React + Vite** responsiva em um único serviço enxuto.
+
+---
+
+## Sumário
+
+- [Filosofia do Sistema](#filosofia-do-sistema)
+- [Tour pelas Funcionalidades](#tour-pelas-funcionalidades)
+- [Arquitetura e Fluxo de Dados](#arquitetura-e-fluxo-de-dados)
+- [Stack Tecnológica e Estrutura](#stack-tecnológica-e-estrutura)
+- [Desenvolvimento Local](#desenvolvimento-local)
+- [Deploy com Docker e Raspberry Pi](#deploy-com-docker-e-raspberry-pi)
+- [Variáveis de Ambiente](#variáveis-de-ambiente)
+- [Persistência, SQLite WAL e Backups](#persistência-sqlite-wal-e-backups)
+- [Referência Rápida da API REST](#referência-rápida-da-api-rest)
+- [Testes e Qualidade](#testes-e-qualidade)
+
+---
+
+## Filosofia do Sistema
+
+1. **IA onde faz sentido, código determinístico onde importa**
+   O modelo de linguagem interpreta texto livre e sugere dados estruturados. Todo cálculo de datas relativas, fuso horário, ordenação, filtros, recorrência, remanejamento de atrasos e resumos numéricos pertence exclusivamente ao código Python — nunca ao modelo.
+2. **Revisão humana antes de persistir**
+   Nenhuma sugestão da IA altera o banco de dados diretamente. A captura gera uma prévia editável em memória; tarefas, categorias, projetos e seções só existem após sua confirmação explícita.
+3. **Zero fricção operacional e privacidade real**
+   Um único usuário, um único contêiner Docker em produção, banco local SQLite resiliente com backup atômico nativo e acesso privado em rede Tailscale — sem expor portas na internet pública e sem vazar chaves de IA para o navegador.
+
+---
+
+## Tour pelas Funcionalidades
+
+### 1. Tela Inicial: Foco Imediato do Dia
+A página inicial empilha, em um único fluxo visual centralizado (até `1200 px`), tudo o que importa ao abrir o dia:
+
+- **Resumo de Hoje e Atrasadas**: destaca em vermelho tarefas vencidas e oferece a ação rápida **N atrasadas · Remarcar**, que reagenda cada item preservando seu horário original (para **hoje**, se a hora ainda não passou, ou para **amanhã**, caso já tenha passado).
+- **Captura Rápida Global**: pressione `Ctrl+K` (`⌘K` no macOS) em qualquer tela para ir ao Início já com o campo de captura focado, e `Ctrl+Enter` para organizar o texto com IA.
+- **Carrossel de Projetos Ativos**: exibe cartões com encaixe horizontal (*scroll snap*), chip colorido de categoria e atalho **+ Adicionar primeira tarefa** em projetos novos. Mostra três cartões inteiros e parte do próximo no desktop, com suporte a arraste por mouse ou toque no celular. Projetos concluídos ou arquivados saem automaticamente do carrossel.
+- **Calendário Interativo + Lateral "Sem data"**: calendário mensal/semanal construído com `date-fns`, com o dia atual destacado como **Hoje**. Ao lado, a coluna **Sem data** lista tarefas pendentes sem prazo (excluindo projetos):
+  - Arraste uma tarefa **Sem data** para qualquer dia do calendário para agendar seu prazo (`00:00` por padrão).
+  - Arraste uma tarefa comum pendente do calendário de volta para **Sem data** para remover o prazo (tarefas concluídas ou recorrentes são protegidas contra devolução acidental).
+
+### 2. Captura Inteligente por IA com Confirmação Parcial
+Escreva de uma só vez frases naturais de até **4.000 caracteres** — desde um lembrete simples até uma lista de entregas da semana ou um novo objetivo amplo:
+
+- **Interpretação rica**: identifica título, descrição, prioridade, estimativa em minutos, checklist de subtarefas, regras de repetição, categorias existentes (ou sugere novas com escolha de cor) e expressões de tempo validadas pelo backend no seu fuso horário.
+- **Projetos sem invenção de escopo**: entradas amplas como *"Trabalhar no projeto X"* são apresentadas como **Projeto principal (sem prazo)** sem inventar subtarefas artificiais; se você descrever seções e tarefas explicitamente, elas aparecem na prévia aguardando sua revisão.
+- **Revisão individual ou em lote**: uma sugestão única abre direto no editor de tarefa; várias sugestões abrem uma lista revisável até clicar em **Salvar N tarefas**.
+- **Tolerância a falhas**: cancelar a chamada de IA ou fechar o painel preserva o texto digitado. Em criações em lote, se algum item falhar na validação, os itens válidos são salvos e removidos da prévia enquanto apenas os pendentes permanecem com o respectivo erro para ajuste e nova tentativa.
+
+### 3. Quadro Kanban e Automação de Prioridades
+- **Visualizações sob medida**: inicia focado em **Hoje e atrasadas**, com seletor **Mostrar** para alternar entre **Hoje e atrasadas**, **Semana** e **Tudo**, além de agrupamento por **Status** ou **Categoria** e filtro dedicado por **Projeto**.
+- **Arrastar e soltar fluido**: mova cartões entre **A fazer**, **Em andamento** e **Concluído** com `@dnd-kit` sem precisar abrir o editor.
+- **Coluna "Concluído" limpa + Histórico pesquisável**: exibe apenas o que foi entregue hoje para manter o quadro leve; entregas passadas (incluindo conclusões sem data registrada) ficam acessíveis em **+N anteriores**, com busca textual e filtro por projeto agrupados por período e dia. Concluir ou reabrir exibe um aviso com **Desfazer** por 5 segundos.
+- **Remanejamento diário inteligente**: tarefas não concluídas de **prioridade alta** cujo horário de prazo venceu são remanejadas automaticamente para o dia seguinte (preservando o horário) a cada dia até serem concluídas. Prioridades **média** e **baixa** permanecem sinalizadas como atrasadas. Qualquer edição manual de prazo limpa o marcador de remanejamento automático.
+
+### 4. Gestão de Projetos e Seções
+- **Grade ordenada por urgência**: cartões compactos exibem categoria, anel visual de progresso, contagem de atrasos (apenas quando `> 0`) e a próxima ação (**Próxima: título · dia**, destacada em vermelho se atrasada). A ordenação prioriza projetos com atrasos, depois o prazo mais próximo, projetos sem tarefas e, por fim, projetos concluídos.
+- **Seções leves (diretórios)**: dentro de `/projetos/:id`, organize tarefas soltas ou agrupadas em seções opcionais. Seções servem apenas para organização visual — sem status, prazo, prioridade ou subníveis desnecessários — e mover tarefas entre elas preserva integralmente seus dados.
+- **Ciclo de vida automático**: concluir todas as tarefas vinculadas marca o projeto como **Concluído** automaticamente; reabrir uma tarefa ou adicionar uma nova pendente reabre o projeto na hora.
+- **Arquivamento e exclusão segura**: **Arquivar** retira o projeto da lista ativa e do carrossel mantendo-o restaurável na visão **Arquivados**. **Excluir** remove o projeto e suas seções, mas preserva todas as tarefas vinculadas como tarefas independentes.
+
+### 5. Recorrência Independente e Idempotente
+- Suporte a repetições **diárias**, em **dias úteis**, em **dias específicos da semana**, **semanais**, **mensais** ou a cada **N dias**.
+- Janela de geração automática de **60 dias** em segundo plano, protegida no banco pela restrição única `(rule_id, occurrence_date)` contra duplicatas.
+- **Edição cirúrgica**: alterar uma ocorrência específica não afeta a regra-mãe; editar a regra preserva todas as ocorrências já concluídas e substitui apenas as futuras pendentes.
+
+### 6. Interface Responsiva e Editor Unificado
+- **Layout adaptativo**: 3 colunas no quadro e na grade de projetos em telas largas, 2 em telas intermediárias e 1 em celulares; metadados da seção Hoje se reorganizam automaticamente abaixo de `640 px`.
+- **Editor contextual**: clicar em qualquer tarefa abre um **painel lateral** no computador ou uma **folha inferior (*bottom sheet*)** no celular, com botão de ação dinâmica (**Iniciar** → **Concluir** → **Reabrir**).
+- **Tema automático**: alterna entre modo claro e escuro seguindo a preferência do sistema operacional ou navegador.
+
+---
+
+## Arquitetura e Fluxo de Dados
+
+### Visão Geral de Produção
+
+```mermaid
+flowchart LR
+    User["Usuário (Desktop / Mobile)"] -->|"Rede privada Tailscale"| App["Contêiner Único: Cortex (FastAPI + Uvicorn)"]
+    App -->|"Arquivos estáticos compilados"| SPA["Frontend React (frontend/dist)"]
+    App -->|"Rotas REST (/api/v1/*)"| Services["Serviços Determinísticos (Python)"]
+    Services -->|"SQLAlchemy 2.x + WAL"| DB[("SQLite (/data/cortex.db)")]
+    Services -->|"sqlite3.backup()"| Backups[("Backups (/backups)")]
+    Services -->|"HTTPS / API OpenAI-compatível"| LLM["Provedor de IA (ex.: 9router)"]
+```
+
+### Fluxo Seguro da Captura por IA
+
+```mermaid
+sequenceDiagram
+    participant U as Usuário (React)
+    participant API as FastAPI (/api/v1/capture)
+    participant AI as Provedor LLM
+    participant S as Regras Determinísticas
+    participant DB as SQLite
+
+    U->>API: POST /preview (texto <= 4.000 caracteres)
+    API->>AI: Prompt curto + baixa temperatura (timeout explícito)
+    AI-->>API: Objeto JSON {"tasks": [...]}
+    API->>S: Limpa cercas Markdown, valida Pydantic e calcula datas no fuso local
+    S-->>U: Prévia estruturada em memória (nada salvo no banco)
+    U->>U: Revisa, edita campos, cores, seções ou descarta
+    U->>API: POST /confirm (itens aprovados)
+    API->>DB: Persiste tarefas, projetos, diretórios e recorrências
+    DB-->>U: Resultado individual por item (index, saved, error)
+```
+
+---
+
+## Stack Tecnológica e Estrutura
+
+| Camada | Tecnologias | Papel no Cortex |
+| :--- | :--- | :--- |
+| **Backend** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2 | API REST `/api/v1`, autenticação, rotina em background e entrega do build estático em produção |
+| **Persistência** | SQLite (WAL + `busy_timeout=5000`), SQLAlchemy 2.x, Alembic | Armazenamento relacional local resiliente e migrações versionadas de schema |
+| **Segurança** | Argon2 (`argon2-cffi`), `SessionMiddleware`, Bearer Auth | Senha em hash Argon2, sessão web via cookie `HttpOnly` (`SameSite=Lax`) e suporte a token Bearer |
+| **Frontend** | React 19, Vite 6, `@dnd-kit`, `date-fns`, `motion`, `lucide-react` | SPA responsiva com arrastar-e-soltar no quadro/calendário, animações fluidas e CSS simples |
+| **Infra & Rede** | Docker Multi-stage (`node:22` → `python:3.13-slim`), Compose, Tailscale | Imagem final enxuta compatível com `linux/arm64` e acesso privado sem exposição pública |
+
+```text
+cortex/
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/          # Endpoints REST (auth, tasks, projects, capture, recurrence, categories)
+│   │   ├── core/            # Configurações (.env via Pydantic Settings) e segurança Argon2
+│   │   ├── db/              # Sessão SQLAlchemy e pragmas do SQLite (WAL, busy_timeout)
+│   │   ├── models/          # Modelos ORM (Task, Category, ProjectDirectory, RecurrenceRule, TaskOccurrence)
+│   │   ├── schemas/         # Contratos de entrada e saída validados com Pydantic
+│   │   ├── services/        # Regras determinísticas (IA, datas, projetos, recorrência, remanejamento)
+│   │   └── main.py          # Inicialização FastAPI, rotina de manutenção em background e fallback SPA
+│   └── tests/               # Suíte unitária/integração isolada + avaliação real da IA (ai_quality)
+├── frontend/
+│   ├── src/                 # Componentes React, TaskEditor, filtros do quadro, calendário e estilos
+│   └── vite.config.js       # Servidor de desenvolvimento com proxy /api -> 127.0.0.1:8000
+├── migrations/              # Histórico de evolução do banco gerenciado pelo Alembic
+├── scripts/
+│   └── backup_database.py   # Backup consistente a quente via API nativa sqlite3.Connection.backup()
+├── Dockerfile               # Build multi-stage (Node compila o frontend; Python executa a aplicação)
+├── docker-compose.yml       # Orquestração de serviço único com volumes persistentes (/data e /backups)
+└── docker-entrypoint.py     # Aplica migrações Alembic automaticamente e inicia 1 worker Uvicorn
+```
+
+---
+
+## Desenvolvimento Local
+
+### 1. Preparar o ambiente Python e configurar variáveis
 
 ```bash
 python -m venv .venv
@@ -13,40 +170,25 @@ cp .env.example .env
 python -c "from argon2 import PasswordHasher; print(PasswordHasher().hash('troque-a-senha'))"
 ```
 
-Coloque o hash gerado no `.env` em `AUTH_PASSWORD_HASH`. Em um arquivo `.env`, hashes com `$` devem ficar entre aspas simples. Aspas duplas não impedem a interpretação pelo Docker Compose.
+**O que esse bloco faz:**
+- Cria e ativa um ambiente virtual isolado em `.venv`, instalando o pacote `cortex` e suas dependências em modo editável (`pip install -e .`).
+- Cria a pasta local `data/` (onde o SQLite guardará `cortex.db` e seus arquivos auxiliares WAL/SHM) e copia o modelo `.env.example` para o seu `.env` local (ignorado pelo Git).
+- Gera o hash Argon2 da sua senha de acesso. Copie o resultado gerado para `AUTH_PASSWORD_HASH` dentro do `.env` **sempre entre aspas simples** (`'...'`), pois o caractere `$` presente no hash seria interpretado como variável pelo Docker Compose se estivesse sem aspas ou com aspas duplas.
 
-Execute as migrações e o servidor:
+### 2. Aplicar migrações e iniciar a API
 
 ```bash
 alembic upgrade head
 uvicorn backend.app.main:app --reload --port 8000
 ```
 
-## Testar
+**O que esse bloco faz:**
+- `alembic upgrade head` cria ou atualiza todas as tabelas do SQLite até a revisão mais recente das migrações.
+- `uvicorn ... --reload` sobe o servidor FastAPI na porta `8000` recarregando automaticamente ao salvar alterações no Python, além de semear as categorias iniciais e iniciar a rotina de manutenção de prazos e ocorrências.
 
-```bash
-pip install pytest httpx
-pytest
-```
+### 3. Iniciar o frontend em modo de desenvolvimento
 
-Os testes que fazem chamadas reais ao organizador de IA ficam fora da suíte padrão. Para executá-los, usando a configuração de IA carregada pelo app, rode dez vezes os casos 5 e 9 e cinco vezes os demais:
-
-```bash
-AI_QUALITY_REPORT=backend/tests/ai_quality/report.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
-```
-
-Essa bateria envia exemplos sintéticos ao provedor configurado e pode gerar custos. O relatório guarda os tempos, as respostas brutas e as saídas validadas somente para casos com critérios instáveis ou reprovados; também lista critérios originais mantidos como limitações conhecidas, sem reprovar a suíte. Respostas HTTP com erro são registradas como chamadas rejeitadas e não são repetidas; a única nova tentativa ocorre quando o conteúdo JSON é ilegível. Não registra URL, cabeçalhos nem credenciais. Use um caminho novo em `AI_QUALITY_REPORT` para preservar relatórios anteriores.
-
-## API
-
-- `POST /api/v1/auth/login` com `{"password":"..."}` cria um cookie HttpOnly.
-- `POST /api/v1/auth/logout` encerra a sessão.
-- `GET /api/v1/auth/me` verifica a sessão.
-- Clientes futuros podem enviar `Authorization: Bearer <senha>`.
-
-## Frontend em desenvolvimento
-
-A interface React fica em `frontend/` e usa o Vite na porta 5173:
+Em outro terminal:
 
 ```bash
 cd frontend
@@ -54,72 +196,142 @@ npm install
 npm run dev
 ```
 
-O Vite encaminha `/api` ao backend em `127.0.0.1:8000`. O frontend usa login por cookie, prévia editável antes de salvar, quadro por status/categoria e resumo determinístico do dia.
+**O que esse bloco faz:**
+- Instala as dependências do React/Vite e inicia o servidor de desenvolvimento na porta `5173`.
+- O Vite encaminha automaticamente qualquer chamada `/api` para `http://127.0.0.1:8000`, permitindo usar cookies `HttpOnly` normalmente em desenvolvimento sem precisar configurar CORS.
+- Para testar o pacote estático de produção localmente, execute `npm run build` dentro de `frontend/`; o FastAPI passará a servir `frontend/dist/index.html` diretamente na porta `8000` para qualquer rota fora de `/api`.
 
-O build de produção é gerado por `npm run build` dentro de `frontend/`; o FastAPI serve `frontend/dist/index.html` para caminhos que não sejam `/api` nem arquivos existentes.
+---
 
-No quadro, a visualização inicial mostra tarefas de hoje e tarefas em atraso; o seletor **Mostrar** oferece **Hoje e atrasadas**, **Semana** e **Tudo** para as tarefas pendentes. A coluna **Concluído** mostra apenas o total concluído hoje; as anteriores ficam no link **+N anteriores**, que abre um histórico pesquisável e filtrável por projeto, agrupado por período e dia. Conclusões sem data registrada também ficam acessíveis no histórico. Essa regra vale também ao agrupar por categoria ou filtrar por projeto. Os cartões concluídos são compactos e exibem check, título riscado e projeto quando houver; clique no cartão abre o painel de edição e o check reabre a tarefa. Ao concluir ou reabrir uma tarefa, um aviso oferece **Desfazer** por cinco segundos. Arrastar entre colunas continua alterando o status sem abrir o painel. Tarefas de prioridade alta não concluídas são remanejadas para o dia seguinte depois que o horário do prazo passa, repetindo diariamente até a conclusão. Tarefas de prioridade média ou baixa permanecem atrasadas. O serviço verifica os prazos em segundo plano e também ao carregar a lista de tarefas.
+## Deploy com Docker e Raspberry Pi
 
-## Projetos
+Em produção (x86_64 ou ARM64, como Raspberry Pi), todo o sistema roda em **um único contêiner**:
 
-Use **Projetos** para registrar objetivos amplos sem prazo, como “Trabalhar no projeto X”. A aba apresenta uma grade compacta de cards com categoria, anel de progresso, próxima tarefa e prazo, além da contagem de tarefas atrasadas, mostrada apenas quando é maior que zero. A linha inferior identifica a próxima tarefa como **Próxima: título · qua 2** (em vermelho se atrasada); projetos sem tarefas oferecem **+ Adicionar primeira tarefa**, e projetos concluídos mostram **Concluído** com a ação **Arquivar** ou **Restaurar**. Os cards são ordenados por urgência: projetos com tarefas atrasadas primeiro, depois pelo prazo mais próximo, projetos sem tarefas e, por fim, projetos concluídos, que aparecem esmaecidos com um check no anel. Clique no card para abrir sua página (`/projetos/:id`), onde ficam as seções e tarefas; **Voltar aos projetos** retorna à grade. Cada projeto pode ter tarefas sem seção e seções opcionais para agrupá-las; as seções servem apenas para organização, sem status, prazo ou prioridade, e não podem conter outras seções. A grade tem três colunas em telas largas, duas em tamanhos intermediários e uma em celulares. No detalhe, **Nova seção** e **Adicionar tarefa** ficam juntos. Os botões de criação de tarefa em Projetos, Quadro, calendário e nos cards vazios de projeto na tela inicial abrem o mesmo painel usado para editar; na agenda, a data selecionada já vem preenchida. Nas listas, as tarefas pendentes aparecem primeiro e as concluídas ficam agrupadas sob um controle recolhível. O círculo com check marca uma tarefa como concluída ou a reabre. Clique no nome de uma tarefa para abrir o editor: um painel lateral no computador e uma folha inferior no celular, com status, seção, prazo/data e hora, prioridade, categoria, estimativa, descrição, checklist e repetição. As sugestões confirmadas pela captura aparecem preenchidas e podem ser ajustadas. O botão de ação acompanha o status: **Iniciar** muda para **Em andamento**, **Concluir** conclui e **Reabrir** volta para **A fazer**; **Salvar** grava as demais alterações do formulário. Regras de repetição aceitam dias úteis, dias da semana, semanal, mensal ou intervalo em dias; ao editar a regra, ocorrências concluídas são preservadas. No detalhe, o menu de três pontos oferece **Gerenciar**, **Arquivar/Restaurar** e **Excluir**. Ao excluir um projeto, suas seções são removidas e as tarefas vinculadas são mantidas como tarefas sem seção, preservando seus dados. O status do projeto é controlado em **Gerenciar** e passa automaticamente a concluído quando todas as suas tarefas vinculadas estiverem concluídas. Reabrir uma tarefa ou adicionar uma nova tarefa reabre o projeto. Projetos arquivados saem da lista ativa e do carrossel, mas permanecem disponíveis em **Arquivados** para restauração. No Quadro, o seletor **Projeto** mostra todas as tarefas daquele projeto, independentemente do prazo, agrupadas pelo status atual. Pela captura, confirme a opção **Projeto principal (sem prazo)**; a IA também pode sugerir tarefas e seções na prévia, mas nada é criado até a confirmação.
+1. **Estágio 1 (`frontend-builder`)**: usa `node:22-bookworm-slim` apenas para instalar dependências e compilar o React em `frontend/dist`.
+2. **Estágio 2 (`runtime`)**: usa `python:3.13-slim` (sem manter o Node na imagem final), copia o backend, as migrações e o `frontend/dist`, executa `alembic upgrade head` na subida via `docker-entrypoint.py` e inicia **um único worker Uvicorn** com checagem periódica de saúde (`/api/v1/health`).
 
-## Recorrência e calendário
-
-Regras recorrentes podem ser diárias, em dias específicos da semana, semanais, mensais ou a cada N dias. O backend gera uma janela de 60 dias e usa a restrição única `(rule_id, occurrence_date)` para evitar duplicatas. Ocorrências podem ser editadas individualmente; editar a regra substitui somente ocorrências futuras ainda não concluídas.
-
-A tela inicial reúne Hoje, a captura rápida compacta, um carrossel horizontal dos projetos não concluídos e o calendário mensal/semanal. Tarefas vencidas em Hoje aparecem destacadas em vermelho; o botão **N atrasadas · Remarcar** envia cada uma para hoje se o horário original ainda não passou ou para amanhã se já passou, preservando a hora. Ao lado do calendário, **Sem data** lista tarefas pendentes sem prazo (projetos não aparecem nessa lista); arraste uma tarefa para um dia para definir seu prazo, ou clique para abrir o editor. Para devolver uma tarefa comum pendente, arraste seu evento do calendário para a lateral **Sem data**; a lateral fica destacada durante o arraste. Tarefas recorrentes e concluídas não podem ser devolvidas por esse gesto. O horário de uma tarefa sem data é definido como 00:00. O atalho **Ctrl+K** (ou **⌘K** no macOS) abre Início e foca o campo de captura em qualquer tela; no campo, **Ctrl+Enter** organiza o texto com IA. Projetos concluídos continuam disponíveis na aba Projetos, mas deixam de aparecer no carrossel. Em telas largas, o carrossel mostra três cartões inteiros e parte do próximo; use as setas quando houver mais conteúdo e arraste os cartões, inclusive com o dedo no celular. A rolagem usa encaixe por cartão, e o chip colorido da categoria segue o padrão da aba Projetos. Cards sem tarefas oferecem **Adicionar primeira tarefa**. A data atual do calendário fica destacada e identificada como **Hoje**; em telas pequenas, o calendário pode rolar horizontalmente quando necessário. As outras opções de navegação abrem o quadro e a grade de projetos. O calendário é feito com date-fns.
-
-A home, o quadro, a grade e o detalhe de projeto e o cabeçalho compartilham o mesmo container centralizado, com largura máxima de 1200 px, padding de 24 px no desktop e 16 px em celulares. Na seção Hoje, prazo, categoria e projeto ficam alinhados em uma linha; abaixo de 640 px, os metadados passam para a linha abaixo do título. A interface adapta o quadro para três colunas em telas largas, duas em telas intermediárias e uma coluna em celulares. Navegação, formulários de prévia e telas de projetos se reorganizam para caber em telas estreitas; janelas de edição ocupam a largura disponível e ficam acessíveis também em celulares. O tema claro ou escuro acompanha automaticamente a preferência de aparência do navegador/sistema.
-
-## Docker e Raspberry Pi
-
-Na arquitetura ARM64, todos os serviços usam uma única imagem que contém o frontend compilado e o FastAPI:
+### Subindo o serviço com Docker Compose
 
 ```bash
 cp .env.example .env
-# Configure AUTH_PASSWORD_HASH, APP_PORT e as demais variáveis.
+# Edite o .env com AUTH_PASSWORD_HASH (entre aspas simples), APP_PORT e variáveis de IA.
+
 docker compose config
 docker compose up --build -d
+```
 
-# Se já houver um servidor na porta 8000, use outra porta temporariamente:
+**O que cada comando faz:**
+- `docker compose config`: valida a sintaxe do `docker-compose.yml` e confirma se a interpolação do `.env` preservou sua configuração corretamente (verifique com cuidado sem expor seus segredos em logs compartilhados).
+- `docker compose up --build -d`: constrói a imagem multi-stage, cria os volumes nomeados `cortex_data` (`/data`) e `cortex_backups` (`/backups`) e inicia o serviço em segundo plano com reinício automático (`unless-stopped`).
+
+Se a porta `8000` já estiver ocupada no host, suba em outra porta sobrescrevendo `APP_PORT`:
+
+```bash
 APP_PORT=8001 docker compose up -d
 ```
 
-O primeiro estágio usa Node para gerar `frontend/dist`; o segundo usa Python slim e não mantém Node. O volume `cortex_data` monta `/data`, preservando o banco e os arquivos auxiliares WAL/SHM. `cortex_backups` guarda backups.
+> **Dica para Raspberry Pi com pouca memória RAM:** se a etapa de build do Vite consumir muita memória no próprio Pi, construa a imagem em outro computador usando `docker buildx build --platform linux/arm64 -t cortex:latest .` e transfira a imagem pronta para o Pi.
 
-Acesse pelo endereço Tailscale do Pi, por exemplo `http://100.x.y.z:8000`. Para HTTPS via Tailscale Serve, configure o proxy para encaminhar ao container e ajuste `COOKIE_SECURE=true` e `FORWARDED_ALLOW_IPS` conforme a rede Docker. Não exponha a porta no firewall nem no roteador.
+### Acesso Privado via Tailscale e HTTPS
 
-Se um build React consumir muita memória no Pi, construa a imagem em um computador com `docker buildx build --platform linux/arm64` e envie a imagem para o Pi.
+- Acesse a aplicação diretamente pelo IP Tailscale do seu servidor/Pi (ex.: `http://100.x.y.z:8000`). **Não abra a porta no roteador nem no firewall público.**
+- Se utilizar **Tailscale Serve** para terminação HTTPS na sua tailnet, encaminhe o tráfego para a porta do contêiner e ajuste no `.env`:
+  - `COOKIE_SECURE=true` (garante que o cookie de sessão só trafegue sob HTTPS).
+  - `FORWARDED_ALLOW_IPS` com o IP/rede do proxy confiável para que o Uvicorn reconheça os cabeçalhos encaminhados com segurança.
 
-Fazer backup dentro do contêiner:
+---
+
+## Variáveis de Ambiente
+
+Todas as configurações são lidas pelo backend a partir do arquivo `.env` na raiz do projeto (veja `.env.example`):
+
+| Variável | Padrão | Descrição |
+| :--- | :--- | :--- |
+| `AUTH_PASSWORD_HASH` | *(obrigatório)* | Hash Argon2 da senha única de acesso. **Deve ficar entre aspas simples** no `.env` por conter `$`. |
+| `APP_PORT` | `8000` | Porta exposta na máquina host pelo Docker Compose (`${APP_PORT}:8000`). |
+| `DATABASE_URL` | `sqlite:///./data/cortex.db` | Caminho do banco SQLite local (no Docker Compose é sobrescrito automaticamente para `sqlite:////data/cortex.db`). |
+| `TZ` | `America/Belem` | Fuso horário usado em todos os cálculos determinísticos de hoje, prazos, recorrências e remanejamentos. |
+| `COOKIE_SECURE` | `false` | Define a flag `Secure` no cookie de sessão `HttpOnly`. Mude para `true` ao servir via HTTPS (ex.: Tailscale Serve). |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IPs de proxies confiáveis aceitos pelo Uvicorn (`--forwarded-allow-ips`) para leitura de cabeçalhos HTTPS. |
+| `AI_BASE_URL` | `""` | URL base compatível com a API da OpenAI (ex.: instância `9router` terminando em `/v1`). Lida exclusivamente pelo backend. |
+| `AI_API_KEY` | `""` | Chave de autenticação do provedor de IA. Nunca é exposta ou compilada no frontend. |
+| `AI_MODEL` | `gpt-oss-120b` | Identificador do modelo utilizado na organização da captura de tarefas. |
+| `AI_TIMEOUT_SECONDS` | `60` | Tempo limite máximo (em segundos) por chamada ao provedor de IA antes de abortar com mensagem clara. |
+
+---
+
+## Persistência, SQLite WAL e Backups
+
+O Cortex configura o SQLite com `journal_mode=WAL` (*Write-Ahead Logging*) e `busy_timeout=5000` ms. Durante a execução, o SQLite mantém arquivos auxiliares (`cortex.db-wal` e `cortex.db-shm`) na mesma pasta do banco — por isso os volumes sempre montam o diretório inteiro (`/data`), nunca o arquivo `.db` isolado.
+
+> **Importante:** nunca copie o arquivo `.db` ativo usando `cp`, pois isso pode capturar um estado inconsistente sem as páginas pendentes do arquivo `-wal`.
+
+### Gerar backup consistente a quente (Docker)
 
 ```bash
 docker compose exec app python scripts/backup_database.py
 ```
 
-A cópia é criada em `/backups` usando a API de backup do `sqlite3`, sem copiar o `.db` enquanto ele está ativo.
+**O que esse comando faz:**
+- Executa `scripts/backup_database.py` dentro do contêiner usando a API transacional nativa `sqlite3.Connection.backup()`, criando uma cópia íntegra com carimbo de data e hora (`/backups/cortex-YYYY-MM-DD-HHMMSS.db` no volume `cortex_backups`) mesmo com o aplicativo em pleno uso.
 
-## Captura por IA
-
-A Etapa 2 expõe `POST /api/v1/capture/preview`. Configure `AI_BASE_URL`, `AI_API_KEY` e `AI_MODEL` no `.env`; estes valores são usados apenas pelo backend.
-
-O endpoint aceita no máximo 4.000 caracteres e exige autenticação. Ele cria uma prévia em memória: nenhum resultado é salvo até o frontend confirmar em uma etapa posterior.
-
-Na captura, uma sugestão única abre o painel de tarefa para revisão; várias sugestões aparecem em uma lista e cada linha abre o mesmo painel. As alterações da lista ficam apenas no navegador até **Salvar N tarefas**. Se uma criação em lote falhar parcialmente, os itens salvos saem da lista e os que falharam permanecem com o erro para nova tentativa. Cancelar uma chamada de IA ou fechar o painel não apaga o texto digitado.
-
-`POST /api/v1/capture/confirm` retorna a contagem de tarefas criadas e o resultado individual de cada tarefa e seção (`index`, `saved` e `error`), permitindo repetir apenas os itens que falharam.
-
-O modelo extrai expressões de data, mas o backend calcula o prazo no fuso configurado, preserva a ausência de horário e rejeita combinações impossíveis sinalizando o trecho original. Recorrências são transportadas como regras estruturadas e salvas com a tarefa; categorias novas também podem levar a cor escolhida no painel.
-
-## Banco e backup
-
-O SQLite usa WAL e `busy_timeout=5000`. Os arquivos auxiliares ficam na mesma pasta que o banco, por isso o volume Docker deve ser `/data`, não o arquivo isolado.
-
-Nunca use `cp` no `.db` enquanto o aplicativo roda. A cópia consistente usa a API de backup do Python:
+### Gerar backup consistente em instalação local (sem Docker)
 
 ```bash
-python scripts/backup_database.py
+.venv/bin/python -c "import sqlite3; src=sqlite3.connect('data/cortex.db'); dst=sqlite3.connect('data/backup-cortex.db'); src.backup(dst); dst.close(); src.close()"
 ```
 
-Para restaurar, pare o aplicativo, substitua `data/cortex.db` pelo arquivo de backup e reinicie.
+### Como restaurar um backup
+
+1. Pare a aplicação (`docker compose stop app` ou encerre o processo `uvicorn` local) para garantir que nenhuma conexão mantenha arquivos `-wal`/`-shm` abertos.
+2. Remova ou mova os arquivos atuais `cortex.db`, `cortex.db-wal` e `cortex.db-shm` da pasta de dados e copie o arquivo `.db` de backup para `cortex.db`.
+3. Suba novamente a aplicação (`docker compose start app` ou inicie o `uvicorn`).
+
+---
+
+## Referência Rápida da API REST
+
+Todas as rotas da API ficam sob `/api/v1` e exigem autenticação (exceto `/health` e `/auth/login`), aceitando tanto o **cookie `HttpOnly` de sessão** usado pelo navegador quanto o cabeçalho **`Authorization: Bearer <senha>`** para clientes externos e automações:
+
+| Grupo | Principais Rotas | Descrição |
+| :--- | :--- | :--- |
+| **Saúde** | `GET /api/v1/health` | Verificação leve de disponibilidade usada pelo `HEALTHCHECK` do Docker. |
+| **Autenticação** | `POST /api/v1/auth/login`<br>`POST /api/v1/auth/logout`<br>`GET /api/v1/auth/me` | Inicia sessão por cookie `HttpOnly` com `{"password": "..."}`, encerra a sessão atual e consulta o estado autenticado. |
+| **Captura IA** | `POST /api/v1/capture/preview`<br>`POST /api/v1/capture/confirm` | Gera prévia estruturada em memória (até 4.000 caracteres) e confirma a gravação retornando status individual por item (`index`, `saved`, `error`). |
+| **Tarefas** | `GET /api/v1/tasks`<br>`POST /api/v1/tasks`<br>`PATCH /api/v1/tasks/{id}`<br>`DELETE /api/v1/tasks/{id}`<br>`GET /api/v1/tasks/summary/day` | CRUD completo de tarefas, subtarefas (checklist), atualização de status/prazos e resumo determinístico do dia. |
+| **Projetos** | `GET /api/v1/projects`<br>`POST /api/v1/projects`<br>`PATCH /api/v1/projects/{id}/archive`<br>`DELETE /api/v1/projects/{id}`<br>`POST /api/v1/projects/{id}/directories`<br>`POST /api/v1/projects/{id}/tasks`<br>`POST /api/v1/projects/{id}/directories/{dir_id}/tasks`<br>`PATCH /api/v1/projects/{id}/tasks/{task_id}/location` | Gestão de projetos ativos/arquivados, criação de seções (diretórios), adição de tarefas e movimentação entre seções e lista solta. |
+| **Recorrência** | `GET /api/v1/recurrence/occurrences`<br>`PATCH /api/v1/recurrence/occurrences/{id}`<br>`GET /api/v1/recurrence/tasks/{task_id}/rule`<br>`POST /api/v1/recurrence/tasks/{task_id}/rules`<br>`PATCH /api/v1/recurrence/rules/{rule_id}`<br>`DELETE /api/v1/recurrence/rules/{rule_id}` | Listagem do calendário por intervalo (`start`/`end`), edição individual de ocorrências e gerenciamento de regras recorrentes. |
+| **Categorias** | `GET /api/v1/categories`<br>`POST /api/v1/categories` | Lista categorias cadastradas (incluindo as semeadas na subida) e cria novas categorias personalizadas com cor. |
+
+---
+
+## Testes e Qualidade
+
+### Suíte padrão determinística (rápida e offline)
+
+Os testes automatizados usam banco e credenciais isolados e simulam o provedor de IA, sem tocar no banco persistente nem depender do `.env` pessoal:
+
+```bash
+# Testes de backend e regras determinísticas
+.venv/bin/python -m pytest
+
+# Testes unitários e build de produção do frontend
+cd frontend && npm test && npm run build
+
+# Validação da configuração do Docker Compose
+docker compose config
+```
+
+### Avaliação de qualidade com chamadas reais à IA (opcional)
+
+Os testes que avaliam o comportamento real do modelo configurado ficam marcados com `-m ia` (excluídos da suíte padrão para evitar lentidão e custos acidentais). Para executá-los — rodando dez vezes os casos 5 e 9 e cinco vezes os demais:
+
+```bash
+AI_QUALITY_REPORT=backend/tests/ai_quality/report.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
+```
+
+**Como funciona o relatório de qualidade:**
+- Envia exemplos sintéticos ao provedor configurado no ambiente (pode gerar consumo de tokens/custos).
+- Registra tempos de resposta, saídas brutas e saídas validadas apenas para casos com critérios instáveis ou reprovados, além de listar limitações conhecidas sem quebrar a suíte por variações esperadas.
+- Erros HTTP são contabilizados como chamadas rejeitadas sem repetição; a única nova tentativa automática ocorre quando o JSON retornado é ilegível.
+- Por segurança, o relatório **nunca grava URL, cabeçalhos nem credenciais**. Altere o caminho em `AI_QUALITY_REPORT` sempre que quiser preservar relatórios anteriores para comparação.

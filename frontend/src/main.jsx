@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
@@ -9,7 +9,17 @@ import { isCompletedTaskVisible } from './boardFilters.js'
 import { groupCompletedHistoryTasks, isCompletedTaskBeforeToday } from './completedHistory.js'
 import { getOverdueRescheduleDueAt, isTaskOverdue } from './deadlineActions.js'
 import { resolveCalendarDrop } from './calendarDropActions.js'
-import { getBoardColumnId, resolveBoardDrop } from './boardDropActions.js'
+import {
+  applyBoardColumnIds,
+  applyTaskUpdateInOrder,
+  getBoardColumnId,
+  getBoardDropNeighbors,
+  getBoardDropTarget,
+  getBoardTaskNeighbors,
+  reorderBoardTasks,
+  resolveBoardDrop,
+  sortBoardTasks,
+} from './boardDropActions.js'
 import {
   Archive,
   ArchiveRestore,
@@ -1560,6 +1570,15 @@ function localDateToday() {
   return format(new Date(), 'yyyy-MM-dd')
 }
 
+function getDragPointerY(event) {
+  const activator = event.activatorEvent
+  const touch = activator?.touches?.[0] || activator?.changedTouches?.[0]
+  const initialY = activator?.clientY ?? touch?.clientY
+  if (Number.isFinite(initialY)) return initialY + (event.delta?.y || 0)
+  const translatedRect = event.active.rect.current.translated
+  return translatedRect ? translatedRect.top + translatedRect.height / 2 : null
+}
+
 function getNextProjectTask(tasks) {
   return tasks
     .filter((task) => task.status !== 'Concluído')
@@ -2200,10 +2219,12 @@ function App() {
   const [projectDataLoaded, setProjectDataLoaded] = useState(false)
   const [showArchivedProjects, setShowArchivedProjects] = useState(false)
   const [groupBy, setGroupBy] = useState('status')
+  const [boardSortMode, setBoardSortMode] = useState('manual')
   const [boardScope, setBoardScope] = useState('relevant')
   const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
   const [completedCheckTaskId, setCompletedCheckTaskId] = useState(null)
   const [activeDraggedTask, setActiveDraggedTask] = useState(null)
+  const [boardDropIndicator, setBoardDropIndicator] = useState(null)
   const [recentlyDroppedTaskId, setRecentlyDroppedTaskId] = useState(null)
   const [boardStaggerActive, setBoardStaggerActive] = useState(true)
   const [summary, setSummary] = useState(null)
@@ -2294,7 +2315,7 @@ function App() {
   }, [taskStatusUndo?.expiresAt, taskStatusUndo?.undoing])
 
   const applyTaskUpdate = useCallback((updated) => {
-    setTasks((current) => current.map((task) => task.id === updated.id ? updated : task))
+    setTasks((current) => applyTaskUpdateInOrder(current, updated))
   }, [])
 
   const showTaskStatusUndo = useCallback((task, action) => {
@@ -2366,18 +2387,83 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [boardProjectId, boardScope, groupBy, page])
 
-  async function handleDragEnd(event) {
+  function getBoardDropDetails(event) {
     const taskId = Number(event.active.id)
     const targetId = String(event.over?.id || '')
     const task = tasks.find((candidate) => candidate.id === taskId)
-    setActiveDraggedTask(null)
     const dropResult = resolveBoardDrop({
       task,
       targetId,
       statuses: STATUSES,
       categories,
+      allowSameColumn: boardSortMode === 'manual',
     })
-    if (!dropResult) return
+    const target = getBoardDropTarget(targetId, STATUSES)
+    const column = historyColumns.find((candidate) => candidate.id === targetId)
+    if (!task || !dropResult || !target || !column) return null
+    if (boardSortMode !== 'manual' && !dropResult.statusChanged && !dropResult.categoryChanged) return null
+
+    const targetStatusChanged = target.status !== task.status
+    const useVisibleNeighbors = boardSortMode === 'manual' || dropResult.categoryChanged
+    const pointerY = getDragPointerY(event)
+    const neighbors = useVisibleNeighbors
+      ? getBoardDropNeighbors(column.tasks, taskId, pointerY, (id) => (
+        document.querySelector(`[data-board-task-id="${id}"]`)?.getBoundingClientRect() || null
+      ))
+      : { antes_id: null, depois_id: null }
+
+    const sourceColumn = historyColumns.find((candidate) => (
+      candidate.id === getBoardColumnId(task, groupBy)
+    ))
+    const currentNeighbors = sourceColumn && getBoardTaskNeighbors(sourceColumn.tasks, taskId)
+    const samePlace = sourceColumn?.id === targetId
+      && currentNeighbors?.antes_id === neighbors.antes_id
+      && currentNeighbors?.depois_id === neighbors.depois_id
+
+    return {
+      task,
+      taskId,
+      targetId,
+      target,
+      dropResult,
+      neighbors,
+      targetStatusChanged,
+      samePlace,
+    }
+  }
+
+  function updateBoardDropIndicator(event) {
+    if (boardSortMode !== 'manual') {
+      setBoardDropIndicator(null)
+      return
+    }
+    const details = getBoardDropDetails(event)
+    const nextIndicator = details
+      ? { columnId: details.targetId, ...details.neighbors }
+      : null
+    setBoardDropIndicator((current) => (
+      current?.columnId === nextIndicator?.columnId
+      && current?.antes_id === nextIndicator?.antes_id
+      && current?.depois_id === nextIndicator?.depois_id
+        ? current
+        : nextIndicator
+    ))
+  }
+
+  async function handleDragEnd(event) {
+    const details = getBoardDropDetails(event)
+    setActiveDraggedTask(null)
+    setBoardDropIndicator(null)
+    if (!details || details.samePlace) return
+
+    const {
+      task,
+      taskId,
+      target,
+      dropResult,
+      neighbors,
+      targetStatusChanged,
+    } = details
 
     setBoardStaggerActive(false)
     setRecentlyDroppedTaskId(taskId)
@@ -2385,19 +2471,33 @@ function App() {
       setRecentlyDroppedTaskId((current) => current === taskId ? null : current)
     }, 240)
 
-    setTasks((current) => current.map((candidate) => (
-      candidate.id === taskId ? dropResult.optimisticTask : candidate
-    )))
+    const previousTasks = tasks
+    setTasks((current) => reorderBoardTasks(
+      current,
+      dropResult.optimisticTask,
+      neighbors.antes_id,
+      neighbors.depois_id,
+    ))
 
     try {
-      await updateTask(taskId, dropResult.patch)
-      if (dropResult.statusChanged && findProjectForTask(projectContexts, task)) {
+      const result = await api(`/api/v1/tasks/${taskId}/mover`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          status: target.status,
+          antes_id: neighbors.antes_id,
+          depois_id: neighbors.depois_id,
+          ...(target.categoryId !== null ? { category_id: target.categoryId } : {}),
+        }),
+      })
+      if (!Array.isArray(result.ids)) {
+        throw new Error('A API não retornou a ordem atualizada da coluna.')
+      }
+      setTasks((current) => applyBoardColumnIds(current, target.status, result.ids))
+      if (targetStatusChanged && findProjectForTask(projectContexts, task)) {
         void load()
       }
     } catch (requestError) {
-      setTasks((current) => current.map((candidate) => (
-        candidate.id === taskId ? task : candidate
-      )))
+      setTasks(previousTasks)
       setTaskStatusUndo({
         id: taskId,
         title: task.title,
@@ -2417,7 +2517,7 @@ function App() {
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
@@ -2475,7 +2575,7 @@ function App() {
   function buildStatusColumns(groupTasks, keyPrefix = '') {
     return STATUSES.map((status) => {
       const statusTasks = groupTasks.filter((task) => task.status === status)
-      const visibleTasks = statusTasks.filter(isTaskVisible)
+      const visibleTasks = sortBoardTasks(statusTasks.filter(isTaskVisible), boardSortMode)
       const historyTasks = status === 'Concluído'
         ? statusTasks.filter((task) => isCompletedTaskBeforeToday(task, today))
         : []
@@ -2530,18 +2630,24 @@ function App() {
       source: 'board',
     }}
   >
-    {column.tasks.map((task, index) => <div
-      key={task.id}
-      className={`task-card-layout${boardStaggerActive ? ' stagger-item' : ''}${activeDraggedTask?.task?.id === task.id ? ' dragging-placeholder' : ''}${recentlyDroppedTaskId === task.id ? ' is-just-dropped' : ''}`}
-      style={boardStaggerActive ? getStaggerStyle(index) : undefined}
-    >
-      <TaskCard
-        task={task}
-        projects={projectContexts}
-        compactCompleted={task.status === 'Concluído'}
-        animateCompletedCheck={task.id === completedCheckTaskId}
-      />
-    </div>)}
+    {column.tasks.map((task, index) => <Fragment key={task.id}>
+      {boardDropIndicator?.columnId === column.id && boardDropIndicator.depois_id === task.id
+        && <div className="board-drop-indicator" aria-hidden="true" />}
+      <div
+        data-board-task-id={task.id}
+        className={`task-card-layout${boardStaggerActive ? ' stagger-item' : ''}${activeDraggedTask?.task?.id === task.id ? ' dragging-placeholder' : ''}${recentlyDroppedTaskId === task.id ? ' is-just-dropped' : ''}`}
+        style={boardStaggerActive ? getStaggerStyle(index) : undefined}
+      >
+        <TaskCard
+          task={task}
+          projects={projectContexts}
+          compactCompleted={task.status === 'Concluído'}
+          animateCompletedCheck={task.id === completedCheckTaskId}
+        />
+      </div>
+    </Fragment>)}
+    {boardDropIndicator?.columnId === column.id && boardDropIndicator.depois_id === null
+      && <div className="board-drop-indicator" aria-hidden="true" />}
   </Column>
 
   return <TaskEditorProvider
@@ -2616,6 +2722,16 @@ function App() {
                 <option value="">Todos os projetos</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
               </select></label>
+              <label className="board-order-filter">Ordenar<select
+                aria-label="Ordenar tarefas do Quadro"
+                value={boardSortMode}
+                onChange={(event) => setBoardSortMode(event.target.value)}
+              >
+                <option value="manual">Manual</option>
+                <option value="deadline">Prazo</option>
+                <option value="priority">Prioridade</option>
+              </select></label>
+              {boardSortMode !== 'manual' && <small className="board-order-hint">mude para Manual para reordenar</small>}
               <button
                 type="button"
                 className={`board-group-toggle${groupBy === 'category' ? ' active' : ''}`}
@@ -2632,14 +2748,19 @@ function App() {
               if (!draggedTask) return
               const sourceColumnId = getBoardColumnId(draggedTask, groupBy)
               setBoardStaggerActive(false)
+              setBoardDropIndicator(null)
               setActiveDraggedTask({
                 task: draggedTask,
                 rect: event.active.rect.current.initial,
                 sourceColumnId,
               })
             }}
+            onDragMove={updateBoardDropIndicator}
             onDragEnd={handleDragEnd}
-            onDragCancel={() => setActiveDraggedTask(null)}
+            onDragCancel={() => {
+              setActiveDraggedTask(null)
+              setBoardDropIndicator(null)
+            }}
           >
             {groupBy === 'status'
               ? <div key={`status-${boardScope}-${boardProjectId}`} className={`board board-view-enter${activeDraggedTask ? ' board-is-dragging' : ''}`}>{statusColumns.map(renderBoardColumn)}</div>

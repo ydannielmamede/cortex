@@ -9,6 +9,7 @@ import { isCompletedTaskVisible } from './boardFilters.js'
 import { groupCompletedHistoryTasks, isCompletedTaskBeforeToday } from './completedHistory.js'
 import { getOverdueRescheduleDueAt, isTaskOverdue } from './deadlineActions.js'
 import { resolveCalendarDrop } from './calendarDropActions.js'
+import { getBoardColumnId, resolveBoardDrop } from './boardDropActions.js'
 import {
   Archive,
   ArchiveRestore,
@@ -261,11 +262,13 @@ function Column({
   historyCount = 0,
   onShowHistory,
   emptyMessage = '',
+  activeSourceColumnId = null,
 }) {
   const { setNodeRef, isOver } = useDroppable({ id })
   const { openNewTask } = useTaskEditor()
+  const isDropTarget = isOver && id !== activeSourceColumnId
 
-  return <section ref={setNodeRef} className={`column${isOver ? ' over' : ''}`}>
+  return <section ref={setNodeRef} className={`column${isDropTarget ? ' over' : ''}`}>
     <div className="column-heading">
       <h2>{status && <span className="column-status-dot" style={{ '--status-color': statusColor }} aria-hidden="true" />}{title} · {count}</h2>
       {hiddenCount > 0 && <span className="column-hidden-count">+{hiddenCount} ocultas</span>}
@@ -298,9 +301,8 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
   const shouldReduceMotion = usePrefersReducedMotion()
   const wasCompleted = useRef(task.status === 'Concluído')
   const justCompleted = task.status === 'Concluído' && (!wasCompleted.current || animateCompletedCheck)
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: String(task.id), data: task, disabled: compact || disableDrag })
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: String(task.id), data: task, disabled: compact || disableDrag })
   const { onMouseDown, onTouchStart, onKeyDown: onDragKeyDown, ...otherDragListeners } = listeners || {}
-  const style = transform && !isDragging ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
   const project = findProjectForTask(projects, task)
@@ -341,7 +343,7 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
       onTouchStart={(event) => {
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
       }}
-      style={{ ...style, '--category-color': task.category.color }}
+      style={{ '--category-color': task.category.color }}
       className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && (overdue || overdueHighlight) ? ' overdue' : ''}${isDragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
@@ -502,14 +504,31 @@ function CompletedHistoryDrawer({ open, tasks, projects, today, onClose, initial
   </Dialog>
 }
 
-function TaskDragPreview({ task, projects }) {
+function TaskDragPreview({ drag, projects }) {
+  const task = drag?.task
+  const pickupWillChange = useTemporaryWillChange(task?.id ?? 'none', '--duracao-rapida', 150)
+  if (!task) return null
   const project = findProjectForTask(projects, task)
+  const previewStyle = {
+    '--category-color': task.category.color,
+    ...(drag.rect?.width ? { width: drag.rect.width } : {}),
+    ...pickupWillChange,
+  }
+
+  if (task.status === 'Concluído') {
+    return <article className="task-card completed-compact task-card-drag-preview" style={previewStyle} aria-hidden="true">
+      <span className="today-task-complete completed"><span><Check className="ui-icon" aria-hidden="true" /></span></span>
+      <h3>{task.title}</h3>
+      {project && <span className="task-card-project completed-task-project">{project.title}</span>}
+    </article>
+  }
+
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = Boolean(task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído')
   const priority = PRIORITIES.find((item) => item.value === task.priority)
   const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
 
-  return <article className="task-card task-card-drag-preview" style={{ '--category-color': task.category.color }} aria-hidden="true">
+  return <article className="task-card task-card-drag-preview" style={previewStyle} aria-hidden="true">
     <h3>{task.title}</h3>
     <CategoryBadge category={task.category} />
     {task.description && <p className="task-card-description">{task.description}</p>}
@@ -2185,6 +2204,8 @@ function App() {
   const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
   const [completedCheckTaskId, setCompletedCheckTaskId] = useState(null)
   const [activeDraggedTask, setActiveDraggedTask] = useState(null)
+  const [recentlyDroppedTaskId, setRecentlyDroppedTaskId] = useState(null)
+  const [boardStaggerActive, setBoardStaggerActive] = useState(true)
   const [summary, setSummary] = useState(null)
   const [route, setRoute] = useState(() => routeFromPathname(window.location.pathname))
   const { page, projectId } = route
@@ -2338,25 +2359,60 @@ function App() {
     setSummary(await api('/api/v1/tasks/summary/day'))
   }
 
-  function handleDragEnd(event) {
+  useEffect(() => {
+    if (page !== 'board') return undefined
+    setBoardStaggerActive(true)
+    const timer = window.setTimeout(() => setBoardStaggerActive(false), 500)
+    return () => window.clearTimeout(timer)
+  }, [boardProjectId, boardScope, groupBy, page])
+
+  async function handleDragEnd(event) {
     const taskId = Number(event.active.id)
     const targetId = String(event.over?.id || '')
     const task = tasks.find((candidate) => candidate.id === taskId)
     setActiveDraggedTask(null)
-    if (!task) return
+    const dropResult = resolveBoardDrop({
+      task,
+      targetId,
+      statuses: STATUSES,
+      categories,
+    })
+    if (!dropResult) return
 
-    const categoryTarget = targetId.match(/^category:(\d+):status:(.+)$/)
-    const statusTarget = categoryTarget?.[2] || targetId.match(/^status:(.+)$/)?.[1]
-    if (!STATUSES.includes(statusTarget)) return
+    setBoardStaggerActive(false)
+    setRecentlyDroppedTaskId(taskId)
+    window.setTimeout(() => {
+      setRecentlyDroppedTaskId((current) => current === taskId ? null : current)
+    }, 240)
 
-    const categoryId = categoryTarget ? Number(categoryTarget[1]) : null
-    const categoryChanged = categoryId !== null && categoryId !== task.category.id
-    if (statusTarget !== task.status || categoryChanged) {
-      updateTask(taskId, {
-        ...(statusTarget !== task.status ? { status: statusTarget } : {}),
-        ...(categoryChanged ? { category_id: categoryId } : {}),
+    setTasks((current) => current.map((candidate) => (
+      candidate.id === taskId ? dropResult.optimisticTask : candidate
+    )))
+
+    try {
+      await updateTask(taskId, dropResult.patch)
+      if (dropResult.statusChanged && findProjectForTask(projectContexts, task)) {
+        void load()
+      }
+    } catch (requestError) {
+      setTasks((current) => current.map((candidate) => (
+        candidate.id === taskId ? task : candidate
+      )))
+      setTaskStatusUndo({
+        id: taskId,
+        title: task.title,
+        action: 'error',
+        error: `Não foi possível mover "${task.title}": ${requestError.message}`,
+        expiresAt: Date.now() + 5000,
+        undoing: false,
       })
     }
+  }
+
+  function boardCollisionDetection(args) {
+    const pointerCollisions = pointerWithin(args)
+    if (pointerCollisions.length) return pointerCollisions
+    return rectIntersection(args)
   }
 
   const sensors = useSensors(
@@ -2449,6 +2505,7 @@ function App() {
   }))
   const historyColumns = [...statusColumns, ...categoryLanes.flatMap((category) => category.columns)]
   const activeHistoryColumn = historyColumns.find((column) => column.id === completedHistoryColumnId)
+  const activeSourceColumnId = activeDraggedTask?.sourceColumnId ?? null
   const renderBoardColumn = (column) => <Column
     key={column.id}
     id={column.id}
@@ -2465,6 +2522,7 @@ function App() {
       setCompletedHistoryColumnId(column.id)
     }}
     canAddTask={column.canAddTask}
+    activeSourceColumnId={activeSourceColumnId}
     newTaskContext={{
       projectId: selectedBoardProject?.id ?? null,
       categoryId: column.addCategoryId ?? selectedBoardProject?.category?.id ?? categories[0]?.id,
@@ -2474,8 +2532,8 @@ function App() {
   >
     {column.tasks.map((task, index) => <div
       key={task.id}
-      className={`task-card-layout stagger-item${activeDraggedTask?.id === task.id ? ' dragging-placeholder' : ''}`}
-      style={getStaggerStyle(index)}
+      className={`task-card-layout${boardStaggerActive ? ' stagger-item' : ''}${activeDraggedTask?.task?.id === task.id ? ' dragging-placeholder' : ''}${recentlyDroppedTaskId === task.id ? ' is-just-dropped' : ''}`}
+      style={boardStaggerActive ? getStaggerStyle(index) : undefined}
     >
       <TaskCard
         task={task}
@@ -2568,13 +2626,24 @@ function App() {
           </div>
           <DndContext
             sensors={sensors}
-            onDragStart={(event) => setActiveDraggedTask(event.active.data.current || null)}
+            collisionDetection={boardCollisionDetection}
+            onDragStart={(event) => {
+              const draggedTask = event.active.data.current
+              if (!draggedTask) return
+              const sourceColumnId = getBoardColumnId(draggedTask, groupBy)
+              setBoardStaggerActive(false)
+              setActiveDraggedTask({
+                task: draggedTask,
+                rect: event.active.rect.current.initial,
+                sourceColumnId,
+              })
+            }}
             onDragEnd={handleDragEnd}
             onDragCancel={() => setActiveDraggedTask(null)}
           >
             {groupBy === 'status'
-              ? <div key={`status-${boardScope}-${boardProjectId}`} className="board board-view-enter">{statusColumns.map(renderBoardColumn)}</div>
-              : <div key={`category-${boardScope}-${boardProjectId}`} className="board-category-lanes board-view-enter">{categoryLanes.map((category) => {
+              ? <div key={`status-${boardScope}-${boardProjectId}`} className={`board board-view-enter${activeDraggedTask ? ' board-is-dragging' : ''}`}>{statusColumns.map(renderBoardColumn)}</div>
+              : <div key={`category-${boardScope}-${boardProjectId}`} className={`board-category-lanes board-view-enter${activeDraggedTask ? ' board-is-dragging' : ''}`}>{categoryLanes.map((category) => {
                 const visibleCount = category.columns.reduce((total, column) => total + column.tasks.length, 0)
                 return <section className="board-category-lane" key={category.id} style={{ '--category-color': category.color }}>
                   <h2><span className="board-category-dot" aria-hidden="true" />{category.name} · {visibleCount}</h2>
@@ -2582,7 +2651,7 @@ function App() {
                 </section>
               })}</div>}
             <DragOverlay dropAnimation={getDropAnimationConfig(shouldReduceMotion)}>
-              {activeDraggedTask && <TaskDragPreview task={activeDraggedTask} projects={projectContexts} />}
+              {activeDraggedTask && <TaskDragPreview drag={activeDraggedTask} projects={projectContexts} />}
             </DragOverlay>
           </DndContext>
         </main>}

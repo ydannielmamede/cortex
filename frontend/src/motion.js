@@ -122,8 +122,14 @@ export function animateCountValue(targetValue, onUpdate) {
 export function getDropAnimationConfig(reducedMotion = false) {
   if (reducedMotion) return { duration: 0 }
   return {
-    duration: 150,
+    duration: 180,
     easing: 'cubic-bezier(0.2, 0, 0, 1)',
+    keyframes({ transform: { initial, final } }) {
+      return [
+        { transform: `translate3d(${initial.x}px, ${initial.y}px, 0) scale(${initial.scaleX}, ${initial.scaleY})` },
+        { transform: `translate3d(${final.x}px, ${final.y}px, 0) scale(${final.scaleX}, ${final.scaleY})` },
+      ]
+    },
   }
 }
 

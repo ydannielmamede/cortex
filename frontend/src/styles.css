@@ -159,12 +159,14 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
 .home-calendar .calendar-day { min-width: 0; min-height: 115px; overflow-wrap: anywhere; }
 .calendar-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(200px, 250px); gap: 16px; align-items: start; }
 .calendar-grid-panel { min-width: 0; }
-.undated-tasks-panel { min-width: 0; max-height: 560px; overflow: hidden; padding: 12px; border: 1px solid #dde3ef; border-radius: 10px; background: #fff; }
+.undated-tasks-panel { position: sticky; top: 12px; min-width: 0; max-height: min(560px, calc(100vh - 24px)); overflow: hidden; padding: 12px; border: 1px solid #dde3ef; border-radius: 10px; background: #fff; }
+.undated-tasks-panel.drop-target-active { border-style: dashed; border-color: #818cf8; background: #f5f6ff; }
+.undated-tasks-panel.drop-target-over { border-style: solid; border-color: #4f46e5; background: #e0e7ff; box-shadow: inset 0 0 0 2px #6366f1; }
 .undated-tasks-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .undated-tasks-heading h2 { margin: 0; font-size: 16px; }
 .undated-tasks-heading > span { display: grid; min-width: 26px; height: 26px; place-items: center; padding: 0 6px; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 12px; font-weight: 700; }
 .undated-tasks-panel > p { margin: 5px 0 10px; color: #64748b; font-size: 12px; }
-.undated-tasks-list { display: grid; max-height: 460px; gap: 7px; overflow-y: auto; overscroll-behavior: contain; }
+.undated-tasks-list { display: grid; max-height: min(460px, calc(100vh - 150px)); gap: 7px; overflow-y: auto; overscroll-behavior: contain; }
 .undated-task-item { display: grid; gap: 3px; padding: 8px 9px; border: 1px solid #e2e8f0; border-left: 3px solid var(--category-color, #64748b); border-radius: 7px; background: #f8fafc; color: #172033; cursor: grab; touch-action: manipulation; }
 .undated-task-item strong { overflow: hidden; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .undated-task-item > span { overflow: hidden; color: #64748b; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
@@ -587,6 +589,7 @@ textarea { min-height: 180px; resize: vertical; }
   .calendar-grid-panel { overflow-x: auto; }
   .calendar-grid-panel .calendar:not(.day) { min-width: 630px; }
   .undated-tasks-panel { max-height: none; }
+  .undated-tasks-panel { position: static; }
   .undated-tasks-list { max-height: 280px; }
   .home-project-card { flex-basis: calc((100% - 12px) / 1.5); }
   .board { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: minmax(60dvh, auto); }
@@ -807,6 +810,8 @@ textarea { min-height: 180px; resize: vertical; }
   .task-card.home-today-task.overdue { border-left-color: #ef4444; background: #321f29; }
   .task-card.home-today-task.overdue h3 { color: #fecaca; }
   .undated-tasks-panel { border-color: #334155; background: #1e293b; }
+  .undated-tasks-panel.drop-target-active { border-color: #818cf8; background: #242849; }
+  .undated-tasks-panel.drop-target-over { border-color: #a5b4fc; background: #312e81; box-shadow: inset 0 0 0 2px #818cf8; }
   .undated-tasks-heading > span { color: #e0e7ff; background: #312e81; }
   .undated-tasks-panel > p { color: #94a3b8; }
   .undated-task-item { border-color: #334155; border-left-color: var(--category-color, #64748b); background: #172033; color: #e2e8f0; }

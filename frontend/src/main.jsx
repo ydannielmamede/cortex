@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { addDays, addMonths, addWeeks, endOfWeek, format, startOfWeek, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth } from 'date-fns'
@@ -8,6 +8,7 @@ import { ptBR } from 'date-fns/locale'
 import { isCompletedTaskVisible } from './boardFilters.js'
 import { groupCompletedHistoryTasks, isCompletedTaskBeforeToday } from './completedHistory.js'
 import { getOverdueRescheduleDueAt, isTaskOverdue } from './deadlineActions.js'
+import { resolveCalendarDrop } from './calendarDropActions.js'
 import { animate, AnimatePresence, LazyMotion, MotionConfig, domAnimation, useIsPresent, useReducedMotion } from 'motion/react'
 import * as m from 'motion/react-m'
 import {
@@ -1000,6 +1001,34 @@ function CalendarTaskEvent({ item, task, color, onOpen, isDragging }) {
   </article>
 }
 
+function UndatedTasksPanel({ tasks, projects, onOpen, draggingEventId, canRemoveDeadline }) {
+  const { isOver, setNodeRef } = useDroppable({
+    id: 'calendar-undated-tasks',
+    data: { type: 'undated-tasks' },
+  })
+
+  return <aside
+    ref={setNodeRef}
+    className={`undated-tasks-panel${canRemoveDeadline ? ' drop-target-active' : ''}${canRemoveDeadline && isOver ? ' drop-target-over' : ''}`}
+    aria-label="Tarefas sem data"
+  >
+    <div className="undated-tasks-heading">
+      <h2>Sem data</h2>
+      <span>{tasks.length}</span>
+    </div>
+    <p>{canRemoveDeadline ? 'Solte aqui para remover o prazo.' : 'Arraste uma tarefa para o dia desejado.'}</p>
+    {tasks.length === 0
+      ? <p className="undated-tasks-empty">Nenhuma tarefa sem prazo.</p>
+      : <div className="undated-tasks-list">{tasks.map((task) => <UndatedTaskItem
+        key={task.id}
+        task={task}
+        projects={projects}
+        onOpen={onOpen}
+        isDragging={draggingEventId === `undated-task-${task.id}`}
+      />)}</div>}
+  </aside>
+}
+
 function CalendarView({ tasks, categories, projects }) {
   const { openTask, openNewTask } = useTaskEditor()
   const { saveTask } = useTaskActions()
@@ -1007,6 +1036,7 @@ function CalendarView({ tasks, categories, projects }) {
   const [view, setView] = useState('month')
   const [occurrences, setOccurrences] = useState([])
   const [draggingEventId, setDraggingEventId] = useState(null)
+  const [canRemoveCalendarDeadline, setCanRemoveCalendarDeadline] = useState(false)
   const [calendarMessage, setCalendarMessage] = useState('')
   const navigationDirection = useRef(1)
   const suppressDayClickRef = useRef(false)
@@ -1018,6 +1048,35 @@ function CalendarView({ tasks, categories, projects }) {
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] },
     }),
   )
+
+  function calendarCollisionDetection(args) {
+    const collisionIsNotActiveTask = ({ id }) => id !== args.active.id
+    const activeData = args.active.data.current
+    const undatedContainer = args.droppableContainers.find((container) => container.id === 'calendar-undated-tasks')
+    const undatedRect = args.droppableRects.get('calendar-undated-tasks')
+    const pointer = args.pointerCoordinates
+    if (
+      activeData?.calendarEvent
+      && !activeData.calendarEvent.rule_id
+      && !activeData.calendarEvent.completed
+      && undatedContainer
+      && undatedRect
+      && pointer
+      && pointer.x >= undatedRect.left
+      && pointer.x <= undatedRect.right
+      && pointer.y >= undatedRect.top
+      && pointer.y <= undatedRect.bottom
+    ) {
+      return [{
+        id: undatedContainer.id,
+        data: { droppableContainer: undatedContainer, value: 1 },
+      }]
+    }
+
+    const pointerCollisions = pointerWithin(args).filter(collisionIsNotActiveTask)
+    if (pointerCollisions.length) return pointerCollisions
+    return rectIntersection(args).filter(collisionIsNotActiveTask)
+  }
 
   useEffect(() => {
     const start = view === 'month' ? startOfWeek(startOfMonth(month), { weekStartsOn: 0 }) : view === 'week' ? startOfWeek(month, { weekStartsOn: 0 }) : month
@@ -1101,15 +1160,31 @@ function CalendarView({ tasks, categories, projects }) {
     }
   }
 
+  async function returnCalendarEventToUndated(calendarEvent) {
+    setCalendarMessage('')
+    try {
+      await saveTask(calendarEvent.task_id, { due_at: null })
+      setOccurrences((current) => current.filter((item) => item.id !== calendarEvent.id))
+      setCalendarMessage(`Prazo de "${calendarEvent.title}" removido; tarefa voltou para Sem data.`)
+    } catch (error) {
+      setCalendarMessage(`Não foi possível remover o prazo de "${calendarEvent.title}": ${error.message}`)
+    } finally {
+      setDraggingEventId(null)
+      setCanRemoveCalendarDeadline(false)
+    }
+  }
+
   function finishCalendarDrag({ active, over }) {
-    const activeData = active.data.current
-    const dayKey = over?.id
-    if (over?.data.current?.type === 'calendar-day' && typeof dayKey === 'string' && activeData?.undatedTask) {
-      void moveUndatedTask(activeData.undatedTask, dayKey)
-    } else if (over?.data.current?.type === 'calendar-day' && typeof dayKey === 'string' && activeData?.calendarEvent) {
-      void moveCalendarEvent(activeData.calendarEvent, dayKey)
+    const action = resolveCalendarDrop(active.data.current, over?.data.current, over?.id)
+    if (action?.type === 'remove-deadline') {
+      void returnCalendarEventToUndated(action.calendarEvent)
+    } else if (action?.type === 'set-deadline') {
+      void moveUndatedTask(action.task, action.dayKey)
+    } else if (action?.type === 'move-event') {
+      void moveCalendarEvent(action.calendarEvent, action.dayKey)
     } else {
       setDraggingEventId(null)
+      setCanRemoveCalendarDeadline(false)
     }
   }
 
@@ -1125,12 +1200,18 @@ function CalendarView({ tasks, categories, projects }) {
     </div></div>
     <DndContext
       sensors={sensors}
+      collisionDetection={calendarCollisionDetection}
       onDragStart={({ active }) => {
         setDraggingEventId(String(active.id))
+        const calendarEvent = active.data.current?.calendarEvent
+        setCanRemoveCalendarDeadline(Boolean(calendarEvent && !calendarEvent.rule_id && !calendarEvent.completed))
         setCalendarMessage('')
       }}
       onDragEnd={finishCalendarDrag}
-      onDragCancel={() => setDraggingEventId(null)}
+      onDragCancel={() => {
+        setDraggingEventId(null)
+        setCanRemoveCalendarDeadline(false)
+      }}
     >
     <div className="calendar-workspace">
     <div className="calendar-grid-panel"><div className="calendar-transition-container"><AnimatePresence initial={false} custom={navigationDirection.current}>
@@ -1170,22 +1251,13 @@ function CalendarView({ tasks, categories, projects }) {
       </CalendarDayCell>
     })}</CalendarAnimatedFrame>
     </AnimatePresence></div></div>
-    <aside className="undated-tasks-panel" aria-label="Tarefas sem data">
-      <div className="undated-tasks-heading">
-        <h2>Sem data</h2>
-        <span>{undatedTasks.length}</span>
-      </div>
-      <p>Arraste uma tarefa para o dia desejado.</p>
-      {undatedTasks.length === 0
-        ? <p className="undated-tasks-empty">Nenhuma tarefa sem prazo.</p>
-        : <div className="undated-tasks-list">{undatedTasks.map((task) => <UndatedTaskItem
-          key={task.id}
-          task={task}
-          projects={projects}
-          onOpen={openTask}
-          isDragging={draggingEventId === `undated-task-${task.id}`}
-        />)}</div>}
-    </aside>
+    <UndatedTasksPanel
+      tasks={undatedTasks}
+      projects={projects}
+      onOpen={openTask}
+      draggingEventId={draggingEventId}
+      canRemoveDeadline={canRemoveCalendarDeadline}
+    />
     </div>
     </DndContext>
     {calendarMessage && <p className="calendar-action-message" role="status" aria-live="polite">{calendarMessage}</p>}

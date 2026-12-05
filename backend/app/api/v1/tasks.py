@@ -1,6 +1,7 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
@@ -8,10 +9,44 @@ from backend.app.db.session import get_db
 from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskPriority, TaskStatus
 from backend.app.schemas.schemas import TaskCreate, TaskMove, TaskOut, TaskUpdate
 from backend.app.services.project_completion import refresh_project_completion
-from backend.app.services.task_scheduling import reschedule_overdue_high_priority_tasks
+from backend.app.services.task_scheduling import local_now, reschedule_overdue_high_priority_tasks
 from backend.app.services.task_ordering import append_task_to_column, move_task
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
+
+
+def _resolve_project_id(db: Session, task: Task) -> int | None:
+    if task.is_project:
+        return None
+    if task.directory_id:
+        directory = db.get(ProjectDirectory, task.directory_id)
+        return directory.project_id if directory else None
+    return task.parent_task_id
+
+
+def _resolve_or_create_category(
+    db: Session,
+    category_id: int | None,
+    category_name: str | None,
+    category_color: str | None,
+) -> int | None:
+    if category_name is not None:
+        if category_id is not None:
+            raise HTTPException(422, "Escolha uma categoria existente ou informe uma nova, não ambas")
+        clean_name = category_name.strip()
+        if not clean_name or not category_color:
+            raise HTTPException(422, "Informe o nome e a cor da nova categoria")
+        category = db.query(Category).filter(func.lower(Category.name) == clean_name.lower()).first()
+        if not category:
+            category = Category(name=clean_name, color=category_color)
+            db.add(category)
+            db.flush()
+        return category.id
+    if category_color is not None:
+        raise HTTPException(422, "A cor só pode ser informada ao criar uma categoria")
+    if category_id is not None and not db.get(Category, category_id):
+        raise HTTPException(404, "Categoria não encontrada")
+    return category_id
 
 
 @router.get("", response_model=list[TaskOut], dependencies=[Depends(require_auth)])
@@ -22,12 +57,59 @@ def list_tasks(db: Session = Depends(get_db)):
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
 def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
-    if not db.get(Category, payload.category_id):
-        raise HTTPException(404, "Categoria não encontrada")
-    task = Task(**payload.model_dump())
+    resolved_category_id = _resolve_or_create_category(
+        db,
+        payload.category_id,
+        payload.category_name,
+        payload.category_color,
+    )
+    parent_task_id = payload.parent_task_id
+    directory_id = payload.directory_id
+    linked_project_id: int | None = None
+
+    if directory_id is not None:
+        directory = db.get(ProjectDirectory, directory_id)
+        if not directory:
+            raise HTTPException(404, "Diretório não encontrado")
+        if parent_task_id is not None and parent_task_id != directory.project_id:
+            raise HTTPException(422, "O diretório informado pertence a outro projeto")
+        parent_task_id = None
+        linked_project_id = directory.project_id
+        is_reminder = False
+    elif parent_task_id is not None:
+        project = db.get(Task, parent_task_id)
+        if not project or not project.is_project:
+            raise HTTPException(404, "Projeto não encontrado")
+        linked_project_id = project.id
+        is_reminder = False
+    else:
+        if not payload.is_reminder:
+            raise HTTPException(422, "Toda tarefa precisa pertencer a um projeto")
+        is_reminder = True
+
+    effective_due_at = payload.due_at
+    if is_reminder and effective_due_at is None:
+        effective_due_at = local_now().replace(hour=0, minute=0, second=0, microsecond=0)
+
+    task = Task(
+        title=payload.title,
+        description=payload.description,
+        category_id=resolved_category_id,
+        is_project=False,
+        is_reminder=is_reminder,
+        parent_task_id=parent_task_id,
+        directory_id=directory_id,
+        priority=payload.priority,
+        due_at=effective_due_at,
+        estimated_minutes=payload.estimated_minutes,
+        status=payload.status,
+        completed_at=datetime.utcnow() if payload.status == TaskStatus.DONE else None,
+    )
     db.add(task)
     db.flush()
     append_task_to_column(db, task)
+    if linked_project_id:
+        refresh_project_completion(db, linked_project_id)
     db.commit()
     db.refresh(task)
     return task
@@ -85,31 +167,25 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(404, "Tarefa não encontrada")
-    project_id = None
+    previous_project_id = _resolve_project_id(db, task)
     previous_status = task.status
-    if not task.is_project:
-        project_id = task.parent_task_id
-        if task.directory_id:
-            directory = db.get(ProjectDirectory, task.directory_id)
-            project_id = directory.project_id if directory else None
     changes = payload.model_dump(exclude_unset=True)
+
     if "category_name" in changes:
-        if changes.get("category_id") is not None:
-            raise HTTPException(422, "Escolha uma categoria existente ou informe uma nova, não ambas")
-        category_name = changes.pop("category_name").strip()
+        category_name = changes.pop("category_name")
         category_color = changes.pop("category_color", None)
-        if not category_name or not category_color:
-            raise HTTPException(422, "Informe o nome e a cor da nova categoria")
-        category = db.query(Category).filter(Category.name == category_name).first()
-        if not category:
-            category = Category(name=category_name, color=category_color)
-            db.add(category)
-            db.flush()
-        changes["category_id"] = category.id
+        changes["category_id"] = _resolve_or_create_category(
+            db,
+            changes.get("category_id"),
+            category_name,
+            category_color,
+        )
     elif "category_color" in changes:
         raise HTTPException(422, "A cor só pode ser informada ao criar uma categoria")
-    if "category_id" in changes and (changes["category_id"] is None or not db.get(Category, changes["category_id"])):
-        raise HTTPException(404, "Categoria não encontrada")
+    elif "category_id" in changes and changes["category_id"] is not None:
+        if not db.get(Category, changes["category_id"]):
+            raise HTTPException(404, "Categoria não encontrada")
+
     sync_subtasks = "subtasks" in changes
     changes.pop("subtasks", None)
     if sync_subtasks:
@@ -123,10 +199,44 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
         if any(subtask_id not in existing_subtasks for subtask_id in supplied_ids):
             raise HTTPException(422, "Uma ou mais subtarefas não pertencem a esta tarefa")
 
+    if not task.is_project:
+        if "directory_id" in changes and changes["directory_id"] is not None:
+            directory = db.get(ProjectDirectory, changes["directory_id"])
+            if not directory:
+                raise HTTPException(404, "Diretório não encontrado")
+            changes["parent_task_id"] = None
+            changes["is_reminder"] = False
+        elif "parent_task_id" in changes and changes["parent_task_id"] is not None:
+            project = db.get(Task, changes["parent_task_id"])
+            if not project or not project.is_project:
+                raise HTTPException(404, "Projeto não encontrado")
+            if "directory_id" not in changes:
+                changes["directory_id"] = None
+            changes["is_reminder"] = False
+        elif changes.get("is_reminder") is True:
+            changes["parent_task_id"] = None
+            changes["directory_id"] = None
+
     if "due_at" in changes:
         task.auto_rescheduled_at = None
     for field, value in changes.items():
         setattr(task, field, value)
+
+    structural_change = any(
+        key in changes for key in ("is_reminder", "parent_task_id", "directory_id", "due_at")
+    )
+    if not task.is_project:
+        new_project_id = _resolve_project_id(db, task)
+        if new_project_id:
+            task.is_reminder = False
+        elif structural_change:
+            if not task.is_reminder:
+                raise HTTPException(422, "Toda tarefa precisa pertencer a um projeto")
+            if task.due_at is None:
+                raise HTTPException(422, "Um lembrete precisa ter data definida")
+    else:
+        new_project_id = None
+
     if task.status != previous_status and not task.is_project:
         db.flush()
         append_task_to_column(db, task)
@@ -147,8 +257,11 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
         task.completed_at = datetime.utcnow()
     elif task.status.value != "Concluído":
         task.completed_at = None
-    if project_id:
-        refresh_project_completion(db, project_id)
+
+    db.flush()
+    for pid in {previous_project_id, new_project_id}:
+        if pid:
+            refresh_project_completion(db, pid)
     db.commit()
     db.refresh(task)
     return task

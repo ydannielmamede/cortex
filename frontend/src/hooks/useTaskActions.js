@@ -52,6 +52,7 @@ export function useTaskActionsController({ api, tasks, onRefresh, onTaskUpdated,
           body: JSON.stringify({
             title: fields.title,
             description: fields.description,
+            category_id: fields.category_id ?? null,
             priority: fields.priority,
             due_at: fields.due_at,
             estimated_minutes: fields.estimated_minutes,
@@ -67,7 +68,7 @@ export function useTaskActionsController({ api, tasks, onRefresh, onTaskUpdated,
         }
 
         const patch = {}
-        if (fields.category_id !== createdTask.category_id) patch.category_id = fields.category_id
+        if ((fields.category_id ?? null) !== (createdTask.category_id ?? null)) patch.category_id = fields.category_id ?? null
         if (fields.status !== createdTask.status) patch.status = fields.status
         if (fields.subtasks.length) patch.subtasks = fields.subtasks
         if (Object.keys(patch).length) await saveTask(createdTask.id, patch)
@@ -75,7 +76,10 @@ export function useTaskActionsController({ api, tasks, onRefresh, onTaskUpdated,
         const { subtasks, ...taskFields } = fields
         createdTask = await api('/api/v1/tasks', {
           method: 'POST',
-          body: JSON.stringify(taskFields),
+          body: JSON.stringify({
+            ...taskFields,
+            is_reminder: true,
+          }),
         })
         if (subtasks.length) await saveTask(createdTask.id, { subtasks })
       }

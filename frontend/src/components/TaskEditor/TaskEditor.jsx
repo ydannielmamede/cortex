@@ -223,6 +223,7 @@ function SectionPicker({ directories, value, onChange, suggestedFields, onEdit }
 export default function TaskEditor({
   open = true,
   project = null,
+  projects = [],
   task,
   categories,
   api,
@@ -244,6 +245,12 @@ export default function TaskEditor({
   const isCreating = !task
   const initialTask = useRef(task || taskDraftToInitialTask(draft || {}, initialValues, categories)).current
   const isProjectDraft = isCreating && initialTask.is_project
+  const initialItemKind = isProjectDraft
+    ? 'project'
+    : task
+      ? (task.is_reminder || !project ? 'reminder' : 'task')
+      : (initialTask.is_reminder ? 'reminder' : 'task')
+  const initialProjectId = project?.id ? String(project.id) : (initialValues.projectId ? String(initialValues.projectId) : '')
   const initialRecurrenceDraft = initialTask.recurrence
   const { createTask, saveTask, moveTaskStatus, deleteTask: removeTask } = useTaskActions()
   const formRef = useRef(null)
@@ -251,17 +258,22 @@ export default function TaskEditor({
   const descriptionRef = useRef(null)
   const formId = useId()
   const [isMobile, setIsMobile] = useState(false)
+  const [itemKind, setItemKind] = useState(initialItemKind)
+  const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId)
   const [title, setTitle] = useState(initialTask.title)
   const [description, setDescription] = useState(initialTask.description || '')
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('')
   const [status, setStatus] = useState(initialTask.status)
   const [persistedStatus, setPersistedStatus] = useState(initialTask.status)
   const [directoryId, setDirectoryId] = useState(initialTask.directory_id ? String(initialTask.directory_id) : '')
-  const [categoryId, setCategoryId] = useState(String(initialTask.category_id))
+  const [categoryId, setCategoryId] = useState(initialTask.category_id != null ? String(initialTask.category_id) : '')
   const [newCategoryName, setNewCategoryName] = useState(initialTask.new_category_name || '')
   const [newCategoryColor, setNewCategoryColor] = useState(initialTask.new_category_color || '')
   const [priority, setPriority] = useState(initialTask.priority)
-  const [dueDate, setDueDate] = useState(initialTask.due_at?.slice(0, 10) || '')
+  const [dueDate, setDueDate] = useState(() => (
+    initialTask.due_at?.slice(0, 10)
+      || (isCreating && initialItemKind === 'reminder' && !draft ? localDateToday() : '')
+  ))
   const [dueTime, setDueTime] = useState(initialTask.due_at?.slice(11, 16) || '')
   const [estimatedMinutes, setEstimatedMinutes] = useState(initialTask.estimated_minutes ? String(initialTask.estimated_minutes) : '')
   const [subtasks, setSubtasks] = useState(() => (initialTask.subtasks || []).map((subtask, index) => ({
@@ -431,13 +443,19 @@ export default function TaskEditor({
       || repeatEndDate !== initialRecurrence.endDate
     ))
   )
+  const isReminder = !isProjectDraft && itemKind === 'reminder'
+  const activeProjects = projects.filter((candidate) => !candidate.is_archived || String(candidate.id) === selectedProjectId)
+  const activeProject = activeProjects.find((candidate) => String(candidate.id) === selectedProjectId) || null
+  const originalCategoryId = originalTask.category_id != null ? String(originalTask.category_id) : ''
   const hasChanges = isCreating
     ? Boolean(title.trim())
     : title !== originalTask.title
     || description !== (originalTask.description || '')
+    || itemKind !== initialItemKind
+    || selectedProjectId !== initialProjectId
     || status !== persistedStatus
     || directoryId !== (originalTask.directory_id ? String(originalTask.directory_id) : '')
-    || categoryId !== String(originalTask.category_id)
+    || categoryId !== originalCategoryId
     || priority !== originalTask.priority
     || dueDate !== (originalTask.due_at?.slice(0, 10) || '')
     || dueTime !== (originalTask.due_at?.slice(11, 16) || '')
@@ -445,15 +463,24 @@ export default function TaskEditor({
     || subtasksChanged
     || Boolean(newSubtaskTitle.trim())
     || recurrenceChanged
-  const selectedDirectoryName = project?.directories.find((directory) => String(directory.id) === directoryId)?.name
+  const selectedDirectoryName = activeProject?.directories.find((directory) => String(directory.id) === directoryId)?.name
   const repeatModeLabel = REPEAT_MODE_OPTIONS.find((option) => option.value === repeatMode)?.label || 'Não repetir'
   const categoryOptions = [
+    { id: '', name: 'Sem categoria', color: null },
     ...categories.map((category) => ({ id: String(category.id), name: category.name, color: category.color })),
     {
       id: NEW_CATEGORY_ID,
       name: newCategoryName.trim() ? `Criar "${newCategoryName.trim()}"` : 'Criar nova categoria',
-      color: newCategoryColor,
+      color: newCategoryColor || '#4F46E5',
     },
+  ]
+  const projectOptions = [
+    { id: '', name: draft?.projectIsNew && draft?.projectName ? `${draft.projectName} (novo)` : 'Selecione um projeto', color: null },
+    ...activeProjects.map((candidate) => ({
+      id: String(candidate.id),
+      name: candidate.title,
+      color: candidate.category?.color || '#6366f1',
+    })),
   ]
   const estimateOptions = estimatedMinutes && !ESTIMATED_TIME_OPTIONS.some((option) => option.value === estimatedMinutes)
     ? [...ESTIMATED_TIME_OPTIONS, { value: estimatedMinutes, label: `${estimatedMinutes} min` }]
@@ -480,18 +507,26 @@ export default function TaskEditor({
     if (!event && !formRef.current?.reportValidity()) return
     setError('')
     if (!title.trim()) {
-      setError('Informe um nome para a tarefa.')
+      setError(`Informe um nome para ${isProjectDraft ? 'o projeto' : isReminder ? 'o lembrete' : 'a tarefa'}.`)
       titleRef.current?.focus()
       return
     }
     if (!hasChanges) return
+    if (isReminder && !dueDate && saveBehavior !== 'return') {
+      setError('Informe a data do lembrete.')
+      return
+    }
+    if (!isProjectDraft && !isReminder && !activeProject && !(saveBehavior === 'return' && draft?.projectName)) {
+      setError('Escolha o projeto desta tarefa (ou mude o tipo para Lembrete).')
+      return
+    }
     const creatingCategory = categoryId === NEW_CATEGORY_ID
     if (creatingCategory && !newCategoryName.trim()) {
       setError('Informe o nome da nova categoria.')
       return
     }
-    if (!creatingCategory && !categories.some((category) => String(category.id) === categoryId)) {
-      setError('Selecione uma categoria para a tarefa.')
+    if (!creatingCategory && categoryId !== '' && !categories.some((category) => String(category.id) === categoryId)) {
+      setError('A categoria selecionada não foi encontrada.')
       return
     }
     if (['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && !repeatWeekdays.length) {
@@ -509,14 +544,15 @@ export default function TaskEditor({
         ...subtasks,
         ...(newSubtaskTitle.trim() ? [{ title: newSubtaskTitle.trim(), completed: false }] : []),
       ]
+      const resolvedCategoryId = creatingCategory || !categoryId ? null : Number(categoryId)
       const taskFields = {
         title: title.trim(),
         description: description.trim() || null,
-        status,
-        category_id: creatingCategory ? null : Number(categoryId),
+        status: isReminder ? (status === 'Concluído' ? 'Concluído' : 'A fazer') : status,
+        category_id: resolvedCategoryId,
         priority,
         due_at: !isProjectDraft && dueDate ? `${dueDate}T${dueTime ? `${dueTime}:00` : '00:00:00'}` : null,
-        estimated_minutes: Number(estimatedMinutes || 0),
+        estimated_minutes: isReminder || isProjectDraft ? 0 : Number(estimatedMinutes || 0),
         subtasks: isProjectDraft ? [] : subtasksToSave
           .filter((subtask) => subtask.title.trim())
           .map(({ id, title: subtaskTitle, completed: isCompleted }) => ({
@@ -530,28 +566,32 @@ export default function TaskEditor({
         title: taskFields.title,
         description: taskFields.description || '',
         isProject: isProjectDraft,
-        status,
+        isReminder,
+        itemType: isProjectDraft ? 'project' : isReminder ? 'reminder' : 'task',
+        status: taskFields.status,
         category: creatingCategory
-          ? { type: 'new', name: newCategoryName.trim(), color: newCategoryColor }
+          ? { type: 'new', name: newCategoryName.trim(), color: newCategoryColor || '#4F46E5' }
           : selectedCategory
             ? { id: selectedCategory.id, name: selectedCategory.name, color: selectedCategory.color }
             : null,
         priority,
         dueDate,
         dueTime: dueTime || '',
-        estimatedMinutes: isProjectDraft ? 0 : taskFields.estimated_minutes,
+        estimatedMinutes: isProjectDraft || isReminder ? 0 : taskFields.estimated_minutes,
         subtasks: taskFields.subtasks.map(({ title: subtaskTitle, completed }) => ({
           title: subtaskTitle,
           completed,
         })),
-        projectId: project?.id ?? null,
-        projectName: project?.title || draft?.projectName || '',
-        projectIsNew: Boolean(!isProjectDraft && !project?.id && draft?.projectName),
-        directoryId: directoryId ? Number(directoryId) : null,
-        sectionName: project?.directories.find((directory) => String(directory.id) === directoryId)?.name
-          || (directoryId ? '' : draft?.sectionName)
-          || '',
-        sectionIsNew: Boolean(!isProjectDraft && !directoryId && draft?.sectionName),
+        projectId: isReminder ? null : (activeProject?.id ?? null),
+        projectName: isReminder ? '' : (activeProject?.title || (!selectedProjectId ? draft?.projectName : '') || ''),
+        projectIsNew: Boolean(!isProjectDraft && !isReminder && !activeProject?.id && draft?.projectName),
+        directoryId: isReminder || !directoryId ? null : Number(directoryId),
+        sectionName: isReminder
+          ? ''
+          : (activeProject?.directories.find((directory) => String(directory.id) === directoryId)?.name
+            || (directoryId ? '' : draft?.sectionName)
+            || ''),
+        sectionIsNew: Boolean(!isProjectDraft && !isReminder && !directoryId && draft?.sectionName),
         invalidDateExpression: draft?.invalidDateExpression || '',
         invalidDateWarning: draft?.invalidDateWarning || '',
         aiSuggestedFields: [...suggestedFields],
@@ -571,7 +611,7 @@ export default function TaskEditor({
       const createWithNewCategory = creatingCategory && isCreating
       if (creatingCategory && !createWithNewCategory) {
         taskFields.category_name = newCategoryName.trim()
-        taskFields.category_color = newCategoryColor
+        taskFields.category_color = newCategoryColor || '#4F46E5'
       }
       if (createWithNewCategory) {
         const result = await api('/api/v1/capture/confirm', {
@@ -581,12 +621,14 @@ export default function TaskEditor({
               title: taskFields.title,
               description: taskFields.description || '',
               category: newCategoryName.trim(),
-              category_color: newCategoryColor,
+              category_color: newCategoryColor || '#4F46E5',
+              item_type: isProjectDraft ? 'project' : isReminder ? 'reminder' : 'task',
               is_project: isProjectDraft,
-              project_name: isProjectDraft ? null : project?.title || draft?.projectName || null,
-              directory_name: isProjectDraft
+              is_reminder: isReminder,
+              project_name: isProjectDraft || isReminder ? null : activeProject?.title || draft?.projectName || null,
+              directory_name: isProjectDraft || isReminder
                 ? null
-                : project?.directories.find((directory) => String(directory.id) === directoryId)?.name
+                : activeProject?.directories.find((directory) => String(directory.id) === directoryId)?.name
                   || draft?.sectionName
                   || null,
               priority: taskFields.priority,
@@ -599,15 +641,9 @@ export default function TaskEditor({
         })
         const resultTask = result.tasks?.[0]
         if (!resultTask?.saved || !resultTask.id) {
-          throw new Error(resultTask?.error || 'Não foi possível salvar a tarefa com a nova categoria.')
+          throw new Error(resultTask?.error || 'Não foi possível salvar com a nova categoria.')
         }
         createdTask = { id: resultTask.id }
-      } else if (creatingCategory) {
-        const category = await api('/api/v1/categories', {
-          method: 'POST',
-          body: JSON.stringify({ name: newCategoryName.trim(), color: newCategoryColor }),
-        })
-        taskFields.category_id = category.id
       }
       if (!createWithNewCategory && isProjectDraft) {
         createdTask = await api('/api/v1/projects', {
@@ -621,18 +657,18 @@ export default function TaskEditor({
         })
       } else if (!createWithNewCategory && isCreating) {
         createdTask = await createTask({
-          projectId: project?.id ?? null,
-          directoryId: directoryId ? Number(directoryId) : null,
+          projectId: isReminder ? null : (activeProject?.id ?? null),
+          directoryId: isReminder || !directoryId ? null : Number(directoryId),
           fields: taskFields,
         })
-      } else {
-        await saveTask(task.id, taskFields)
-        if (project && directoryId !== (task.directory_id ? String(task.directory_id) : '')) {
-          await api(`/api/v1/projects/${project.id}/tasks/${task.id}/location`, {
-            method: 'PATCH',
-            body: JSON.stringify({ directory_id: directoryId ? Number(directoryId) : null }),
-          })
+      } else if (!createWithNewCategory) {
+        const updatePayload = {
+          ...taskFields,
+          is_reminder: isReminder,
+          parent_task_id: isReminder || directoryId ? null : (activeProject?.id ?? null),
+          directory_id: isReminder || !directoryId ? null : Number(directoryId),
         }
+        await saveTask(task.id, updatePayload)
       }
       if (!isProjectDraft && repeatMode === 'none') {
         if (recurrenceRule) await api(`/api/v1/recurrence/rules/${recurrenceRule.id}`, { method: 'DELETE' })
@@ -673,11 +709,13 @@ export default function TaskEditor({
   }
 
   async function transitionTaskStatus() {
-    const nextStatus = status === 'A fazer'
-      ? 'Em andamento'
-      : status === 'Em andamento'
-        ? 'Concluído'
-        : 'A fazer'
+    const nextStatus = isReminder
+      ? (status === 'Concluído' ? 'A fazer' : 'Concluído')
+      : status === 'A fazer'
+        ? 'Em andamento'
+        : status === 'Em andamento'
+          ? 'Concluído'
+          : 'A fazer'
     setError('')
     setTransitioningStatus(true)
     try {
@@ -690,6 +728,20 @@ export default function TaskEditor({
       onError?.(requestError.message)
     } finally {
       setTransitioningStatus(false)
+    }
+  }
+
+  async function deleteSelectedCategory() {
+    const targetCategory = categories.find((candidate) => String(candidate.id) === categoryId)
+    if (!targetCategory) return
+    if (!window.confirm(`Excluir a categoria "${targetCategory.name}"? Os itens vinculados ficarão sem categoria.`)) return
+    setError('')
+    try {
+      await api(`/api/v1/categories/${targetCategory.id}`, { method: 'DELETE' })
+      setCategoryId('')
+      await onRefresh()
+    } catch (requestError) {
+      setError(requestError.message)
     }
   }
 
@@ -724,13 +776,13 @@ export default function TaskEditor({
           markFieldEdited('title')
           setTitle(event.target.value)
         }}
-        placeholder={isCreating ? `Digite o nome d${isProjectDraft ? 'o projeto' : 'a tarefa'}` : ''}
+        placeholder={isCreating ? `Digite o nome d${isProjectDraft ? 'o projeto' : isReminder ? 'o lembrete' : 'a tarefa'}` : ''}
       />
       <SuggestedMarker suggested={suggestedFields.has('title')} />
     </span>}
-    subtitle={<span aria-label={isProjectDraft ? 'Novo projeto' : 'Localização da tarefa'}>
-      <span>{project?.title || (isProjectDraft ? 'Novo projeto' : 'Cortex')}</span>
-      {selectedDirectoryName && <> <span aria-hidden="true">›</span> <span>{selectedDirectoryName}</span></>}
+    subtitle={<span aria-label={isProjectDraft ? 'Novo projeto' : 'Localização'}>
+      <span>{isProjectDraft ? 'Novo projeto' : isReminder ? 'Lembrete' : (activeProject?.title || draft?.projectName || 'Tarefa de projeto')}</span>
+      {!isReminder && selectedDirectoryName && <> <span aria-hidden="true">›</span> <span>{selectedDirectoryName}</span></>}
     </span>}
     onClose={closeEditor}
     onSaveShortcut={saveWithShortcut}
@@ -739,12 +791,50 @@ export default function TaskEditor({
     layoutId={layoutId}
   >
     <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
-      {!isProjectDraft && <TaskStatusPicker value={status} onChange={setStatus} suggestedFields={suggestedFields} onEdit={markFieldEdited} />}
+      {!isProjectDraft && <ChoiceChips
+        label="Tipo"
+        value={itemKind}
+        options={[
+          { value: 'reminder', label: 'Lembrete' },
+          { value: 'task', label: 'Tarefa de projeto' },
+        ]}
+        onChange={(nextKind) => {
+          setItemKind(nextKind)
+          if (nextKind === 'reminder' && !dueDate) {
+            setDueDate(localDateToday())
+          } else if (nextKind === 'task' && !selectedProjectId && activeProjects[0]) {
+            setSelectedProjectId(String(activeProjects[0].id))
+          }
+        }}
+      />}
+      {!isProjectDraft && !isReminder && <ChoicePicker
+        label="Projeto"
+        options={projectOptions}
+        value={selectedProjectId}
+        suggestedFields={suggestedFields}
+        suggestedField="project"
+        onEdit={markFieldEdited}
+        onChange={(value) => {
+          setSelectedProjectId(value)
+          setDirectoryId('')
+        }}
+      />}
+      {!isProjectDraft && !isReminder && activeProject && <SectionPicker
+        directories={activeProject.directories}
+        value={directoryId}
+        onChange={(value) => {
+          markFieldEdited('section')
+          setDirectoryId(value)
+        }}
+        suggestedFields={suggestedFields}
+        onEdit={markFieldEdited}
+      />}
+      {!isProjectDraft && !isReminder && <TaskStatusPicker value={status} onChange={setStatus} suggestedFields={suggestedFields} onEdit={markFieldEdited} />}
       {!isProjectDraft && <section className="project-task-editor-section" aria-labelledby={`${formId}-due-heading`}>
         <h3 id={`${formId}-due-heading`} className="project-task-editor-section-title">
-          Prazo<SuggestedMarker suggested={suggestedFields.has('dueDate') || suggestedFields.has('dueTime') || suggestedFields.has('due_at')} />
+          {isReminder ? 'Data e hora' : 'Prazo (opcional)'}<SuggestedMarker suggested={suggestedFields.has('dueDate') || suggestedFields.has('dueTime') || suggestedFields.has('due_at')} />
         </h3>
-        <div className="project-due-date-shortcuts" role="group" aria-label="Atalhos de prazo">
+        <div className="project-due-date-shortcuts" role="group" aria-label="Atalhos de data">
           {dueDateShortcuts.map((shortcut) => <button
             key={shortcut.label}
             type="button"
@@ -755,9 +845,17 @@ export default function TaskEditor({
               setDueDate(shortcut.date)
             }}
           >{shortcut.label}</button>)}
+          {!isReminder && dueDate && <button
+            type="button"
+            onClick={() => {
+              markFieldEdited('dueDate')
+              setDueDate('')
+              setDueTime('')
+            }}
+          >Sem prazo</button>}
         </div>
         <div className="project-task-editor-grid">
-          <label>Data<input type="date" value={dueDate} onChange={(event) => {
+          <label>Data<input type="date" required={isReminder && saveBehavior !== 'return'} value={dueDate} onChange={(event) => {
             markFieldEdited('dueDate')
             setDueDate(event.target.value)
           }} /></label>
@@ -776,24 +874,30 @@ export default function TaskEditor({
         suggestedField="priority"
         onEdit={markFieldEdited}
       />
-      <ChoicePicker
-        label="Categoria"
-        options={categoryOptions}
-        value={categoryId}
-        suggestedFields={suggestedFields}
-        suggestedField="category"
-        onEdit={markFieldEdited}
-        onChange={(value) => {
-          setCategoryId(value)
-          if (value === NEW_CATEGORY_ID) {
-            if (!newCategoryName) setNewCategoryName(title.trim())
-            if (!newCategoryColor) setNewCategoryColor('#64748B')
-          } else {
-            setNewCategoryName('')
-            setNewCategoryColor('')
-          }
-        }}
-      />
+      <div className="project-task-category-block">
+        <ChoicePicker
+          label="Categoria (opcional)"
+          options={categoryOptions}
+          value={categoryId}
+          suggestedFields={suggestedFields}
+          suggestedField="category"
+          onEdit={markFieldEdited}
+          onChange={(value) => {
+            setCategoryId(value)
+            if (value === NEW_CATEGORY_ID) {
+              if (!newCategoryColor) setNewCategoryColor('#4F46E5')
+            } else {
+              setNewCategoryName('')
+              setNewCategoryColor('')
+            }
+          }}
+        />
+        {categoryId && categoryId !== NEW_CATEGORY_ID && <button
+          type="button"
+          className="project-task-delete-category"
+          onClick={deleteSelectedCategory}
+        >Excluir esta categoria</button>}
+      </div>
       <div className={`accordion-collapse${categoryId === NEW_CATEGORY_ID ? ' is-open' : ''}`} aria-hidden={categoryId !== NEW_CATEGORY_ID}>
         <div className="accordion-collapse-inner">
           <div className="project-task-editor-new-category">
@@ -806,12 +910,12 @@ export default function TaskEditor({
                 markFieldEdited('category')
                 setNewCategoryName(event.target.value)
               }}
-              placeholder="Nome da nova categoria"
+              placeholder="Ex.: Saúde, Finanças, Casa..."
             /></label>
             <label>Cor<input
               type="color"
               disabled={categoryId !== NEW_CATEGORY_ID}
-              value={newCategoryColor || '#64748B'}
+              value={newCategoryColor || '#4F46E5'}
               onChange={(event) => {
                 markFieldEdited('category')
                 setNewCategoryColor(event.target.value)
@@ -820,17 +924,7 @@ export default function TaskEditor({
           </div>
         </div>
       </div>
-      {project && !isProjectDraft && <SectionPicker
-        directories={project.directories}
-        value={directoryId}
-        onChange={(value) => {
-          markFieldEdited('section')
-          setDirectoryId(value)
-        }}
-        suggestedFields={suggestedFields}
-        onEdit={markFieldEdited}
-      />}
-      {!isProjectDraft && <ChoiceChips
+      {!isProjectDraft && !isReminder && <ChoiceChips
         className="project-task-estimate"
         label="Tempo estimado"
         value={estimatedMinutes}
@@ -942,11 +1036,15 @@ export default function TaskEditor({
         {!isCreating && <button type="button" className="project-task-status-action" onClick={transitionTaskStatus} disabled={transitioningStatus || saving || deleting}>
           {transitioningStatus
             ? <><SpinnerIcon tone="icon-tone-violet" /> Atualizando...</>
-            : status === 'A fazer'
-              ? <IconText icon={Play}> Iniciar</IconText>
-              : status === 'Em andamento'
-                ? <IconText icon={Check}> Concluir</IconText>
-                : <IconText icon={RotateCcw}> Reabrir</IconText>}
+            : isReminder
+              ? status === 'Concluído'
+                ? <IconText icon={RotateCcw}> Reabrir</IconText>
+                : <IconText icon={Check}> Concluir</IconText>
+              : status === 'A fazer'
+                ? <IconText icon={Play}> Iniciar</IconText>
+                : status === 'Em andamento'
+                  ? <IconText icon={Check}> Concluir</IconText>
+                  : <IconText icon={RotateCcw}> Reabrir</IconText>}
         </button>}
         {!isMobile && <button type="button" className="project-task-cancel-button" onClick={closeEditor} disabled={saving || transitioningStatus}>Cancelar</button>}
         {(!isMobile || isCreating || hasChanges || saving) && <button
@@ -957,7 +1055,7 @@ export default function TaskEditor({
         >
           {saving
             ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</>
-            : <IconText icon={Check}> {saveBehavior === 'return' ? 'Aplicar alterações' : isProjectDraft ? 'Criar projeto' : isCreating ? 'Criar tarefa' : 'Salvar'}</IconText>}
+            : <IconText icon={Check}> {saveBehavior === 'return' ? 'Aplicar alterações' : isProjectDraft ? 'Criar projeto' : isCreating ? (isReminder ? 'Criar lembrete' : 'Criar tarefa') : 'Salvar'}</IconText>}
         </button>}
       </div>
     </form>

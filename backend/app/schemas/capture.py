@@ -60,9 +60,11 @@ class RecurrencePreview(BaseModel):
 class TaskPreview(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
-    category: str = Field(min_length=1, max_length=100)
+    category: str | None = Field(default=None, max_length=100)
     category_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    item_type: Literal["reminder", "task", "project"] | None = None
     is_project: bool = False
+    is_reminder: bool = False
     project_name: str | None = Field(default=None, max_length=200)
     directory_name: str | None = Field(default=None, max_length=100)
     priority: str = Field(pattern=r"^(baixa|média|alta)$")
@@ -75,9 +77,23 @@ class TaskPreview(BaseModel):
     subtasks: list[SubtaskPreview] = Field(default_factory=list, max_length=50)
 
     @model_validator(mode="after")
-    def projects_cannot_repeat(self):
-        if self.is_project and self.recurrence:
-            raise ValueError("Projetos não podem ter repetição")
+    def normalize_item_kind(self):
+        if self.is_project or self.item_type == "project":
+            if self.recurrence:
+                raise ValueError("Projetos não podem ter repetição")
+            self.is_project = True
+            self.is_reminder = False
+            self.item_type = "project"
+            self.project_name = None
+            self.directory_name = None
+        elif self.project_name or self.directory_name or self.item_type == "task":
+            self.is_project = False
+            self.is_reminder = False
+            self.item_type = "task"
+        else:
+            self.is_project = False
+            self.is_reminder = True
+            self.item_type = "reminder"
         return self
 
 

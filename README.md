@@ -44,25 +44,34 @@ Projetado para rodar com leveza desde uma máquina de desenvolvimento até um **
 ## Tour pelas Funcionalidades
 
 ### 1. Tela Inicial: Foco Imediato do Dia
+O Cortex separa **Lembretes**, **Projetos** e **Tarefas**:
+
+| Tipo | O que é | Data/hora | Onde aparece |
+| :--- | :--- | :--- | :--- |
+| **Lembrete** | Compromisso, conta, ligação ou aviso avulso (fora de projeto) | **Obrigatória** (hora opcional, aceita repetição) | Início (*Lembretes de hoje*) e Calendário |
+| **Projeto** | Contêiner de trabalho, sem prazo, com seções opcionais | Nunca tem | Início (carrossel) e aba Projetos |
+| **Tarefa** | Etapa de trabalho que **sempre pertence a um projeto** | **Opcional** | Dentro do projeto; vai ao Quadro quando você clica em **Iniciar** |
+
 A página inicial empilha, em um único fluxo visual centralizado (até `1200 px`), tudo o que importa ao abrir o dia:
 
-- **Resumo de Hoje e Atrasadas**: destaca em vermelho tarefas vencidas e oferece a ação rápida **N atrasadas · Remarcar**, que reagenda cada item preservando seu horário original (para **hoje**, se a hora ainda não passou, ou para **amanhã**, caso já tenha passado).
+- **Lembretes de hoje e atrasados**: destaca em vermelho lembretes vencidos, tem o botão **+ Novo lembrete**, o check rápido para concluir e a ação **N atrasados · Remarcar**, que reagenda cada item preservando seu horário original (para **hoje**, se a hora ainda não passou, ou para **amanhã**, caso já tenha passado).
 - **Captura Rápida Global**: pressione `Ctrl+K` (`⌘K` no macOS) em qualquer tela para ir ao Início já com o campo de captura focado, e `Ctrl+Enter` para organizar o texto com IA.
-- **Carrossel de Projetos Ativos**: exibe cartões com encaixe horizontal (*scroll snap*), chip colorido de categoria e atalho **+ Adicionar primeira tarefa** em projetos novos. Mostra três cartões inteiros e parte do próximo no desktop, com suporte a arraste por mouse ou toque no celular. Projetos concluídos ou arquivados saem automaticamente do carrossel.
-- **Calendário Interativo + Lateral "Sem data"**: calendário mensal/semanal construído com `date-fns`, com o dia atual destacado como **Hoje**. Ao lado, a coluna **Sem data** lista tarefas pendentes sem prazo (excluindo projetos):
-  - Arraste uma tarefa **Sem data** para qualquer dia do calendário para agendar seu prazo (`00:00` por padrão).
-  - Arraste uma tarefa comum pendente do calendário de volta para **Sem data** para remover o prazo (tarefas concluídas ou recorrentes são protegidas contra devolução acidental).
+- **Carrossel de Projetos Ativos**: exibe cartões com encaixe horizontal (*scroll snap*), chip colorido de categoria (quando houver) e atalho **+ Adicionar primeira tarefa** em projetos novos. Mostra três cartões inteiros e parte do próximo no desktop, com suporte a arraste por mouse ou toque no celular. Projetos concluídos ou arquivados saem automaticamente do carrossel.
+- **Calendário de Lembretes**: calendário mensal/semanal/diário construído com `date-fns`, com o dia atual destacado como **Hoje**. Mostra apenas lembretes (tarefas de projeto não aparecem). Arraste um lembrete para outro dia para remarcá-lo. No celular, o mês é compacto (bolinhas coloridas + lista do dia selecionado) e a semana vira uma lista vertical.
 
 ### 2. Captura Inteligente por IA com Confirmação Parcial
 Escreva de uma só vez frases naturais de até **4.000 caracteres** — desde um lembrete simples até uma lista de entregas da semana ou um novo objetivo amplo:
 
-- **Interpretação rica**: identifica título, descrição, prioridade, estimativa em minutos, checklist de subtarefas, regras de repetição, categorias existentes (ou sugere novas com escolha de cor) e expressões de tempo validadas pelo backend no seu fuso horário.
+- **Interpretação rica**: identifica título, descrição, prioridade, estimativa em minutos, checklist de subtarefas, regras de repetição e expressões de tempo validadas pelo backend no seu fuso horário.
+- **Lembrete × Tarefa × Projeto**: a IA classifica cada item (`item_type`). *"Dentista terça às 14h"* e *"pagar a luz dia 10"* viram **Lembretes** (com data); *"escrever o capítulo 2 do TCC"* vira **Tarefa** do projeto TCC (sem data); *"avançar no TCC"* vira **Projeto**. Um pedido de lembrete sem dia (*"me lembra de ligar pro contador"*) é agendado para hoje. O backend ainda corrige incoerências (por exemplo, um "projeto" com data vira lembrete, e uma tarefa sem projeto ganha um projeto sugerido na prévia).
+- **Categorias do zero**: não existem categorias pré-cadastradas. A IA reutiliza as que você já criou ou sugere uma nova (nome + cor) — ela só passa a existir após você confirmar. Categoria é sempre opcional.
 - **Projetos sem invenção de escopo**: entradas amplas como *"Trabalhar no projeto X"* são apresentadas como **Projeto principal (sem prazo)** sem inventar subtarefas artificiais; se você descrever seções e tarefas explicitamente, elas aparecem na prévia aguardando sua revisão.
 - **Revisão individual ou em lote**: uma sugestão única abre direto no editor de tarefa; várias sugestões abrem uma lista revisável até clicar em **Salvar N tarefas**.
 - **Tolerância a falhas**: cancelar a chamada de IA ou fechar o painel preserva o texto digitado. Em criações em lote, se algum item falhar na validação, os itens válidos são salvos e removidos da prévia enquanto apenas os pendentes permanecem com o respectivo erro para ajuste e nova tentativa.
 
 ### 3. Quadro Kanban e Automação de Prioridades
-- **Visualizações sob medida**: inicia focado em **Hoje e atrasadas**, com seletor **Mostrar** para alternar entre **Hoje e atrasadas**, **Semana** e **Tudo**, além de agrupamento por **Status** ou **Categoria** e filtro dedicado por **Projeto**.
+- **Só o que está em andamento**: o Quadro mostra **tarefas de projeto** (nunca lembretes). Tarefas sem prazo ficam dentro do projeto até você clicar em **Iniciar** nelas (aba Projetos), o que as leva para **Em andamento**. Escolher um projeto no filtro mostra todas as suas tarefas, agrupadas por status.
+- **Visualizações sob medida**: inicia focado em **Hoje e atrasadas**, com seletor **Mostrar** para alternar entre **Hoje e atrasadas**, **Semana** e **Tudo**, além de agrupamento por **Status** ou **Categoria** (tarefas sem categoria ficam em **Sem categoria**) e filtro dedicado por **Projeto**.
 - **Arrastar e soltar fluido**: mova cartões entre **A fazer**, **Em andamento** e **Concluído** com `@dnd-kit` sem precisar abrir o editor.
 - **Ordenação persistente**: no modo **Ordenar: Manual**, solte o cartão no ponto desejado para manter essa posição após recarregar e em outros dispositivos. A ordem manual é compartilhada pelas visões agrupadas por status ou categoria. Também é possível ordenar temporariamente por **Prazo** ou **Prioridade**; nesses modos, reordenar dentro da coluna fica desativado. No celular, o arrasto começa após um toque longo de aproximadamente 250 ms.
 - **Coluna "Concluído" limpa + Histórico pesquisável**: exibe apenas o que foi entregue hoje para manter o quadro leve; entregas passadas (incluindo conclusões sem data registrada) ficam acessíveis em **+N anteriores**, com busca textual e filtro por projeto agrupados por período e dia. Concluir ou reabrir exibe um aviso com **Desfazer** por 5 segundos.
@@ -185,7 +194,7 @@ uvicorn backend.app.main:app --reload --port 8000
 
 **O que esse bloco faz:**
 - `alembic upgrade head` cria ou atualiza todas as tabelas do SQLite até a revisão mais recente das migrações.
-- `uvicorn ... --reload` sobe o servidor FastAPI na porta `8000` recarregando automaticamente ao salvar alterações no Python, além de semear as categorias iniciais e iniciar a rotina de manutenção de prazos e ocorrências.
+- `uvicorn ... --reload` sobe o servidor FastAPI na porta `8000` recarregando automaticamente ao salvar alterações no Python e inicia a rotina de manutenção de prazos e ocorrências. O banco começa **sem categorias**: crie as suas pelo editor, pela API ou deixe a IA sugeri-las.
 
 ### 3. Iniciar o frontend em modo de desenvolvimento
 
@@ -299,10 +308,10 @@ Todas as rotas da API ficam sob `/api/v1` e exigem autenticação (exceto `/heal
 | **Saúde** | `GET /api/v1/health` | Verificação leve de disponibilidade usada pelo `HEALTHCHECK` do Docker. |
 | **Autenticação** | `POST /api/v1/auth/login`<br>`POST /api/v1/auth/logout`<br>`GET /api/v1/auth/me` | Inicia sessão por cookie `HttpOnly` com `{"password": "..."}`, encerra a sessão atual e consulta o estado autenticado. |
 | **Captura IA** | `POST /api/v1/capture/preview`<br>`POST /api/v1/capture/confirm` | Gera prévia estruturada em memória (até 4.000 caracteres) e confirma a gravação retornando status individual por item (`index`, `saved`, `error`). |
-| **Tarefas** | `GET /api/v1/tasks`<br>`POST /api/v1/tasks`<br>`PATCH /api/v1/tasks/{id}`<br>`DELETE /api/v1/tasks/{id}`<br>`GET /api/v1/tasks/summary/day` | CRUD completo de tarefas, subtarefas (checklist), atualização de status/prazos e resumo determinístico do dia. |
+| **Tarefas e lembretes** | `GET /api/v1/tasks`<br>`POST /api/v1/tasks`<br>`PATCH /api/v1/tasks/{id}`<br>`DELETE /api/v1/tasks/{id}`<br>`GET /api/v1/tasks/summary/day` | CRUD de lembretes e tarefas, subtarefas (checklist), status/prazos e resumo do dia. `POST /tasks` cria um **lembrete** por padrão (`is_reminder: true`, com `due_at`; sem data usa hoje). Para criar uma **tarefa**, informe `parent_task_id` (projeto) ou `directory_id` (seção); tarefas fora de projeto são rejeitadas (`422`). No `PATCH`, enviar `parent_task_id`/`directory_id` converte lembrete em tarefa, e `is_reminder: true` + `due_at` faz o inverso. |
 | **Projetos** | `GET /api/v1/projects`<br>`POST /api/v1/projects`<br>`PATCH /api/v1/projects/{id}/archive`<br>`DELETE /api/v1/projects/{id}`<br>`POST /api/v1/projects/{id}/directories`<br>`POST /api/v1/projects/{id}/tasks`<br>`POST /api/v1/projects/{id}/directories/{dir_id}/tasks`<br>`PATCH /api/v1/projects/{id}/tasks/{task_id}/location` | Gestão de projetos ativos/arquivados, criação de seções (diretórios), adição de tarefas e movimentação entre seções e lista solta. |
 | **Recorrência** | `GET /api/v1/recurrence/occurrences`<br>`PATCH /api/v1/recurrence/occurrences/{id}`<br>`GET /api/v1/recurrence/tasks/{task_id}/rule`<br>`POST /api/v1/recurrence/tasks/{task_id}/rules`<br>`PATCH /api/v1/recurrence/rules/{rule_id}`<br>`DELETE /api/v1/recurrence/rules/{rule_id}` | Listagem do calendário por intervalo (`start`/`end`), edição individual de ocorrências e gerenciamento de regras recorrentes. |
-| **Categorias** | `GET /api/v1/categories`<br>`POST /api/v1/categories` | Lista categorias cadastradas (incluindo as semeadas na subida) e cria novas categorias personalizadas com cor. |
+| **Categorias** | `GET /api/v1/categories`<br>`POST /api/v1/categories`<br>`DELETE /api/v1/categories/{id}` | Lista, cria (nome + cor, sem duplicatas ignorando maiúsculas) e exclui categorias. Excluir não apaga nada: projetos, tarefas e lembretes vinculados ficam **sem categoria**. |
 
 ---
 

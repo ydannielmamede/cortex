@@ -1,5 +1,10 @@
 export const NEW_CATEGORY_ID = '__new_category__'
 
+function isEmptyCategoryName(name) {
+  const normalized = String(name || '').trim().toLocaleLowerCase('pt-BR')
+  return !normalized || normalized === 'sem categoria' || normalized === 'nenhuma'
+}
+
 export function taskDraftToInitialTask(draft = {}, initialValues = {}, categories = []) {
   const draftCategory = draft.category
   const categoryObject = draftCategory && typeof draftCategory === 'object' ? draftCategory : null
@@ -10,11 +15,28 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
       || categoryObject?.is_new
       || categoryObject?.type === 'new',
   )
-  const categoryName = categoryObject?.name
+  const rawCategoryName = categoryObject?.name
     || draft.newCategoryName
     || draft.new_category_name
     || (typeof draftCategory === 'string' ? draftCategory : '')
+  const categoryName = isEmptyCategoryName(rawCategoryName) ? '' : rawCategoryName.trim()
   const categoryId = categoryObject?.id ?? draft.categoryId ?? draft.category_id ?? initialValues.categoryId
+  const isProject = Boolean(draft.isProject ?? draft.is_project)
+  const hasProjectLink = Boolean(
+    draft.projectId
+      || draft.project_id
+      || draft.projectName
+      || draft.project_name
+      || initialValues.projectId
+      || initialValues.itemKind === 'task',
+  )
+  const isReminder = isProject
+    ? false
+    : draft.isReminder !== undefined || draft.is_reminder !== undefined
+      ? Boolean(draft.isReminder ?? draft.is_reminder)
+      : draft.itemType === 'task' || draft.item_type === 'task' || hasProjectLink
+        ? false
+        : true
   const dueAt = draft.dueAt ?? draft.due_at ?? initialValues.dueAt ?? null
   const dueDate = draft.dueDate ?? initialValues.dueDate ?? dueAt?.slice(0, 10) ?? ''
   const parsedDueTime = dueAt?.length > 15 ? dueAt.slice(11, 16) : ''
@@ -22,23 +44,26 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
   const recurrence = draft.recurrence || null
   const existingCategory = categoryObject?.id
     ? categories.find((category) => category.id === categoryObject.id)
-    : categories.find((category) => (
-      category.name.toLocaleLowerCase('pt-BR') === String(categoryName).trim().toLocaleLowerCase('pt-BR')
-    ))
+    : categoryName
+      ? categories.find((category) => (
+        category.name.toLocaleLowerCase('pt-BR') === categoryName.toLocaleLowerCase('pt-BR')
+      ))
+      : null
 
   return {
     id: null,
     title: draft.title || '',
     description: draft.description || '',
-    is_project: Boolean(draft.isProject ?? draft.is_project),
+    is_project: isProject,
+    is_reminder: isReminder,
     status: draft.status || initialValues.status || 'A fazer',
     directory_id: draft.directoryId ?? draft.directory_id ?? draft.section?.id ?? initialValues.directoryId ?? null,
-    category_id: categoryIsNew
+    category_id: categoryIsNew && categoryName
       ? NEW_CATEGORY_ID
-      : existingCategory?.id ?? categoryId ?? categories[0]?.id ?? '',
+      : existingCategory?.id ?? categoryId ?? '',
     new_category_name: categoryIsNew ? categoryName : '',
-    new_category_color: categoryIsNew
-      ? categoryObject?.color ?? draft.newCategoryColor ?? draft.new_category_color ?? '#64748B'
+    new_category_color: categoryIsNew && categoryName
+      ? categoryObject?.color ?? draft.newCategoryColor ?? draft.new_category_color ?? '#4F46E5'
       : '',
     priority: draft.priority || 'média',
     due_at: dueDate ? `${dueDate}${dueTime ? `T${dueTime}:00` : ''}` : null,
@@ -68,9 +93,12 @@ function normalizeLookupKey(value = '') {
 }
 
 export function captureTaskToEditorDraft(task, categories = [], projects = []) {
-  const categoryName = task.category?.trim() || ''
+  const rawCategoryName = task.category?.trim() || ''
+  const categoryName = isEmptyCategoryName(rawCategoryName) ? '' : rawCategoryName
   const categoryKey = normalizeLookupKey(categoryName)
-  const category = categories.find((item) => normalizeLookupKey(item.name) === categoryKey)
+  const category = categoryName
+    ? categories.find((item) => normalizeLookupKey(item.name) === categoryKey)
+    : null
   const projectName = task.project_name?.trim() || ''
   const projectKey = normalizeLookupKey(projectName).replace(/^projetos?\s+/, '')
   const project = projects.find((item) => {
@@ -86,7 +114,11 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     const itemCore = itemRaw.replace(/^(?:secao|secoes|diretorio|diretorios|pasta|pastas)\s+/, '')
     return Boolean(directoryName) && (itemRaw === normalizeLookupKey(directoryName) || itemCore === directoryKey)
   })
-  const dueAt = task.is_project ? null : task.due_at
+  const isProject = Boolean(task.is_project || task.item_type === 'project')
+  const isReminder = !isProject && Boolean(
+    task.is_reminder ?? (task.item_type === 'reminder' || (!projectName && !directoryName)),
+  )
+  const dueAt = isProject ? null : task.due_at
   const dueDate = dueAt ? String(dueAt).slice(0, 10) : ''
   const parsedDueTime = dueAt && String(dueAt).length > 15 ? String(dueAt).slice(11, 16) : ''
   const dueTime = parsedDueTime === '00:00' ? '' : parsedDueTime
@@ -110,7 +142,8 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     ? `Data informada pela IA (inválida): ${invalidDateExpression}`
     : ''
   const description = [task.description || '', invalidDateNote].filter(Boolean).join('\n\n')
-  const suggestedFields = ['title', 'category', 'priority']
+  const suggestedFields = ['title', 'priority']
+  if (categoryName) suggestedFields.push('category')
   if (description) suggestedFields.push('description')
   if (dueDate) suggestedFields.push('dueDate')
   if (dueTime) suggestedFields.push('dueTime')
@@ -122,24 +155,28 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   if (recurrence) suggestedFields.push('recurrence')
 
   return {
-    isProject: Boolean(task.is_project),
+    isProject,
+    isReminder,
+    itemType: isProject ? 'project' : isReminder ? 'reminder' : 'task',
     title: task.title,
     description,
-    category: category
-      ? { id: category.id, name: category.name, color: category.color }
-      : { type: 'new', name: categoryName, color: '#64748B' },
+    category: !categoryName
+      ? null
+      : category
+        ? { id: category.id, name: category.name, color: category.color }
+        : { type: 'new', name: categoryName, color: task.category_color || '#4F46E5' },
     priority: task.priority,
     status: task.status || 'A fazer',
     dueDate,
     dueTime,
     estimatedMinutes: task.estimated_minutes || 0,
-    subtasks: task.is_project ? [] : task.subtasks || [],
-    projectId: project?.id ?? null,
-    projectName: project?.title || projectName,
-    projectIsNew: Boolean(!task.is_project && projectName && !project),
-    directoryId: directory?.id ?? null,
-    sectionName: directory?.name || directoryName,
-    sectionIsNew: Boolean(!task.is_project && directoryName && !directory),
+    subtasks: isProject ? [] : task.subtasks || [],
+    projectId: isReminder ? null : (project?.id ?? null),
+    projectName: isReminder ? '' : (project?.title || projectName),
+    projectIsNew: Boolean(!isProject && !isReminder && projectName && !project),
+    directoryId: isReminder ? null : (directory?.id ?? null),
+    sectionName: isReminder ? '' : (directory?.name || directoryName),
+    sectionIsNew: Boolean(!isProject && !isReminder && directoryName && !directory),
     invalidDateExpression,
     invalidDateWarning: invalidDateExpression ? 'Data não entendida; defina manualmente.' : '',
     recurrence: recurrence ? {
@@ -154,15 +191,23 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
 }
 
 export function editorDraftToCaptureTask(draft, projects = []) {
-  const project = projects.find((item) => item.id === Number(draft.projectId))
-  const category = draft.category && typeof draft.category === 'object'
+  const isProject = Boolean(draft.isProject)
+  const project = !isProject && !draft.isReminder
+    ? projects.find((item) => item.id === Number(draft.projectId))
+    : null
+  const resolvedProjectName = isProject || draft.isReminder
+    ? null
+    : (project?.title || draft.projectName || null)
+  const isReminder = !isProject && !resolvedProjectName
+  const rawCategory = draft.category && typeof draft.category === 'object'
     ? draft.category.name
     : draft.category
-  const categoryColor = draft.category && typeof draft.category === 'object'
+  const category = isEmptyCategoryName(rawCategory) ? null : String(rawCategory).trim()
+  const categoryColor = category && draft.category && typeof draft.category === 'object'
     && (draft.category.type === 'new' || draft.category.isNew || draft.category.is_new)
-    ? draft.category.color || '#64748B'
+    ? draft.category.color || '#4F46E5'
     : null
-  const dueAt = draft.isProject || !draft.dueDate
+  const dueAt = isProject || !draft.dueDate
     ? null
     : `${draft.dueDate}T${draft.dueTime || '00:00'}:00`
   const directory = project?.directories.find((item) => item.id === Number(draft.directoryId))
@@ -175,7 +220,7 @@ export function editorDraftToCaptureTask(draft, projects = []) {
       : repeatMode === 'monthly_interval' ? 'monthly'
         : repeatMode === 'every_n_days' ? 'every_n_days'
           : repeatMode
-  const recurrence = !draft.isProject && recurrenceFrequency !== 'none'
+  const recurrence = !isProject && recurrenceFrequency !== 'none'
     ? {
       frequency: recurrenceFrequency,
       interval: Number(repeat.interval || 1),
@@ -196,16 +241,18 @@ export function editorDraftToCaptureTask(draft, projects = []) {
   return {
     title: draft.title.trim(),
     description: draft.description || '',
-    category: category || '',
+    category,
     category_color: categoryColor,
-    is_project: Boolean(draft.isProject),
-    project_name: draft.isProject ? null : project?.title || draft.projectName || null,
-    directory_name: draft.isProject ? null : directory?.name || draft.sectionName || null,
+    item_type: isProject ? 'project' : isReminder ? 'reminder' : 'task',
+    is_project: isProject,
+    is_reminder: isReminder,
+    project_name: resolvedProjectName,
+    directory_name: isProject || isReminder ? null : (directory?.name || draft.sectionName || null),
     priority: draft.priority,
     due_at: dueAt,
-    estimated_minutes: draft.isProject ? 0 : Number(draft.estimatedMinutes || 0),
+    estimated_minutes: isProject ? 0 : Number(draft.estimatedMinutes || 0),
     status: draft.status || 'A fazer',
-    subtasks: draft.isProject ? [] : (draft.subtasks || []).map(({ title, completed }) => ({ title: title.trim(), completed })),
+    subtasks: isProject ? [] : (draft.subtasks || []).map(({ title, completed }) => ({ title: title.trim(), completed })),
     invalid_date: draft.invalidDateExpression ? { expression: draft.invalidDateExpression } : null,
     recurrence,
   }

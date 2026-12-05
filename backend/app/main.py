@@ -5,7 +5,6 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.app.api.v1.auth import router as auth_router
@@ -16,32 +15,11 @@ from backend.app.api.v1.recurrence import router as recurrence_router
 from backend.app.api.v1.projects import router as projects_router
 from backend.app.core.config import settings
 from backend.app.db.session import SessionLocal
-from backend.app.models.models import Category
 from backend.app.services.task_scheduling import local_now, reschedule_overdue_high_priority_tasks
-
-
-INITIAL_CATEGORIES = {
-    "Faculdade": "#4F46E5",
-    "SENAC": "#0284C7",
-    "Projetos pessoais": "#7C3AED",
-    "Casa": "#65A30D",
-    "Treino": "#EA580C",
-    "Finanças": "#CA8A04",
-    "Saúde": "#DC2626",
-}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    db: Session = SessionLocal()
-    try:
-        for name, color in INITIAL_CATEGORIES.items():
-            if not db.query(Category).filter(Category.name == name).first():
-                db.add(Category(name=name, color=color))
-        db.commit()
-    finally:
-        db.close()
-
     from backend.app.services.recurrence import generate_all_occurrences
 
     async def maintain_tasks():

@@ -151,7 +151,7 @@ describe('captureTaskToEditorDraft', () => {
     expect(draft.aiSuggestedFields).not.toContain('dueTime')
   })
 
-  it('marks unknown dates for manual review and treats empty categories as new', () => {
+  it('marks unknown dates for manual review and leaves empty categories unset', () => {
     const draft = captureTaskToEditorDraft({
       title: 'Reunião',
       category: 'Sem categoria',
@@ -160,8 +160,48 @@ describe('captureTaskToEditorDraft', () => {
       invalid_date: { expression: 'data não reconhecida' },
     }, categories)
 
-    expect(draft.category).toMatchObject({ type: 'new', name: 'Sem categoria' })
+    expect(draft.category).toBeNull()
     expect(draft.invalidDateWarning).toBe('Data não entendida; defina manualmente.')
+  })
+
+  it('distinguishes reminders (no project) from project tasks and projects', () => {
+    const projects = [{ id: 7, title: 'TCC', is_archived: false, directories: [] }]
+
+    const reminder = captureTaskToEditorDraft({
+      title: 'Dentista',
+      category: 'Saúde',
+      priority: 'média',
+      due_at: '2026-12-08T14:00:00',
+    }, categories, projects)
+    expect(reminder).toMatchObject({
+      itemType: 'reminder',
+      isReminder: true,
+      projectId: null,
+      projectName: '',
+      dueDate: '2026-12-08',
+      dueTime: '14:00',
+    })
+
+    const task = captureTaskToEditorDraft({
+      title: 'Escrever capítulo 2',
+      category: 'Faculdade',
+      priority: 'média',
+      project_name: 'TCC',
+      due_at: null,
+    }, categories, projects)
+    expect(task).toMatchObject({
+      itemType: 'task',
+      isReminder: false,
+      projectId: 7,
+      dueDate: '',
+    })
+
+    const project = captureTaskToEditorDraft({
+      title: 'Nova pesquisa',
+      priority: 'média',
+      is_project: true,
+    }, categories, projects)
+    expect(project).toMatchObject({ itemType: 'project', isProject: true, isReminder: false })
   })
 
   it('keeps project suggestions as projects without task-only fields', () => {
@@ -207,7 +247,9 @@ describe('editorDraftToCaptureTask', () => {
       category_color: '#0284C7',
       invalid_date: null,
       recurrence: null,
+      item_type: 'task',
       is_project: false,
+      is_reminder: false,
       project_name: 'Lançamento',
       directory_name: 'Preparação',
       priority: 'alta',
@@ -215,6 +257,24 @@ describe('editorDraftToCaptureTask', () => {
       estimated_minutes: 45,
       status: 'Em andamento',
       subtasks: [{ title: 'Conferir destinatário', completed: false }],
+    })
+  })
+
+  it('sends a reminder when the draft has no project and omits empty categories', () => {
+    expect(editorDraftToCaptureTask({
+      title: 'Pagar a luz',
+      category: null,
+      priority: 'média',
+      dueDate: '2026-12-10',
+      dueTime: '09:00',
+    })).toMatchObject({
+      item_type: 'reminder',
+      is_reminder: true,
+      is_project: false,
+      project_name: null,
+      directory_name: null,
+      category: null,
+      due_at: '2026-12-10T09:00:00',
     })
   })
 

@@ -1,3 +1,4 @@
+from datetime import datetime
 import difflib
 import re
 import unicodedata
@@ -6,6 +7,22 @@ from backend.app.schemas.capture import AIResponse, DirectoryPreview, TaskPrevie
 
 PROJECT_PREFIXES = ("projeto ", "projetos ")
 DIRECTORY_PREFIXES = ("secao ", "secoes ", "diretorio ", "diretorios ", "pasta ", "pastas ")
+CATEGORY_PALETTE = (
+    "#4F46E5",
+    "#0284C7",
+    "#0D9488",
+    "#16A34A",
+    "#CA8A04",
+    "#EA580C",
+    "#DC2626",
+    "#9333EA",
+    "#DB2777",
+)
+
+
+def pick_category_color(name: str) -> str:
+    seed = sum(ord(ch) for ch in name.strip().casefold())
+    return CATEGORY_PALETTE[seed % len(CATEGORY_PALETTE)]
 
 
 def _strip_accents(value: str) -> str:
@@ -97,6 +114,7 @@ def match_directory_name(proposed: str, existing_names: list[str]) -> str | None
 def reconcile_project_hierarchy(
     response: AIResponse,
     existing_projects: list[dict] | None = None,
+    default_reminder_due: datetime | None = None,
 ) -> AIResponse:
     project_records = existing_projects or []
     existing_names = [item["name"] for item in project_records if item.get("name")]
@@ -115,9 +133,13 @@ def reconcile_project_hierarchy(
     cleaned_tasks: list[TaskPreview] = []
 
     for task in response.tasks:
+        if task.category and task.category != "Sem categoria" and not task.category_color:
+            task.category_color = pick_category_color(task.category)
         if task.is_project:
             task.project_name = None
             task.directory_name = None
+            task.is_reminder = False
+            task.item_type = "project"
             matched_existing = match_project_name(task.title, existing_names)
             if matched_existing:
                 task.title = matched_existing
@@ -132,7 +154,7 @@ def reconcile_project_hierarchy(
 
     def resolve_or_register_project(
         raw_project_name: str,
-        fallback_category: str = "Sem categoria",
+        fallback_category: str | None = "Sem categoria",
         fallback_color: str | None = None,
     ) -> str:
         matched_existing = match_project_name(raw_project_name, existing_names)
@@ -146,12 +168,18 @@ def reconcile_project_hierarchy(
             return matched_implicit
 
         clean_title = " ".join(raw_project_name.strip().split())
+        cat_name = fallback_category or "Sem categoria"
+        cat_color = fallback_color or (
+            pick_category_color(cat_name) if cat_name != "Sem categoria" else None
+        )
         implicit_new_projects[clean_title] = TaskPreview(
             title=clean_title,
             description="",
-            category=fallback_category or "Sem categoria",
-            category_color=fallback_color,
+            category=cat_name,
+            category_color=cat_color,
+            item_type="project",
             is_project=True,
+            is_reminder=False,
             priority="média",
             status="A fazer",
         )
@@ -176,6 +204,28 @@ def reconcile_project_hierarchy(
             else:
                 task.directory_name = None
 
+        if not task.project_name and task.item_type == "task":
+            if single_new_project:
+                task.project_name = single_new_project
+            elif task.category and task.category != "Sem categoria":
+                same_cat_projects = [
+                    proj_name
+                    for proj_name, cat in existing_category_by_project.items()
+                    if cat.casefold() == task.category.casefold()
+                ]
+                if len(same_cat_projects) == 1:
+                    task.project_name = same_cat_projects[0]
+                elif not (task.due_at or task.recurrence or task.invalid_date):
+                    task.project_name = task.category
+                else:
+                    task.is_reminder = True
+                    task.item_type = "reminder"
+            elif not (task.due_at or task.recurrence or task.invalid_date):
+                task.project_name = "Geral"
+            else:
+                task.is_reminder = True
+                task.item_type = "reminder"
+
         if task.project_name:
             resolved_project = resolve_or_register_project(
                 task.project_name,
@@ -183,9 +233,11 @@ def reconcile_project_hierarchy(
                 fallback_color=task.category_color,
             )
             task.project_name = resolved_project
+            task.is_reminder = False
+            task.item_type = "task"
             if (
                 resolved_project in existing_category_by_project
-                and task.category == "Sem categoria"
+                and (not task.category or task.category == "Sem categoria")
             ):
                 task.category = existing_category_by_project[resolved_project]
 
@@ -193,6 +245,12 @@ def reconcile_project_hierarchy(
                 known_dirs = existing_dirs_by_project.get(resolved_project, [])
                 matched_dir = match_directory_name(task.directory_name, known_dirs)
                 task.directory_name = matched_dir or " ".join(task.directory_name.strip().split())
+        else:
+            task.is_reminder = True
+            task.item_type = "reminder"
+            task.directory_name = None
+            if default_reminder_due and task.due_at is None and task.invalid_date is None:
+                task.due_at = default_reminder_due
 
     task_dir_pairs = {
         (task.project_name.casefold(), task.directory_name.casefold())

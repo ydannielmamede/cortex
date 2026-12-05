@@ -119,12 +119,14 @@ const CATEGORY_ICONS = [
 ]
 
 function CategoryIcon({ category }) {
+  if (!category) return <Folder className="ui-icon" aria-hidden="true" />
   const normalizedName = category.name.toLocaleLowerCase('pt-BR')
   const Icon = CATEGORY_ICONS.find(({ match }) => match.test(normalizedName))?.icon || Tag
   return <Icon className="ui-icon" aria-hidden="true" />
 }
 
 function CategoryBadge({ category, className = '', showIcon = true }) {
+  if (!category) return null
   return <span className={`category-badge${className ? ` ${className}` : ''}`} style={{ '--category-color': category.color }}>
     {showIcon && <CategoryIcon category={category} />}
     <span>{category.name}</span>
@@ -396,7 +398,7 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
       onTouchStart={(event) => {
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
       }}
-      style={{ '--category-color': task.category.color }}
+      style={{ '--category-color': task.category?.color || project?.category?.color || '#64748b' }}
       className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && (overdue || overdueHighlight) ? ' overdue' : ''}${isDragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
@@ -563,7 +565,7 @@ function TaskDragPreview({ drag, projects }) {
   if (!task) return null
   const project = findProjectForTask(projects, task)
   const previewStyle = {
-    '--category-color': task.category.color,
+    '--category-color': task.category?.color || project?.category?.color || '#64748b',
     ...(drag.rect?.width ? { width: drag.rect.width } : {}),
     ...pickupWillChange,
   }
@@ -673,11 +675,11 @@ function Capture({ categories, projects, onSaved, inputRef }) {
                 : ''
               const message = draft.isProject
                 ? 'Projeto criado'
-                : draft.projectName
-                  ? `1 tarefa criada no projeto ${draft.projectName}`
-                  : dueLabel
-                    ? `1 tarefa criada para ${dueLabel}`
-                    : '1 tarefa criada sem prazo'
+                : draft.isReminder
+                  ? dueLabel ? `Lembrete criado para ${dueLabel}` : 'Lembrete criado'
+                  : draft.projectName
+                    ? `1 tarefa criada no projeto ${draft.projectName}`
+                    : '1 tarefa criada'
               setSavedMessage(message)
             },
           })
@@ -872,17 +874,18 @@ function Capture({ categories, projects, onSaved, inputRef }) {
           <button type="button" className="capture-preview-edit" onClick={() => openPreviewTask(item)} aria-label={`Editar sugestão: ${draft.title}`} disabled={saving}>
             <strong>{draft.title || 'Sem título'}</strong>
             <span className="capture-preview-meta">
-              {category && <span className={`category-badge capture-preview-category${category.type === 'new' ? ' is-new' : ''}`} style={{ '--category-color': category.color || '#64748B' }}>
+              {draft.isReminder && <span className="capture-preview-reminder">Lembrete</span>}
+              {category && <span className={`category-badge capture-preview-category${category.type === 'new' ? ' is-new' : ''}`} style={{ '--category-color': category.color || '#4F46E5' }}>
                 <span>{category.name || 'Nova categoria'}</span>
                 {category.type === 'new' && <small>nova</small>}
               </span>}
               {priority && <span className="capture-preview-priority" style={{ '--priority-color': priority.color }}>{priority.label}</span>}
               {dueDate && <span className="capture-preview-date">{dueDate}{draft.dueTime ? ` · ${draft.dueTime}` : ''}</span>}
-              {(selectedProject?.title || draft.projectName) && <span className={`capture-preview-project${isNewProject ? ' is-new' : ''}`}>
+              {!draft.isReminder && (selectedProject?.title || draft.projectName) && <span className={`capture-preview-project${isNewProject ? ' is-new' : ''}`}>
                 <span>{selectedProject?.title || draft.projectName}</span>
                 {isNewProject && <small>novo</small>}
               </span>}
-              {draft.sectionName && <span className={`capture-preview-project capture-preview-section${isNewSection ? ' is-new' : ''}`}>
+              {!draft.isReminder && draft.sectionName && <span className={`capture-preview-project capture-preview-section${isNewSection ? ' is-new' : ''}`}>
                 <span>› {draft.sectionName}</span>
                 {isNewSection && <small>nova</small>}
               </span>}
@@ -908,13 +911,15 @@ function Capture({ categories, projects, onSaved, inputRef }) {
     </div>}
     {saveBarMounted && (() => {
       const projectCount = preview.filter(({ draft }) => draft.isProject).length
-      const taskCount = preview.length - projectCount
+      const reminderCount = preview.filter(({ draft }) => !draft.isProject && draft.isReminder).length
+      const taskCount = preview.length - projectCount - reminderCount
       const sectionCount = directoryPreview.length
       const parts = []
+      if (reminderCount) parts.push(`${reminderCount} ${reminderCount === 1 ? 'lembrete' : 'lembretes'}`)
       if (projectCount) parts.push(`${projectCount} ${projectCount === 1 ? 'projeto' : 'projetos'}`)
       if (taskCount) parts.push(`${taskCount} ${taskCount === 1 ? 'tarefa' : 'tarefas'}`)
       if (sectionCount) parts.push(`${sectionCount} ${sectionCount === 1 ? 'seção' : 'seções'}`)
-      const saveLabel = parts.length ? `Salvar ${parts.join(' e ')}` : 'Salvar sugestões'
+      const saveLabel = parts.length ? `Salvar ${parts.join(', ').replace(/, ([^,]*)$/, ' e $1')}` : 'Salvar sugestões'
       return <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
         <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>
         <button type="button" className="capture-save-button" onClick={confirm} disabled={saving || !hasPreview}>
@@ -931,7 +936,7 @@ function HomeToday({ tasks, projects, completedCheckTaskId, loading = false }) {
   const [reschedulingOverdue, setReschedulingOverdue] = useState(false)
   const [rescheduleMessage, setRescheduleMessage] = useState('')
   const [rescheduleFailed, setRescheduleFailed] = useState(false)
-  const { registerTaskCompletedHandler } = useTaskEditor()
+  const { registerTaskCompletedHandler, openNewTask } = useTaskEditor()
   const { saveTask } = useTaskActions()
   const now = new Date()
   const today = format(now, 'yyyy-MM-dd')
@@ -945,7 +950,7 @@ function HomeToday({ tasks, projects, completedCheckTaskId, loading = false }) {
 
   const todayTasks = tasks
     .filter((task) => {
-      if (task.is_project || !task.due_at) return false
+      if (task.is_project || !task.is_reminder || !task.due_at) return false
       const dueDate = task.due_at.slice(0, 10)
       if (dueDate === today) return task.status !== 'Concluído' || leavingCompletedIds.has(task.id)
       return dueDate < today && task.status !== 'Concluído'
@@ -994,55 +999,37 @@ function HomeToday({ tasks, projects, completedCheckTaskId, loading = false }) {
   return <section className="home-today" aria-labelledby="home-today-title">
     <div className="home-today-heading">
       <div>
-        <h1 id="home-today-title"><IconText icon={CalendarDays}> Hoje</IconText></h1>
-        <p>Suas tarefas de hoje e as que passaram do prazo.</p>
+        <h1 id="home-today-title"><IconText icon={CalendarDays}> Lembretes de hoje</IconText></h1>
+        <p>Seus lembretes agendados para hoje e os que passaram da data.</p>
       </div>
-      <span className="home-today-count">{todayTasks.length}</span>
+      <div className="home-today-heading-actions">
+        <span className="home-today-count">{todayTasks.length}</span>
+        <button type="button" className="home-new-reminder-button" onClick={() => openNewTask({ source: 'home', dueDate: today })}>
+          <IconText icon={Plus}> Novo lembrete</IconText>
+        </button>
+      </div>
     </div>
     {overdueTasks.length > 0 && <div className="home-overdue-actions">
       <button type="button" onClick={rescheduleOverdueTasks} disabled={reschedulingOverdue}>
         <TriangleAlert className="ui-icon" aria-hidden="true" />
         {reschedulingOverdue
           ? 'Remarcando…'
-          : `${overdueTasks.length} atrasada${overdueTasks.length === 1 ? '' : 's'} · Remarcar`}
+          : `${overdueTasks.length} atrasado${overdueTasks.length === 1 ? '' : 's'} · Remarcar`}
       </button>
     </div>}
     {rescheduleMessage && <p className={`home-reschedule-message${rescheduleFailed ? ' error' : ''}`} role="status" aria-live="polite">{rescheduleMessage}</p>}
     {loading
-      ? <div className="home-today-list" aria-busy="true" aria-label="Carregando tarefas de hoje">
+      ? <div className="home-today-list" aria-busy="true" aria-label="Carregando lembretes de hoje">
         <div className="skeleton-card skeleton-row" />
         <div className="skeleton-card skeleton-row" />
       </div>
       : <>
         {todayTasks.length === 0 && <p className="home-today-empty content-fade-in">
-          {hasCompletedTodayTask ? 'Tudo certo por hoje. Você concluiu suas tarefas.' : 'Tudo em dia. As tarefas de hoje e atrasadas aparecerão aqui.'}
+          {hasCompletedTodayTask ? 'Tudo certo por hoje. Você concluiu seus lembretes.' : 'Nenhum lembrete para hoje. Use o despejo rápido ou toque em "+ Novo lembrete".'}
         </p>}
         {todayTasks.length > 0 && <DndContext><div className="home-today-list">{todayTasks.map((task, index) => <div key={task.id} className="task-card-layout stagger-item" style={getStaggerStyle(index)}><TaskCard task={task} projects={projects} compact animateCompletedCheck={task.id === completedCheckTaskId} overdueHighlight={isTaskOverdue(task, now)} /></div>)}</div></DndContext>}
       </>}
   </section>
-}
-
-function UndatedTaskItem({ task, projects, onOpen, isDragging }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging: itemIsDragging } = useDraggable({
-    id: `undated-task-${task.id}`,
-    data: { undatedTask: task },
-  })
-  const project = findProjectForTask(projects, task)
-  return <article
-    ref={setNodeRef}
-    className={`undated-task-item${isDragging || itemIsDragging ? ' dragging' : ''}`}
-    style={{
-      '--category-color': task.category?.color || '#64748b',
-      transform: transform && !itemIsDragging ? CSS.Transform.toString(transform) : undefined,
-    }}
-    {...attributes}
-    {...listeners}
-    onClick={() => onOpen(task.id)}
-    title="Arraste para um dia do calendário ou clique para editar"
-  >
-    <strong>{task.title}</strong>
-    <span>{project?.title || task.category?.name || 'Sem categoria'}</span>
-  </article>
 }
 
 function CalendarDayCell({ dayKey, className, label, ariaCurrent, onClick, onKeyDown, children }) {
@@ -1107,51 +1094,7 @@ function CalendarDragPreview({ drag }) {
 
 const MOBILE_WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
-function UndatedTasksPanel({ tasks, projects, onOpen, draggingEventId, canRemoveDeadline, isMobile = false }) {
-  const [mobileExpanded, setMobileExpanded] = useState(false)
-  const { isOver, setNodeRef } = useDroppable({
-    id: 'calendar-undated-tasks',
-    data: { type: 'undated-tasks' },
-  })
-  const showBody = !isMobile || mobileExpanded || canRemoveDeadline
-
-  return <aside
-    ref={setNodeRef}
-    className={`undated-tasks-panel${canRemoveDeadline ? ' drop-target-active' : ''}${canRemoveDeadline && isOver ? ' drop-target-over' : ''}${isMobile ? ' is-mobile-collapsible' : ''}`}
-    aria-label="Tarefas sem data"
-  >
-    {isMobile
-      ? <button
-        type="button"
-        className="undated-tasks-toggle"
-        aria-expanded={showBody}
-        onClick={() => setMobileExpanded((open) => !open)}
-      >
-        <span className="undated-tasks-heading">
-          <h2>Sem data</h2>
-          <span>{tasks.length}</span>
-        </span>
-        <ChevronDown className={`ui-icon disclosure-arrow${showBody ? ' expanded' : ''}`} aria-hidden="true" />
-      </button>
-      : <div className="undated-tasks-heading">
-        <h2>Sem data</h2>
-        <span>{tasks.length}</span>
-      </div>}
-    {showBody && <>
-      <p>{canRemoveDeadline ? 'Solte aqui para remover o prazo.' : isMobile ? 'Toque em uma tarefa para definir um prazo.' : 'Arraste uma tarefa para o dia desejado.'}</p>
-      {tasks.length === 0
-        ? <p className="undated-tasks-empty">Nenhuma tarefa sem prazo.</p>
-        : <div className="undated-tasks-list">{tasks.map((task, index) => <div key={task.id} className="stagger-item" style={getStaggerStyle(index)}><UndatedTaskItem
-          task={task}
-          projects={projects}
-          onOpen={onOpen}
-          isDragging={draggingEventId === `undated-task-${task.id}`}
-        /></div>)}</div>}
-    </>}
-  </aside>
-}
-
-function CalendarView({ tasks, categories, projects }) {
+function CalendarView({ tasks }) {
   const { openTask, openNewTask } = useTaskEditor()
   const { saveTask } = useTaskActions()
   const shouldReduceMotion = usePrefersReducedMotion()
@@ -1162,7 +1105,6 @@ function CalendarView({ tasks, categories, projects }) {
   const [occurrences, setOccurrences] = useState([])
   const [draggingEventId, setDraggingEventId] = useState(null)
   const [activeCalendarDrag, setActiveCalendarDrag] = useState(null)
-  const [canRemoveCalendarDeadline, setCanRemoveCalendarDeadline] = useState(false)
   const [calendarMessage, setCalendarMessage] = useState('')
   const navigationDirection = useRef(1)
   const suppressDayClickRef = useRef(false)
@@ -1177,28 +1119,6 @@ function CalendarView({ tasks, categories, projects }) {
 
   function calendarCollisionDetection(args) {
     const collisionIsNotActiveTask = ({ id }) => id !== args.active.id
-    const activeData = args.active.data.current
-    const undatedContainer = args.droppableContainers.find((container) => container.id === 'calendar-undated-tasks')
-    const undatedRect = args.droppableRects.get('calendar-undated-tasks')
-    const pointer = args.pointerCoordinates
-    if (
-      activeData?.calendarEvent
-      && !activeData.calendarEvent.rule_id
-      && !activeData.calendarEvent.completed
-      && undatedContainer
-      && undatedRect
-      && pointer
-      && pointer.x >= undatedRect.left
-      && pointer.x <= undatedRect.right
-      && pointer.y >= undatedRect.top
-      && pointer.y <= undatedRect.bottom
-    ) {
-      return [{
-        id: undatedContainer.id,
-        data: { droppableContainer: undatedContainer, value: 1 },
-      }]
-    }
-
     const pointerCollisions = pointerWithin(args).filter(collisionIsNotActiveTask)
     if (pointerCollisions.length) return pointerCollisions
     return rectIntersection(args).filter(collisionIsNotActiveTask)
@@ -1241,14 +1161,10 @@ function CalendarView({ tasks, categories, projects }) {
   const selectedDayOccurrences = occurrences.filter((item) => item.occurrence_date === selectedDayKey)
   const formattedSelectedDay = format(selectedDayDate, "EEEE, d 'de' MMMM", { locale: ptBR })
   const selectedDayLabel = formattedSelectedDay.charAt(0).toLocaleUpperCase('pt-BR') + formattedSelectedDay.slice(1)
-  const undatedTasks = tasks
-    .filter((task) => !task.is_project && !task.due_at && task.status !== 'Concluído')
-    .sort((left, right) => left.title.localeCompare(right.title, 'pt-BR'))
 
   function openTaskForm(day) {
     openNewTask({
       source: 'calendar',
-      categoryId: categories[0]?.id,
       dueAt: `${format(day, 'yyyy-MM-dd')}T09:00:00`,
     })
   }
@@ -1276,7 +1192,7 @@ function CalendarView({ tasks, categories, projects }) {
       setOccurrences((current) => current.map((item) => item.id === calendarEvent.id
         ? { ...item, occurrence_date: dayKey }
         : item))
-      setCalendarMessage(`Prazo de "${calendarEvent.title}" remarcado para ${format(new Date(`${dayKey}T12:00:00`), 'd MMM', { locale: ptBR })}.`)
+      setCalendarMessage(`Lembrete "${calendarEvent.title}" remarcado para ${format(new Date(`${dayKey}T12:00:00`), 'd MMM', { locale: ptBR })}.`)
     } catch (error) {
       setCalendarMessage(`Não foi possível remarcar "${calendarEvent.title}": ${error.message}`)
     } finally {
@@ -1284,46 +1200,12 @@ function CalendarView({ tasks, categories, projects }) {
     }
   }
 
-  async function moveUndatedTask(task, dayKey) {
-    if (!task) return
-    suppressDayClickRef.current = true
-    window.setTimeout(() => { suppressDayClickRef.current = false }, 0)
-    setCalendarMessage('')
-    try {
-      await saveTask(task.id, { due_at: `${dayKey}T00:00:00` })
-      setCalendarMessage(`Prazo de "${task.title}" definido para ${format(new Date(`${dayKey}T12:00:00`), 'd MMM', { locale: ptBR })}.`)
-    } catch (error) {
-      setCalendarMessage(`Não foi possível definir o prazo de "${task.title}": ${error.message}`)
-    } finally {
-      setDraggingEventId(null)
-    }
-  }
-
-  async function returnCalendarEventToUndated(calendarEvent) {
-    setCalendarMessage('')
-    try {
-      await saveTask(calendarEvent.task_id, { due_at: null })
-      setOccurrences((current) => current.filter((item) => item.id !== calendarEvent.id))
-      setCalendarMessage(`Prazo de "${calendarEvent.title}" removido; tarefa voltou para Sem data.`)
-    } catch (error) {
-      setCalendarMessage(`Não foi possível remover o prazo de "${calendarEvent.title}": ${error.message}`)
-    } finally {
-      setDraggingEventId(null)
-      setCanRemoveCalendarDeadline(false)
-    }
-  }
-
   function finishCalendarDrag({ active, over }) {
     const action = resolveCalendarDrop(active.data.current, over?.data.current, over?.id)
-    if (action?.type === 'remove-deadline') {
-      void returnCalendarEventToUndated(action.calendarEvent)
-    } else if (action?.type === 'set-deadline') {
-      void moveUndatedTask(action.task, action.dayKey)
-    } else if (action?.type === 'move-event') {
+    if (action?.type === 'move-event') {
       void moveCalendarEvent(action.calendarEvent, action.dayKey)
     } else {
       setDraggingEventId(null)
-      setCanRemoveCalendarDeadline(false)
     }
   }
 
@@ -1362,8 +1244,6 @@ function CalendarView({ tasks, categories, projects }) {
           ...active.data.current,
           rect: active.rect.current.initial,
         })
-        const calendarEvent = active.data.current?.calendarEvent
-        setCanRemoveCalendarDeadline(Boolean(calendarEvent && !calendarEvent.rule_id && !calendarEvent.completed))
         setCalendarMessage('')
       }}
       onDragEnd={(event) => {
@@ -1373,7 +1253,6 @@ function CalendarView({ tasks, categories, projects }) {
       onDragCancel={() => {
         setDraggingEventId(null)
         setActiveCalendarDrag(null)
-        setCanRemoveCalendarDeadline(false)
       }}
     >
     <div className="calendar-workspace">
@@ -1399,8 +1278,8 @@ function CalendarView({ tasks, categories, projects }) {
           dayKey={dayKey}
           className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}${isSelected ? ' selected' : ''}${isMobileAgenda && dayOccurrences.length === 0 ? ' is-empty-agenda-day' : ''}`}
           label={isCompactMobileMonth
-            ? `${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}${dayOccurrences.length ? `. ${dayOccurrences.length} tarefa${dayOccurrences.length > 1 ? 's' : ''}` : ''}. Toque para ver as tarefas deste dia.`
-            : `${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}. Clique para criar uma tarefa ou solte aqui para remarcar.`}
+            ? `${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}${dayOccurrences.length ? `. ${dayOccurrences.length} lembrete${dayOccurrences.length > 1 ? 's' : ''}` : ''}. Toque para ver os lembretes deste dia.`
+            : `${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}. Clique para criar um lembrete ou solte aqui para remarcar.`}
           ariaCurrent={isToday ? 'date' : undefined}
           onClick={() => {
             if (suppressDayClickRef.current) return
@@ -1428,7 +1307,7 @@ function CalendarView({ tasks, categories, projects }) {
               {dayOccurrences.length > 0 && <div className="calendar-day-dots" aria-hidden="true">
                 {dayOccurrences.slice(0, 3).map((item) => {
                   const task = tasks.find((candidate) => candidate.id === item.task_id)
-                  const color = task?.category?.color || '#64748b'
+                  const color = task?.category?.color || '#4f46e5'
                   return <span
                     key={item.id}
                     className={`calendar-day-dot${item.completed ? ' completed' : ''}`}
@@ -1444,7 +1323,7 @@ function CalendarView({ tasks, categories, projects }) {
                 {isMobileAgenda && <button
                   type="button"
                   className="calendar-day-add-button"
-                  aria-label={`Nova tarefa em ${format(day, 'd MMMM', { locale: ptBR })}`}
+                  aria-label={`Novo lembrete em ${format(day, 'd MMMM', { locale: ptBR })}`}
                   onClick={(event) => {
                     event.stopPropagation()
                     openTaskForm(day)
@@ -1453,7 +1332,7 @@ function CalendarView({ tasks, categories, projects }) {
               </div>
               {dayOccurrences.map((item) => {
                 const task = tasks.find((candidate) => candidate.id === item.task_id)
-                const color = task?.category?.color || '#64748b'
+                const color = task?.category?.color || '#4f46e5'
                 return <CalendarTaskEvent
                   key={item.id}
                   item={item}
@@ -1474,15 +1353,15 @@ function CalendarView({ tasks, categories, projects }) {
             {selectedDayKey === today && <span className="today-label">Hoje</span>}
           </div>
           <button type="button" className="calendar-selected-day-add" onClick={() => openTaskForm(selectedDayDate)}>
-            <IconText icon={Plus}> Nova tarefa</IconText>
+            <IconText icon={Plus}> Novo lembrete</IconText>
           </button>
         </div>
         {selectedDayOccurrences.length === 0
-          ? <p className="calendar-selected-day-empty">Nenhuma tarefa para este dia.</p>
+          ? <p className="calendar-selected-day-empty">Nenhum lembrete para este dia.</p>
           : <div className="calendar-selected-day-list">
             {selectedDayOccurrences.map((item) => {
               const task = tasks.find((candidate) => candidate.id === item.task_id)
-              const color = task?.category?.color || '#64748b'
+              const color = task?.category?.color || '#4f46e5'
               return <button
                 key={item.id}
                 type="button"
@@ -1502,14 +1381,6 @@ function CalendarView({ tasks, categories, projects }) {
           </div>}
       </div>}
     </div>
-    <UndatedTasksPanel
-      tasks={undatedTasks}
-      projects={projects}
-      onOpen={openTask}
-      draggingEventId={draggingEventId}
-      canRemoveDeadline={canRemoveCalendarDeadline}
-      isMobile={isMobile}
-    />
     </div>
     <DragOverlay dropAnimation={getDropAnimationConfig(shouldReduceMotion)}>
       {activeCalendarDrag && <CalendarDragPreview drag={activeCalendarDrag} />}
@@ -1636,8 +1507,8 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
       key={project.id}
       className="home-project-card"
       style={{
-        '--category-color': project.category.color,
-        '--project-progress-color': projectComplete ? '#16a34a' : project.category.color,
+        '--category-color': project.category?.color || '#6366f1',
+        '--project-progress-color': projectComplete ? '#16a34a' : (project.category?.color || '#6366f1'),
       }}
     >
       <button
@@ -1764,6 +1635,14 @@ function ProjectTaskRow({ task, onError, staggerIndex = null }) {
           <span className="project-task-priority-dot" style={{ '--priority-color': priorityColor }} role="img" aria-label={`Prioridade ${task.priority}`} title={`Prioridade ${task.priority}`} />
         </span>
       </button>
+      {task.status === 'A fazer' && <button
+        type="button"
+        className="project-task-start-button"
+        onClick={() => setTaskStatus('Em andamento')}
+        disabled={savingStatus}
+        aria-label={`Iniciar ${task.title} (levar para o Quadro)`}
+        title="Iniciar e levar para o Quadro"
+      ><Play className="ui-icon" aria-hidden="true" /><span>Iniciar</span></button>}
     </li>
   </>
 }
@@ -1929,8 +1808,8 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [projectTitle, setProjectTitle] = useState(project.title)
   const [projectDescription, setProjectDescription] = useState(project.description || '')
-  const [categoryId, setCategoryId] = useState(String(project.category.id))
-  const projectCategories = categories.some((category) => category.id === project.category.id)
+  const [categoryId, setCategoryId] = useState(project.category ? String(project.category.id) : '')
+  const projectCategories = !project.category || categories.some((category) => category.id === project.category.id)
     ? categories
     : [project.category, ...categories]
   const { completedTasks, taskCount, completed, overdueCount, nextTask } = getProjectSummary(project, localDateToday())
@@ -1969,7 +1848,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
         body: JSON.stringify({
           title: projectTitle.trim(),
           description: projectDescription || null,
-          category_id: Number(categoryId),
+          category_id: categoryId ? Number(categoryId) : null,
         }),
       })
       await onTasksChanged()
@@ -2007,7 +1886,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
 
   return <article
     className={`project-summary-card${completed ? ' is-completed' : ''}${menuMounted ? ' menu-open' : ''}${staggerIndex !== null ? ' stagger-item' : ''}`}
-    style={{ '--category-color': project.category.color, ...(staggerIndex !== null ? getStaggerStyle(staggerIndex) : {}) }}
+    style={{ '--category-color': project.category?.color || '#6366f1', ...(staggerIndex !== null ? getStaggerStyle(staggerIndex) : {}) }}
   >
     <div className="project-actions-menu project-summary-actions-menu" ref={projectMenuRef}>
       <button type="button" className="project-menu-trigger" aria-label={`Ações do projeto ${project.title}`} aria-haspopup="menu" aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen((open) => !open)}>
@@ -2017,7 +1896,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
         <button type="button" role="menuitem" onClick={() => {
           setProjectTitle(project.title)
           setProjectDescription(project.description || '')
-          setCategoryId(String(project.category.id))
+          setCategoryId(project.category ? String(project.category.id) : '')
           setActionError('')
           setEditDialogOpen(true)
           setProjectMenuOpen(false)
@@ -2078,7 +1957,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
       <form className="project-dialog-form" onSubmit={handleSaveProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} /></label>
         <label>Descrição (opcional)<input value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /></label>
-        <label>Categoria<select required value={categoryId} onChange={(event) => setCategoryId(event.target.value)}>{projectCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label>Categoria (opcional)<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Sem categoria</option>{projectCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
         {actionError && <p className="error">{actionError}</p>}
         <button type="submit" disabled={savingAction}><IconText icon={Check}>{savingAction ? ' Salvando…' : ' Salvar alterações'}</IconText></button>
       </form>
@@ -2194,7 +2073,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const projectComplete = taskCount > 0 && completedTasks === taskCount
   const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
 
-  return <article className="project-detail-card" style={{ '--category-color': project.category.color }}>
+  return <article className="project-detail-card" style={{ '--category-color': project.category?.color || '#6366f1' }}>
     <div className="project-heading">
       <div>
         <h2><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><CategoryBadge category={project.category} className="project-category-badge" /></h2>
@@ -2294,7 +2173,7 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase('pt-BR')
   const visibleProjects = sortProjectSummaries(projects.filter((project) => {
     if (project.is_archived !== showArchived) return false
-    if (filterCategoryId && String(project.category.id) !== filterCategoryId) return false
+    if (filterCategoryId && String(project.category?.id) !== filterCategoryId) return false
     if (normalizedSearch && !`${project.title} ${project.description || ''}`.toLocaleLowerCase('pt-BR').includes(normalizedSearch)) return false
     return true
   }))
@@ -2315,7 +2194,7 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
         body: JSON.stringify({
           title,
           description: description || null,
-          category_id: Number(categoryId),
+          category_id: categoryId ? Number(categoryId) : null,
         }),
       })
       setTitle('')
@@ -2376,7 +2255,7 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus disabled={creatingProject} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
         <label>Descrição (opcional)<input disabled={creatingProject} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-        <label>Categoria<select required disabled={creatingProject} value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Selecione</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label>Categoria (opcional)<select disabled={creatingProject} value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Sem categoria</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
         {error && <p key={error} className="error" role="alert">{error}</p>}
         <button type="submit" disabled={creatingProject} aria-busy={creatingProject}>
           {creatingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Criando projeto...</> : <IconText icon={Check}> Criar projeto</IconText>}
@@ -2822,7 +2701,7 @@ function App() {
     : null
   const boardTasks = selectedProjectTaskIds
     ? tasks.filter((task) => selectedProjectTaskIds.has(task.id))
-    : tasks.filter((task) => !task.is_project)
+    : tasks.filter((task) => !task.is_project && !task.is_reminder)
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
   function isTaskVisible(task) {
     if (task.status === 'Concluído') return isCompletedTaskVisible(task, 'relevant', today)
@@ -2843,7 +2722,7 @@ function App() {
         ? statusTasks.filter((task) => isCompletedTaskBeforeToday(task, today))
         : []
       const hiddenCount = status === 'Concluído' ? 0 : statusTasks.length - visibleTasks.length
-      const categoryId = keyPrefix ? Number(keyPrefix.match(/\d+/)?.[0]) : null
+      const categoryId = keyPrefix ? (Number(keyPrefix.match(/\d+/)?.[0]) || null) : null
 
       return {
         id: keyPrefix ? `${keyPrefix}status:${status}` : `status:${status}`,
@@ -2859,13 +2738,22 @@ function App() {
   }
 
   const statusColumns = buildStatusColumns(boardTasks)
-  const categoryLanes = categories.map((category) => ({
-    ...category,
-    columns: buildStatusColumns(
-      boardTasks.filter((task) => task.category.id === category.id),
-      `category:${category.id}:`,
-    ),
-  }))
+  const uncategorizedTasks = boardTasks.filter((task) => !task.category)
+  const categoryLanes = [
+    ...categories.map((category) => ({
+      ...category,
+      columns: buildStatusColumns(
+        boardTasks.filter((task) => task.category?.id === category.id),
+        `category:${category.id}:`,
+      ),
+    })),
+    ...(uncategorizedTasks.length ? [{
+      id: 0,
+      name: 'Sem categoria',
+      color: '#64748b',
+      columns: buildStatusColumns(uncategorizedTasks, 'category:0:'),
+    }] : []),
+  ]
   const historyColumns = [...statusColumns, ...categoryLanes.flatMap((category) => category.columns)]
   const activeHistoryColumn = historyColumns.find((column) => column.id === completedHistoryColumnId)
   const activeSourceColumnId = activeDraggedTask?.sourceColumnId ?? null
@@ -2888,7 +2776,8 @@ function App() {
     activeSourceColumnId={activeSourceColumnId}
     newTaskContext={{
       projectId: selectedBoardProject?.id ?? null,
-      categoryId: column.addCategoryId ?? selectedBoardProject?.category?.id ?? categories[0]?.id,
+      categoryId: column.addCategoryId ?? selectedBoardProject?.category?.id ?? undefined,
+      itemKind: 'task',
       status: 'A fazer',
       source: 'board',
     }}

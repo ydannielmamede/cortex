@@ -1,7 +1,7 @@
 export function getBoardColumnId(task, groupBy = 'status') {
   if (!task) return null
-  if (groupBy === 'category' && task.category?.id != null) {
-    return `category:${task.category.id}:status:${task.status}`
+  if (groupBy === 'category') {
+    return `category:${task.category?.id ?? 0}:status:${task.status}`
   }
   return `status:${task.status}`
 }
@@ -13,7 +13,7 @@ export function getBoardDropTarget(targetId, statuses) {
   if (!statusTarget || !statuses.includes(statusTarget)) return null
   return {
     status: statusTarget,
-    categoryId: categoryTarget ? Number(categoryTarget[1]) : null,
+    categoryId: categoryTarget ? (Number(categoryTarget[1]) || null) : null,
   }
 }
 
@@ -132,7 +132,7 @@ export function resolveBoardDrop({
   if (!target) return null
   const { status: statusTarget, categoryId } = target
   const statusChanged = statusTarget !== task.status
-  const categoryChanged = categoryId !== null && categoryId !== task.category?.id
+  const categoryChanged = categoryId !== null && categoryId !== (task.category?.id ?? null)
   if (!statusChanged && !categoryChanged && !allowSameColumn) return null
 
   const nextCategory = categoryChanged

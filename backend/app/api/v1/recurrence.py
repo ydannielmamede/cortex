@@ -96,7 +96,11 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
         for rule in db.query(RecurrenceRule.task_id).all()
     }
     result = []
-    tasks = db.query(Task).filter(Task.due_at.is_not(None)).all()
+    tasks = db.query(Task).filter(
+        Task.is_project.is_(False),
+        Task.is_reminder.is_(True),
+        Task.due_at.is_not(None),
+    ).all()
     for task in tasks:
         if task.id in recurring_task_ids or task.due_at.date() < start_date or task.due_at.date() > end_date:
             continue
@@ -120,7 +124,7 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
             )
             continue
         task = db.get(Task, rule.task_id)
-        if not task:
+        if not task or task.is_project:
             logger.warning(
                 "Ignoring recurrence occurrence %s with missing task %s",
                 occurrence.id,

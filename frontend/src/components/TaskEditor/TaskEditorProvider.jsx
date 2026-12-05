@@ -93,7 +93,7 @@ export default function TaskEditorProvider({
     project: createProject,
     initialValues: {
       ...editorState.initialValues,
-      categoryId: editorState.initialValues.categoryId ?? createProject?.category?.id ?? categories[0]?.id,
+      categoryId: editorState.initialValues.categoryId ?? createProject?.category?.id ?? '',
       directoryId: editorState.draft?.directoryId
         ?? editorState.draft?.directory_id
         ?? editorState.initialValues.directoryId
@@ -135,6 +135,7 @@ export default function TaskEditorProvider({
         open={Boolean(taskContext)}
         task={renderedContext.task}
         project={renderedContext.project}
+        projects={projects}
         initialValues={renderedContext.initialValues}
         draft={renderedContext.draft}
         saveBehavior={renderedContext.saveBehavior}

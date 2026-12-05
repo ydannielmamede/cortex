@@ -1747,6 +1747,38 @@ function ProjectTaskForm({ projectId, directoryId = null, buttonLabel = 'Adicion
   ><IconText icon={Plus}> {buttonLabel}</IconText></button>
 }
 
+const PROJECT_COLOR_PRESETS = [
+  '#6366f1',
+  '#0284c7',
+  '#0d9488',
+  '#16a34a',
+  '#ca8a04',
+  '#ea580c',
+  '#dc2626',
+  '#9333ea',
+]
+
+function ProjectColorPicker({ value, onChange, disabled = false }) {
+  return <div className="project-color-picker">
+    <span className="project-color-picker-label">Cor do projeto</span>
+    <div className="project-color-swatches" role="group" aria-label="Cores sugeridas para o projeto">
+      {PROJECT_COLOR_PRESETS.map((color) => <button
+        key={color}
+        type="button"
+        disabled={disabled}
+        className={`project-color-swatch${value?.toLowerCase() === color ? ' active' : ''}`}
+        style={{ '--swatch-color': color }}
+        aria-label={`Escolher cor ${color}`}
+        aria-pressed={value?.toLowerCase() === color}
+        onClick={() => onChange(color)}
+      />)}
+      <label className="project-color-custom" title="Escolher outra cor">
+        <input type="color" disabled={disabled} value={value || '#6366f1'} onChange={(event) => onChange(event.target.value)} aria-label="Escolher cor personalizada" />
+      </label>
+    </div>
+  </div>
+}
+
 function getProjectTasks(project) {
   return [
     ...project.tasks,
@@ -1757,7 +1789,9 @@ function getProjectTasks(project) {
 function getProjectSummary(project, today) {
   const projectTasks = getProjectTasks(project)
   const completedTasks = projectTasks.filter((task) => task.status === 'Concluído').length
+  const inProgressCount = projectTasks.filter((task) => task.status === 'Em andamento').length
   const taskCount = projectTasks.length
+  const directoryCount = project.directories.length
   const completed = taskCount > 0 && completedTasks === taskCount
   const overdueCount = projectTasks.filter((task) => (
     task.status !== 'Concluído' && task.due_at && task.due_at.slice(0, 10) < today
@@ -1765,7 +1799,10 @@ function getProjectSummary(project, today) {
   const nextTask = getNextProjectTask(projectTasks)
   return {
     completedTasks,
+    inProgressCount,
     taskCount,
+    directoryCount,
+    progress: taskCount ? completedTasks / taskCount : 0,
     completed,
     overdueCount,
     nextTask,
@@ -1773,14 +1810,30 @@ function getProjectSummary(project, today) {
   }
 }
 
-function sortProjectSummaries(projects) {
+function sortProjectSummaries(projects, sortBy = 'priority') {
   const today = localDateToday()
   return projects
     .map((project, index) => ({ project, index, summary: getProjectSummary(project, today) }))
     .sort((left, right) => {
+      if (sortBy === 'alphabetical') {
+        return left.project.title.localeCompare(right.project.title, 'pt-BR')
+      }
+      if (sortBy === 'in_progress') {
+        if (left.summary.inProgressCount !== right.summary.inProgressCount) {
+          return right.summary.inProgressCount - left.summary.inProgressCount
+        }
+        return left.project.title.localeCompare(right.project.title, 'pt-BR')
+      }
+      if (sortBy === 'progress') {
+        if (left.summary.progress !== right.summary.progress) {
+          return right.summary.progress - left.summary.progress
+        }
+        return right.summary.taskCount - left.summary.taskCount
+      }
       function priority({ summary }) {
         if (summary.completed) return 4
         if (summary.overdueCount > 0) return 0
+        if (summary.inProgressCount > 0) return 1
         if (summary.taskCount === 0) return 3
         return summary.nextDueAt ? 1 : 2
       }
@@ -1809,8 +1862,8 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDelete
   const [projectTitle, setProjectTitle] = useState(project.title)
   const [projectDescription, setProjectDescription] = useState(project.description || '')
   const [projectColor, setProjectColor] = useState(project.project_color || '#6366f1')
-  const { completedTasks, taskCount, completed, overdueCount, nextTask } = getProjectSummary(project, localDateToday())
-  const progress = taskCount ? completedTasks / taskCount : 0
+  const { completedTasks, inProgressCount, taskCount, directoryCount, progress, completed, overdueCount, nextTask } = getProjectSummary(project, localDateToday())
+  const progressPercent = Math.round(progress * 100)
   const nextTaskOverdue = Boolean(nextTask?.due_at && nextTask.due_at.slice(0, 10) < localDateToday())
   const nextTaskDeadline = nextTask?.due_at
     ? format(new Date(`${nextTask.due_at.slice(0, 10)}T12:00:00`), 'EEE d', { locale: ptBR }).replace(/\.$/, '').replace(/^(\S{3})\S*/, '$1')
@@ -1890,6 +1943,10 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDelete
         <MoreHorizontal className="ui-icon" aria-hidden="true" />
       </button>
       {menuMounted && <div className={`project-menu-popover is-${menuPhase}`} style={menuWillChange} role="menu" aria-label={`Ações do projeto ${project.title}`}>
+        {!project.is_archived && <button type="button" role="menuitem" onClick={() => {
+          setProjectMenuOpen(false)
+          openNewTask({ projectId: project.id, source: 'projects' })
+        }}><IconText icon={Plus}> Nova tarefa</IconText></button>}
         <button type="button" role="menuitem" onClick={() => {
           setProjectTitle(project.title)
           setProjectDescription(project.description || '')
@@ -1907,23 +1964,35 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDelete
       </div>}
     </div>
     <button type="button" className="project-summary-card-open" onClick={() => onOpenProject(project.id)} aria-label={`Abrir projeto ${project.title}`}>
-    <span className="project-summary-card-top">
-      <Folder className="ui-icon project-category-icon" aria-hidden="true" />
-    </span>
+      <span className="project-summary-card-top">
+        <span className="project-summary-category-icon" aria-hidden="true">
+          <Folder className="ui-icon" aria-hidden="true" />
+        </span>
+        <span className="project-summary-badges">
+          {inProgressCount > 0 && <span className="project-in-progress-badge">{inProgressCount} em andamento</span>}
+          {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
+        </span>
+      </span>
       <span className="project-summary-title-row">
         <strong className="project-summary-title">{project.title}</strong>
-        {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
       </span>
-      {taskCount > 0 && <span
-        className="project-summary-card-progress-track"
-        role="progressbar"
-        aria-label={`Tarefas concluídas de ${project.title}`}
-        aria-valuemin={0}
-        aria-valuemax={taskCount}
-        aria-valuenow={completedTasks}
-        aria-valuetext={`${completedTasks} de ${taskCount} tarefas concluídas`}
-      >
-        <span className="project-summary-card-progress-fill" style={{ transform: `scaleX(${progress})` }} />
+      {project.description && <span className="project-summary-description">{project.description}</span>}
+      {taskCount > 0 && <span className="project-summary-progress-block">
+        <span className="project-summary-progress-meta">
+          <span>{completedTasks} de {taskCount} {taskCount === 1 ? 'tarefa' : 'tarefas'}{directoryCount > 0 ? ` · ${directoryCount} ${directoryCount === 1 ? 'seção' : 'seções'}` : ''}</span>
+          <strong>{progressPercent}%</strong>
+        </span>
+        <span
+          className="project-summary-card-progress-track"
+          role="progressbar"
+          aria-label={`Tarefas concluídas de ${project.title}`}
+          aria-valuemin={0}
+          aria-valuemax={taskCount}
+          aria-valuenow={completedTasks}
+          aria-valuetext={`${completedTasks} de ${taskCount} tarefas concluídas`}
+        >
+          <span className="project-summary-card-progress-fill" style={{ transform: `scaleX(${progress})` }} />
+        </span>
       </span>}
     </button>
     <div className="project-summary-card-footer">
@@ -1953,7 +2022,7 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDelete
       <form className="project-dialog-form" onSubmit={handleSaveProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} /></label>
         <label>Descrição (opcional)<input value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /></label>
-        <label>Cor do projeto<input type="color" value={projectColor} onChange={(event) => setProjectColor(event.target.value)} /></label>
+        <ProjectColorPicker value={projectColor} onChange={setProjectColor} />
         {actionError && <p className="error">{actionError}</p>}
         <button type="submit" disabled={savingAction}><IconText icon={Check}>{savingAction ? ' Salvando…' : ' Salvar alterações'}</IconText></button>
       </form>
@@ -2167,9 +2236,13 @@ function ProjectsView({ projects, onTasksChanged, onOpenProject, showArchived, o
   const [creatingProject, setCreatingProject] = useState(false)
   const [error, setError] = useState('')
 
-  const activeProjectCount = projects.filter((project) => !project.is_archived).length
+  const activeProjects = projects.filter((project) => !project.is_archived)
+  const activeProjectCount = activeProjects.length
   const archivedProjectCount = projects.length - activeProjectCount
-  const showProjectFilters = projects.length > 8
+  const totalInProgressTasks = activeProjects.reduce((total, project) => (
+    total + getProjectTasks(project).filter((task) => task.status === 'Em andamento').length
+  ), 0)
+  const showProjectFilters = projects.length > 1
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase('pt-BR')
   const visibleProjects = sortProjectSummaries(projects.filter((project) => {
     if (project.is_archived !== showArchived) return false
@@ -2224,7 +2297,16 @@ function ProjectsView({ projects, onTasksChanged, onOpenProject, showArchived, o
   const pageWillChange = useTemporaryWillChange(`projects-${showArchived}`, '--duracao-media', 250)
 
   return <main className="projects-view page-container page-enter" style={pageWillChange}>
-    <div className="projects-page-heading"><h1><IconText icon={Rocket}> Projetos</IconText></h1>{!showArchived && <button type="button" className="project-action-button primary" onClick={openCreateProject}><IconText icon={Plus}> Criar novo projeto</IconText></button>}</div>
+    <div className="projects-page-heading">
+      <div className="projects-page-title-block">
+        <h1><IconText icon={Rocket}> Projetos</IconText></h1>
+        <p className="projects-page-subtitle">
+          {activeProjectCount === 0
+            ? 'Crie projetos para organizar suas entregas e puxar tarefas para o Quadro.'
+            : `${activeProjectCount} ${activeProjectCount === 1 ? 'ativo' : 'ativos'} · ${totalInProgressTasks > 0 ? `${totalInProgressTasks} ${totalInProgressTasks === 1 ? 'tarefa em andamento no Quadro' : 'tarefas em andamento no Quadro'}` : 'nenhuma tarefa em andamento no Quadro'}`}
+        </p>
+      </div>
+    </div>
     <div className="project-list-toolbar">
       <div className="project-list-tabs" role="group" aria-label="Filtrar projetos">
         <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => onShowArchivedChange(false)}>Ativos <span>{activeProjectCount}</span></button>
@@ -2237,13 +2319,16 @@ function ProjectsView({ projects, onTasksChanged, onOpenProject, showArchived, o
     </div>
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
-      ? <p className="content-fade-in">{showProjectFilters && normalizedSearch ? 'Nenhum projeto encontrado com esses filtros.' : showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
+      ? <div className="projects-empty-state content-fade-in">
+        <p>{normalizedSearch ? 'Nenhum projeto encontrado com essa busca.' : showArchived ? 'Nenhum projeto arquivado.' : 'Você ainda não tem projetos ativos.'}</p>
+        {!showArchived && !normalizedSearch && <button type="button" className="project-summary-create-card" onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}
+      </div>
       : <div key={showArchived ? 'archived' : 'active'} className="project-summary-grid board-view-enter">{visibleProjects.map((project, index) => <ProjectSummaryCard key={project.id} project={project} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} staggerIndex={index} />)}{!showArchived && <button type="button" className="project-summary-create-card stagger-item" style={getStaggerStyle(visibleProjects.length)} onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => { if (!creatingProject) setDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus disabled={creatingProject} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
-        <label>Descrição (opcional)<input disabled={creatingProject} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-        <label>Cor do projeto<input type="color" disabled={creatingProject} value={projectColor} onChange={(event) => setProjectColor(event.target.value)} /></label>
+        <label>Descrição (opcional)<input disabled={creatingProject} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Resumo curto do objetivo" /></label>
+        <ProjectColorPicker value={projectColor} onChange={setProjectColor} disabled={creatingProject} />
         {error && <p key={error} className="error" role="alert">{error}</p>}
         <button type="submit" disabled={creatingProject} aria-busy={creatingProject}>
           {creatingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Criando projeto...</> : <IconText icon={Check}> Criar projeto</IconText>}

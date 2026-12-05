@@ -1,10 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { captureTaskToEditorDraft, editorDraftToCaptureTask, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
+import { captureTaskToEditorDraft, editorDraftToCaptureTask, getCaptureConfirmedTaskId, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
 
 const categories = [
   { id: 1, name: 'Casa', color: '#65A30D' },
   { id: 2, name: 'Trabalho', color: '#0284C7' },
 ]
+
+describe('getCaptureConfirmedTaskId', () => {
+  it('returns the confirmed task id', () => {
+    expect(getCaptureConfirmedTaskId({ tasks: [{ index: 0, saved: true, id: 73 }] })).toBe(73)
+  })
+
+  it('returns a clear error when confirmation did not save a task', () => {
+    expect(() => getCaptureConfirmedTaskId({ tasks: [{ index: 0, saved: false, error: 'Falha no banco' }] }))
+      .toThrow('Falha no banco')
+  })
+})
 
 describe('taskDraftToInitialTask', () => {
   it('maps suggested fields into the editor model', () => {

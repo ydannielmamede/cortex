@@ -4,7 +4,7 @@ import { Check, ChevronDown, LoaderCircle, Play, RotateCcw, Sparkles, Trash2 } f
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { usePresence } from '../../motion.js'
 import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, STATUSES, WEEKDAYS } from './constants.js'
-import { getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
+import { getCaptureConfirmedTaskId, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
 
 function localDateToday() {
   return format(new Date(), 'yyyy-MM-dd')
@@ -539,6 +539,7 @@ export default function TaskEditor({
     }
     setSaving(true)
     let createdTask = null
+    let createdTaskId = null
     try {
       const subtasksToSave = [
         ...subtasks,
@@ -639,11 +640,8 @@ export default function TaskEditor({
             }],
           }),
         })
-        const resultTask = result.tasks?.[0]
-        if (!resultTask?.saved || !resultTask.id) {
-          throw new Error(resultTask?.error || 'Não foi possível salvar com a nova categoria.')
-        }
-        createdTask = { id: resultTask.id }
+        createdTaskId = getCaptureConfirmedTaskId(result)
+        createdTask = { id: createdTaskId }
       }
       if (!createWithNewCategory && isProjectDraft) {
         createdTask = await api('/api/v1/projects', {
@@ -655,12 +653,14 @@ export default function TaskEditor({
             priority: taskFields.priority,
           }),
         })
+        createdTaskId = createdTask?.id ?? null
       } else if (!createWithNewCategory && isCreating) {
         createdTask = await createTask({
           projectId: isReminder ? null : (activeProject?.id ?? null),
           directoryId: isReminder || !directoryId ? null : Number(directoryId),
           fields: taskFields,
         })
+        createdTaskId = createdTask?.id ?? null
       } else if (!createWithNewCategory) {
         const updatePayload = {
           ...taskFields,
@@ -676,9 +676,11 @@ export default function TaskEditor({
         if (['weekdays', 'selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && recurrencePayload().weekdays.length === 0) {
           throw new Error('Selecione pelo menos um dia da semana.')
         }
+        const targetTaskId = createdTaskId ?? task?.id
+        if (!targetTaskId) throw new Error('Não foi possível identificar a tarefa para salvar a repetição.')
         const endpoint = recurrenceRule
           ? `/api/v1/recurrence/rules/${recurrenceRule.id}`
-          : `/api/v1/recurrence/tasks/${createdTask?.id ?? task.id}/rules`
+          : `/api/v1/recurrence/tasks/${targetTaskId}/rules`
         const rule = await api(endpoint, {
           method: recurrenceRule ? 'PATCH' : 'POST',
           body: JSON.stringify(recurrencePayload()),
@@ -686,23 +688,23 @@ export default function TaskEditor({
         if (!recurrenceRule && rule?.id) setRecurrenceRule(rule)
       }
       await onRefresh()
-      if (createdTask) onCreated?.(createdTask.id)
-      if (createdTask) onPersistedCreated?.(createdTask)
+      if (createdTaskId) onCreated?.(createdTaskId)
+      if (createdTaskId) onPersistedCreated?.(createdTaskId)
       onClose()
     } catch (requestError) {
-      const createdTaskId = createdTask?.id ?? requestError.createdTaskId
-      if (isCreating && createdTaskId) {
-        let creationError = requestError.message
+      const persistedTaskId = createdTaskId ?? createdTask?.id ?? requestError?.createdTaskId ?? null
+      if (isCreating && persistedTaskId) {
+        let creationError = requestError?.message || 'Não foi possível concluir a configuração.'
         try {
           await onRefresh()
         } catch (refreshError) {
           creationError = `${creationError} Também não foi possível atualizar as listas: ${refreshError.message}`
         }
-        onCreated?.(createdTaskId, `A tarefa foi criada, mas houve um erro ao concluir a configuração: ${creationError}`)
+        onCreated?.(persistedTaskId, `A tarefa foi criada, mas houve um erro ao concluir a configuração: ${creationError}`)
         return
       }
-      setError(requestError.message)
-      onError?.(requestError.message)
+      setError(requestError?.message || 'Não foi possível salvar.')
+      onError?.(requestError?.message || 'Não foi possível salvar.')
     } finally {
       setSaving(false)
     }

@@ -1,5 +1,13 @@
 export const NEW_CATEGORY_ID = '__new_category__'
 
+export function getCaptureConfirmedTaskId(result) {
+  const confirmedTask = result?.tasks?.[0]
+  if (!confirmedTask?.saved || !Number.isInteger(confirmedTask.id) || confirmedTask.id <= 0) {
+    throw new Error(confirmedTask?.error || 'Não foi possível salvar com a nova categoria.')
+  }
+  return confirmedTask.id
+}
+
 function isEmptyCategoryName(name) {
   const normalized = String(name || '').trim().toLocaleLowerCase('pt-BR')
   return !normalized || normalized === 'sem categoria' || normalized === 'nenhuma'

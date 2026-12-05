@@ -137,7 +137,10 @@ def test_capture_confirm_persists_recurrence_and_invalid_date_note():
     )
 
     assert response.status_code == 200
-    assert response.json()["saved"] == 1
+    confirm = response.json()
+    assert confirm["saved"] == 1
+    assert confirm["tasks"][0]["saved"] is True
+    assert confirm["tasks"][0]["id"] > 0
 
     db = SessionLocal()
     try:

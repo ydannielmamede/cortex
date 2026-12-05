@@ -2650,6 +2650,11 @@ function App() {
     navigateTo(`/projetos/${projectId}`)
   }
 
+  function openProjectOnBoard(projectId) {
+    setBoardProjectId(String(projectId))
+    navigateTo('/quadro')
+  }
+
   function closeCompletedHistory() {
     setCompletedHistoryColumnId(null)
     const trigger = completedHistoryTriggerRef.current
@@ -2866,7 +2871,7 @@ function App() {
     {page === 'project'
       ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
       : page === 'capture'
-        ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} projects={projectContexts} /></main>
+        ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} /><CalendarView tasks={tasks} categories={categories} projects={projectContexts} /></main>
         : page === 'projects'
           ? <ProjectsView key="projects" projects={projectContexts} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
           : <main key="board" className="board-page page-container page-enter" style={pageWillChange}>

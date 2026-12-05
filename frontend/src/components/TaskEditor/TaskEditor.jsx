@@ -946,17 +946,17 @@ export default function TaskEditor({
                 ? <IconText icon={Check}> Concluir</IconText>
                 : <IconText icon={RotateCcw}> Reabrir</IconText>}
         </button>}
-        <button type="button" className="project-task-cancel-button" onClick={closeEditor} disabled={saving || transitioningStatus}>Cancelar</button>
-        <button
+        {!isMobile && <button type="button" className="project-task-cancel-button" onClick={closeEditor} disabled={saving || transitioningStatus}>Cancelar</button>}
+        {(!isMobile || isCreating || hasChanges || saving) && <button
           type="submit"
-          className={`project-task-save-button${!hasChanges ? ' unchanged' : ''}`}
+          className={`project-task-save-button${!hasChanges ? ' unchanged' : ''}${isMobile && !isCreating ? ' mobile-save-appear' : ''}`}
           disabled={saving || transitioningStatus || loadingRecurrence || recurrenceLoadFailed || (!isCreating && !hasChanges)}
           title={!isCreating && !hasChanges ? 'Faça uma alteração para salvar' : undefined}
         >
           {saving
             ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</>
             : <IconText icon={Check}> {saveBehavior === 'return' ? 'Aplicar alterações' : isProjectDraft ? 'Criar projeto' : isCreating ? 'Criar tarefa' : 'Salvar'}</IconText>}
-        </button>
+        </button>}
       </div>
     </form>
   </Dialog>

@@ -47,6 +47,7 @@ import {
   LayoutDashboard,
   LoaderCircle,
   LockKeyhole,
+  Menu,
   MoreHorizontal,
   Pin,
   Play,
@@ -168,15 +169,55 @@ function Login({ onLoggedIn }) {
   return <main className="login"><form className="page-enter" onSubmit={submit}><h1><IconText icon={Brain}> Cortex</IconText></h1><label>Senha<input type="password" value={password} disabled={submitting} onChange={(event) => setPassword(event.target.value)} /></label>{error && <p key={error} className="error" role="alert">{error}</p>}<button type="submit" disabled={submitting} aria-busy={submitting}>{submitting ? <><SpinnerIcon tone="icon-tone-slate" /> Entrando...</> : <IconText icon={LockKeyhole}> Entrar</IconText>}</button></form></main>
 }
 
+function useIsMobileViewport() {
+  const [isMobile, setIsMobile] = useState(() => (
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 760px)').matches
+      : false
+  ))
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined
+    const mediaQuery = window.matchMedia('(max-width: 760px)')
+    const updateLayout = () => setIsMobile(mediaQuery.matches)
+    updateLayout()
+    mediaQuery.addEventListener('change', updateLayout)
+    return () => mediaQuery.removeEventListener('change', updateLayout)
+  }, [])
+
+  return isMobile
+}
+
 function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, children, open, presentation = 'modal', mobile = false, className = '' }) {
   const titleId = useId()
   const closeRef = useRef(null)
   const backdropRef = useRef(null)
   const onCloseRef = useRef(onClose)
   const onSaveShortcutRef = useRef(onSaveShortcut)
+  const isMobileViewport = useIsMobileViewport()
+  const isMobileSheet = mobile || isMobileViewport
   const { mounted, phase, willChangeStyle } = usePresence(open)
   onCloseRef.current = onClose
   onSaveShortcutRef.current = onSaveShortcut
+
+  useEffect(() => {
+    if (!mounted) return undefined
+    const currentCount = Number(document.body.dataset.modalCount || '0')
+    document.body.dataset.modalCount = String(currentCount + 1)
+    if (currentCount === 0) {
+      document.body.dataset.prevOverflow = document.body.style.overflow || ''
+      document.body.style.overflow = 'hidden'
+    }
+    return () => {
+      const nextCount = Math.max(0, Number(document.body.dataset.modalCount || '1') - 1)
+      document.body.dataset.modalCount = String(nextCount)
+      if (nextCount === 0) {
+        document.body.style.overflow = document.body.dataset.prevOverflow || ''
+        delete document.body.dataset.prevOverflow
+        delete document.body.dataset.modalCount
+      }
+    }
+  }, [mounted])
 
   useEffect(() => {
     if (!open) return
@@ -197,9 +238,11 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, chi
     return () => window.removeEventListener('keydown', handleKeyboardShortcut)
   }, [initialFocusRef, open])
 
-  const panelKind = presentation === 'drawer'
-    ? mobile ? 'sheet' : 'drawer'
-    : 'modal'
+  const panelKind = isMobileSheet
+    ? 'sheet'
+    : presentation === 'drawer'
+      ? 'drawer'
+      : 'modal'
 
   if (!mounted) return null
 
@@ -1796,7 +1839,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
   }
 
   return <article
-    className={`project-summary-card${completed ? ' is-completed' : ''}${staggerIndex !== null ? ' stagger-item' : ''}`}
+    className={`project-summary-card${completed ? ' is-completed' : ''}${menuMounted ? ' menu-open' : ''}${staggerIndex !== null ? ' stagger-item' : ''}`}
     style={{ '--category-color': project.category.color, ...(staggerIndex !== null ? getStaggerStyle(staggerIndex) : {}) }}
   >
     <div className="project-actions-menu project-summary-actions-menu" ref={projectMenuRef}>
@@ -2211,6 +2254,7 @@ function routeFromPathname(pathname) {
 
 function App() {
   const shouldReduceMotion = usePrefersReducedMotion()
+  const isMobileViewport = useIsMobileViewport()
   const [authenticated, setAuthenticated] = useState(null)
   const [tasks, setTasks] = useState([])
   const [categories, setCategories] = useState([])
@@ -2233,7 +2277,12 @@ function App() {
   const [boardProjectId, setBoardProjectId] = useState('')
   const [completedHistoryColumnId, setCompletedHistoryColumnId] = useState(null)
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const headerRef = useRef(null)
+  const mobileMenuTriggerRef = useRef(null)
+  const summaryRef = useRef(null)
   const pageWillChange = useTemporaryWillChange(`${page}-${projectId ?? ''}`, '--duracao-media', 250)
+  const { mounted: mobileMenuMounted, phase: mobileMenuPhase, willChangeStyle: mobileMenuWillChange } = usePresence(mobileMenuOpen && isMobileViewport)
   const lastSummaryRef = useRef(null)
   if (summary) lastSummaryRef.current = summary
   const { mounted: summaryMounted, phase: summaryPhase, willChangeStyle: summaryWillChange } = usePresence(Boolean(summary))
@@ -2257,9 +2306,55 @@ function App() {
   }, [])
 
   const navigateTo = useCallback((pathname) => {
+    setMobileMenuOpen(false)
     window.history.pushState({}, '', pathname)
     setRoute(routeFromPathname(window.location.pathname))
   }, [])
+
+  useEffect(() => {
+    if (!isMobileViewport) setMobileMenuOpen(false)
+  }, [isMobileViewport])
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return undefined
+    function handleMobileMenuClose(event) {
+      if (event.type === 'keydown' && event.key === 'Escape') {
+        event.preventDefault()
+        setMobileMenuOpen(false)
+        mobileMenuTriggerRef.current?.focus()
+      } else if (event.type === 'pointerdown' && !headerRef.current?.contains(event.target)) {
+        setMobileMenuOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', handleMobileMenuClose)
+    document.addEventListener('keydown', handleMobileMenuClose)
+    return () => {
+      document.removeEventListener('pointerdown', handleMobileMenuClose)
+      document.removeEventListener('keydown', handleMobileMenuClose)
+    }
+  }, [mobileMenuOpen])
+
+  useEffect(() => {
+    if (!summary) return undefined
+    function handleSummaryClose(event) {
+      if (event.type === 'keydown' && event.key === 'Escape') {
+        if (document.querySelector('.task-modal-backdrop')) return
+        setSummary(null)
+      } else if (
+        event.type === 'pointerdown'
+        && !summaryRef.current?.contains(event.target)
+        && !event.target.closest?.('.nav-summary-trigger')
+      ) {
+        setSummary(null)
+      }
+    }
+    document.addEventListener('pointerdown', handleSummaryClose)
+    document.addEventListener('keydown', handleSummaryClose)
+    return () => {
+      document.removeEventListener('pointerdown', handleSummaryClose)
+      document.removeEventListener('keydown', handleSummaryClose)
+    }
+  }, [summary])
 
   useEffect(() => {
     function syncRouteWithHistory() {
@@ -2377,6 +2472,7 @@ function App() {
   }
 
   async function showSummary() {
+    setMobileMenuOpen(false)
     setSummary(await api('/api/v1/tasks/summary/day'))
   }
 
@@ -2650,6 +2746,12 @@ function App() {
       && <div className="board-drop-indicator" aria-hidden="true" />}
   </Column>
 
+  const currentPageLabel = page === 'capture'
+    ? 'Início'
+    : page === 'board'
+      ? 'Quadro'
+      : 'Projetos'
+
   return <TaskEditorProvider
     tasks={tasks}
     projects={projectContexts}
@@ -2663,10 +2765,34 @@ function App() {
     onBoardTaskCreated={(taskId) => setNewlyCreatedBoardTaskIds((current) => new Set(current).add(taskId))}
   >
   <div className="app">
-    <header>
+    <header ref={headerRef}>
       <div className="app-header-content page-container">
-        <strong><IconText icon={Brain}> Cortex</IconText></strong>
-        <nav aria-label="Navegação principal">
+        <div className="app-header-brand">
+          <button
+            type="button"
+            className="app-brand-button"
+            aria-label="Cortex — Ir para Início"
+            onClick={() => {
+              setBoardProjectId('')
+              navigateTo('/')
+            }}
+          >
+            <IconText icon={Brain}> Cortex</IconText>
+          </button>
+          <span className="mobile-current-page" aria-hidden="true">{currentPageLabel}</span>
+        </div>
+        <button
+          ref={mobileMenuTriggerRef}
+          type="button"
+          className="mobile-menu-toggle"
+          aria-expanded={mobileMenuOpen}
+          aria-controls="mobile-nav-drawer"
+          aria-label={mobileMenuOpen ? 'Fechar menu de navegação' : 'Abrir menu de navegação'}
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          {mobileMenuOpen ? <X className="ui-icon" aria-hidden="true" /> : <Menu className="ui-icon" aria-hidden="true" />}
+        </button>
+        <nav className="desktop-nav" aria-label="Navegação principal">
           <button className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/') }}>
             {page === 'capture' && <span className="nav-active-indicator" aria-hidden="true" />}
             <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
@@ -2679,11 +2805,37 @@ function App() {
             {(page === 'projects' || page === 'project') && <span className="nav-active-indicator" aria-hidden="true" />}
             <span className="nav-button-content"><IconText icon={FolderKanban}> Projetos</IconText></span>
           </button>
-          <button onClick={showSummary}><span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span></button>
+          <button className="nav-summary-trigger" onClick={showSummary}><span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span></button>
         </nav>
       </div>
+      {mobileMenuMounted && <>
+        <div
+          className={`mobile-nav-backdrop is-${mobileMenuPhase}`}
+          aria-hidden="true"
+          onMouseDown={() => setMobileMenuOpen(false)}
+        />
+        <nav
+          id="mobile-nav-drawer"
+          className={`mobile-nav-panel is-${mobileMenuPhase}`}
+          style={mobileMenuWillChange}
+          aria-label="Navegação mobile"
+        >
+          <button type="button" className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/') }}>
+            <IconText icon={House}> Início</IconText>
+          </button>
+          <button type="button" className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/quadro') }}>
+            <IconText icon={LayoutDashboard}> Quadro</IconText>
+          </button>
+          <button type="button" className={page === 'projects' || page === 'project' ? 'active' : ''} aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => navigateTo('/projetos')}>
+            <IconText icon={FolderKanban}> Projetos</IconText>
+          </button>
+          <button type="button" className="nav-summary-trigger" onClick={showSummary}>
+            <IconText icon={ChartColumn}> Resumo do dia</IconText>
+          </button>
+        </nav>
+      </>}
     </header>
-    {renderedSummary && <aside className={`summary is-${summaryPhase}`} style={summaryWillChange}>
+    {renderedSummary && <aside ref={summaryRef} className={`summary is-${summaryPhase}`} style={summaryWillChange}>
       <button className="summary-close" onClick={() => setSummary(null)}><IconText icon={X}> Fechar</IconText></button>
       <h2><IconText icon={ChartColumn}> Resumo do dia</IconText></h2>
       <p><IconText icon={CalendarDays}> Hoje:</IconText> <AnimatedCount value={renderedSummary.today} /></p>

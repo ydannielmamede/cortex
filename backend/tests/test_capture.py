@@ -414,8 +414,9 @@ def test_reconcile_injects_missing_new_project_and_deduplicates_directories():
 
     assert reconciled.tasks[0].is_project is True
     assert reconciled.tasks[0].title == "Reforma do quarto"
-    assert reconciled.tasks[0].category == "Casa"
+    assert reconciled.tasks[0].category is None
     assert [t.project_name for t in reconciled.tasks[1:]] == ["Reforma do quarto", "Reforma do quarto"]
+    assert all(task.category is None for task in reconciled.tasks)
     assert [d.name for d in reconciled.directories] == ["Orçamentos"]
 
 
@@ -429,11 +430,24 @@ def test_reconcile_links_orphan_directory_to_unique_existing_project_and_drops_d
 
     reconciled = reconcile_project_hierarchy(
         raw,
-        existing_projects=[{"name": "Cortex", "category": "Trabalho", "directories": ["Backend", "Frontend"]}],
+        existing_projects=[{"name": "Cortex", "directories": ["Backend", "Frontend"]}],
     )
 
     assert len(reconciled.tasks) == 1
     assert reconciled.tasks[0].is_project is False
     assert reconciled.tasks[0].project_name == "Cortex"
     assert reconciled.tasks[0].directory_name == "Backend"
-    assert reconciled.tasks[0].category == "Trabalho"
+    assert reconciled.tasks[0].category is None
+
+
+def test_reconcile_keeps_categories_on_reminders_only():
+    raw = validate_ai_response(
+        '{"tasks":[{"title":"Ligar para o contador","category":"Finanças",'
+        '"item_type":"reminder","due_at":"2026-12-05T10:00:00",'
+        '"priority":"média"}]}'
+    )
+
+    reconciled = reconcile_project_hierarchy(raw)
+
+    assert reconciled.tasks[0].is_reminder is True
+    assert reconciled.tasks[0].category == "Finanças"

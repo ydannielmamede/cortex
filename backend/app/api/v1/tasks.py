@@ -57,12 +57,6 @@ def list_tasks(db: Session = Depends(get_db)):
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
 def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
-    resolved_category_id = _resolve_or_create_category(
-        db,
-        payload.category_id,
-        payload.category_name,
-        payload.category_color,
-    )
     parent_task_id = payload.parent_task_id
     directory_id = payload.directory_id
     linked_project_id: int | None = None
@@ -86,6 +80,19 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
         if not payload.is_reminder:
             raise HTTPException(422, "Toda tarefa precisa pertencer a um projeto")
         is_reminder = True
+
+    has_category_data = any(
+        value is not None
+        for value in (payload.category_id, payload.category_name, payload.category_color)
+    )
+    if linked_project_id and has_category_data:
+        raise HTTPException(422, "Tarefas de projeto não aceitam categorias")
+    resolved_category_id = _resolve_or_create_category(
+        db,
+        payload.category_id,
+        payload.category_name,
+        payload.category_color,
+    ) if is_reminder else None
 
     effective_due_at = payload.due_at
     if is_reminder and effective_due_at is None:
@@ -127,7 +134,6 @@ def move_task_endpoint(task_id: int, payload: TaskMove, db: Session = Depends(ge
             payload.status,
             payload.antes_id,
             payload.depois_id,
-            payload.category_id,
         )
     except ValueError as error:
         raise HTTPException(404, str(error)) from error
@@ -170,6 +176,27 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     previous_project_id = _resolve_project_id(db, task)
     previous_status = task.status
     changes = payload.model_dump(exclude_unset=True)
+
+    if "project_color" in changes and not task.is_project:
+        raise HTTPException(422, "A cor só pode ser alterada em projetos")
+    target_directory_id = changes.get("directory_id", task.directory_id)
+    target_parent_task_id = changes.get("parent_task_id", task.parent_task_id)
+    if changes.get("is_reminder") is True and "parent_task_id" not in changes and "directory_id" not in changes:
+        target_directory_id = None
+        target_parent_task_id = None
+    will_be_project_task = not task.is_project and (
+        target_directory_id is not None or target_parent_task_id is not None
+    )
+    has_category_data = any(
+        changes.get(field) is not None
+        for field in ("category_id", "category_name", "category_color")
+    )
+    if (task.is_project or will_be_project_task) and has_category_data:
+        raise HTTPException(422, "Projetos e tarefas de projeto não aceitam categorias")
+    if task.is_project or will_be_project_task:
+        changes["category_id"] = None
+        changes.pop("category_name", None)
+        changes.pop("category_color", None)
 
     if "category_name" in changes:
         category_name = changes.pop("category_name")
@@ -229,6 +256,7 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
         new_project_id = _resolve_project_id(db, task)
         if new_project_id:
             task.is_reminder = False
+            task.category_id = None
         elif structural_change:
             if not task.is_reminder:
                 raise HTTPException(422, "Toda tarefa precisa pertencer a um projeto")

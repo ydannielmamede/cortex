@@ -245,16 +245,11 @@ def test_calendar_includes_tasks_with_due_dates():
 
 def test_projects_support_optional_directories_and_standalone_tasks():
     headers = {"Authorization": f"Bearer {PASSWORD}"}
-    category = next(
-        item for item in client.get("/api/v1/categories", headers=headers).json()
-        if item["name"] == "Faculdade"
-    )
     project_response = client.post(
         "/api/v1/projects",
         headers=headers,
         json={
             "title": "Trabalhar no projeto de testes",
-            "category_id": category["id"],
             "description": "Objetivo amplo sem data",
         },
     )
@@ -324,7 +319,7 @@ def test_archiving_projects_hides_them_from_active_lists_and_preserves_tasks():
     project = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"title": "Projeto para arquivar", "category_id": category["id"]},
+        json={"title": "Projeto para arquivar"},
     ).json()
     task = client.post(
         f"/api/v1/projects/{project['id']}/tasks",
@@ -373,7 +368,7 @@ def test_deleting_project_preserves_linked_tasks_as_standalone_tasks():
     project = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"title": "Projeto para excluir preservando tarefas", "category_id": category["id"]},
+        json={"title": "Projeto para excluir preservando tarefas"},
     ).json()
     standalone = client.post(
         f"/api/v1/projects/{project['id']}/tasks",
@@ -424,7 +419,7 @@ def test_project_completes_when_all_linked_tasks_are_done_and_reopens_when_neede
     project = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"title": "Projeto com conclusão automática", "category_id": category["id"]},
+        json={"title": "Projeto com conclusão automática"},
     ).json()
     directory = client.post(
         f"/api/v1/projects/{project['id']}/directories",
@@ -509,12 +504,12 @@ def test_capture_creates_suggested_directory_only_on_confirmation(monkeypatch):
     project = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"title": "Projeto para captura", "category_id": category["id"]},
+        json={"title": "Projeto para captura"},
     ).json()
     archived_project = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"title": "Projeto arquivado fora da captura", "category_id": category["id"]},
+        json={"title": "Projeto arquivado fora da captura"},
     ).json()
     assert client.patch(
         f"/api/v1/projects/{archived_project['id']}/archive",
@@ -583,7 +578,6 @@ def test_capture_enriches_project_context_and_creates_new_project_with_sections(
         json={
             "title": "Manutenção da Casa",
             "description": "Reparos gerais e melhorias domésticas",
-            "category_id": category["id"],
         },
     ).json()
     project_with_task = client.post(
@@ -597,7 +591,7 @@ def test_capture_enriches_project_context_and_creates_new_project_with_sections(
 
     async def fake_capture(text, categories, projects):
         ctx = next(item for item in projects if item["name"] == "Manutenção da Casa")
-        assert ctx["category"] == "Faculdade"
+        assert "category" not in ctx
         assert "Reparos gerais" in ctx["description"]
         assert "Trocar filtro de água" in ctx["sample_tasks"]
         return AIResponse.model_validate({
@@ -652,7 +646,7 @@ def test_capture_enriches_project_context_and_creates_new_project_with_sections(
     client.delete(f"/api/v1/tasks/{existing_project['id']}", headers=headers)
 
 
-def test_project_list_exposes_task_category_id_and_subtasks():
+def test_project_list_omits_categories_and_exposes_subtasks():
     headers = {}
     assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
     category = next(
@@ -662,7 +656,7 @@ def test_project_list_exposes_task_category_id_and_subtasks():
     project = client.post(
         "/api/v1/projects",
         headers=headers,
-        json={"title": "Projeto com checklist na resposta", "category_id": category["id"]},
+        json={"title": "Projeto com checklist na resposta"},
     ).json()
     task = client.post(
         f"/api/v1/projects/{project['id']}/tasks",
@@ -681,7 +675,7 @@ def test_project_list_exposes_task_category_id_and_subtasks():
         if item["id"] == project["id"]
     )
     listed_task = next(item for item in listed_project["tasks"] if item["id"] == task["id"])
-    assert listed_task["category_id"] == category["id"]
+    assert "category_id" not in listed_task
     assert listed_task["subtasks"] == [{
         "id": updated.json()["subtasks"][0]["id"],
         "title": "Checklist recebido pela captura",

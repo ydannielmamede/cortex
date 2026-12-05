@@ -62,6 +62,7 @@ class TaskPreview(BaseModel):
     description: str = ""
     category: str | None = Field(default=None, max_length=100)
     category_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    project_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     item_type: Literal["reminder", "task", "project"] | None = None
     is_project: bool = False
     is_reminder: bool = False

@@ -1,19 +1,14 @@
-export function getBoardColumnId(task, groupBy = 'status') {
+export function getBoardColumnId(task) {
   if (!task) return null
-  if (groupBy === 'category') {
-    return `category:${task.category?.id ?? 0}:status:${task.status}`
-  }
   return `status:${task.status}`
 }
 
 export function getBoardDropTarget(targetId, statuses) {
   if (typeof targetId !== 'string') return null
-  const categoryTarget = targetId.match(/^category:(\d+):status:(.+)$/)
-  const statusTarget = categoryTarget?.[2] || targetId.match(/^status:(.+)$/)?.[1]
+  const statusTarget = targetId.match(/^status:(.+)$/)?.[1]
   if (!statusTarget || !statuses.includes(statusTarget)) return null
   return {
     status: statusTarget,
-    categoryId: categoryTarget ? (Number(categoryTarget[1]) || null) : null,
   }
 }
 
@@ -123,37 +118,27 @@ export function resolveBoardDrop({
   task,
   targetId,
   statuses,
-  categories = [],
   nowIso = new Date().toISOString(),
   allowSameColumn = false,
 }) {
   if (!task) return null
   const target = getBoardDropTarget(targetId, statuses)
   if (!target) return null
-  const { status: statusTarget, categoryId } = target
+  const { status: statusTarget } = target
   const statusChanged = statusTarget !== task.status
-  const categoryChanged = categoryId !== null && categoryId !== (task.category?.id ?? null)
-  if (!statusChanged && !categoryChanged && !allowSameColumn) return null
-
-  const nextCategory = categoryChanged
-    ? categories.find((candidate) => candidate.id === categoryId) || task.category
-    : task.category
+  if (!statusChanged && !allowSameColumn) return null
   const nextCompletedAt = statusTarget === 'Concluído'
     ? (task.status === 'Concluído' ? task.completed_at : nowIso)
     : null
 
   return {
     statusChanged,
-    categoryChanged,
     patch: {
       ...(statusChanged ? { status: statusTarget } : {}),
-      ...(categoryChanged ? { category_id: categoryId } : {}),
     },
     optimisticTask: {
       ...task,
       status: statusTarget,
-      category: nextCategory,
-      category_id: nextCategory?.id ?? task.category_id,
       completed_at: nextCompletedAt,
     },
   }

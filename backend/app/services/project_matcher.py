@@ -123,12 +123,6 @@ def reconcile_project_hierarchy(
         for item in project_records
         if item.get("name")
     }
-    existing_category_by_project: dict[str, str] = {
-        item["name"]: item["category"]
-        for item in project_records
-        if item.get("name") and item.get("category")
-    }
-
     explicit_new_projects: list[str] = []
     cleaned_tasks: list[TaskPreview] = []
 
@@ -208,14 +202,7 @@ def reconcile_project_hierarchy(
             if single_new_project:
                 task.project_name = single_new_project
             elif task.category and task.category != "Sem categoria":
-                same_cat_projects = [
-                    proj_name
-                    for proj_name, cat in existing_category_by_project.items()
-                    if cat.casefold() == task.category.casefold()
-                ]
-                if len(same_cat_projects) == 1:
-                    task.project_name = same_cat_projects[0]
-                elif not (task.due_at or task.recurrence or task.invalid_date):
+                if not (task.due_at or task.recurrence or task.invalid_date):
                     task.project_name = task.category
                 else:
                     task.is_reminder = True
@@ -235,11 +222,6 @@ def reconcile_project_hierarchy(
             task.project_name = resolved_project
             task.is_reminder = False
             task.item_type = "task"
-            if (
-                resolved_project in existing_category_by_project
-                and (not task.category or task.category == "Sem categoria")
-            ):
-                task.category = existing_category_by_project[resolved_project]
 
             if task.directory_name:
                 known_dirs = existing_dirs_by_project.get(resolved_project, [])
@@ -299,4 +281,8 @@ def reconcile_project_hierarchy(
         ]
 
     final_tasks = [*implicit_new_projects.values(), *cleaned_tasks]
+    for task in final_tasks:
+        if task.is_project or task.project_name:
+            task.category = None
+            task.category_color = None
     return AIResponse(tasks=final_tasks, directories=reconciled_directories)

@@ -1,10 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, ProjectDirectory, Task, TaskStatus
+from backend.app.models.models import ProjectDirectory, Task, TaskStatus
 from backend.app.schemas.schemas import (
     ProjectCreate,
     ProjectArchiveUpdate,
@@ -21,7 +20,6 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 def project_query(db: Session):
     return db.query(Task).options(
-        selectinload(Task.category),
         selectinload(Task.project_tasks).selectinload(Task.subtasks),
         selectinload(Task.directories).selectinload(ProjectDirectory.tasks).selectinload(Task.subtasks),
     )
@@ -46,28 +44,10 @@ def list_projects(archived: bool = False, db: Session = Depends(get_db)):
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
 def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
-    resolved_category_id = payload.category_id
-    if payload.category_name is not None:
-        if payload.category_id is not None:
-            raise HTTPException(422, "Escolha uma categoria existente ou informe uma nova, não ambas")
-        clean_name = payload.category_name.strip()
-        if not clean_name or not payload.category_color:
-            raise HTTPException(422, "Informe o nome e a cor da nova categoria")
-        category = db.query(Category).filter(func.lower(Category.name) == clean_name.lower()).first()
-        if not category:
-            category = Category(name=clean_name, color=payload.category_color)
-            db.add(category)
-            db.flush()
-        resolved_category_id = category.id
-    elif payload.category_color is not None:
-        raise HTTPException(422, "A cor só pode ser informada ao criar uma categoria")
-    elif resolved_category_id is not None and not db.get(Category, resolved_category_id):
-        raise HTTPException(404, "Categoria não encontrada")
-
     project = Task(
         title=payload.title,
         description=payload.description,
-        category_id=resolved_category_id,
+        project_color=payload.project_color,
         priority=payload.priority,
         status=TaskStatus.TODO,
         is_project=True,
@@ -137,13 +117,9 @@ def create_project_task(
     db: Session,
     directory: ProjectDirectory | None = None,
 ):
-    resolved_category_id = payload.category_id if payload.category_id is not None else project.category_id
-    if resolved_category_id is not None and not db.get(Category, resolved_category_id):
-        raise HTTPException(404, "Categoria não encontrada")
     task = Task(
         title=payload.title,
         description=payload.description,
-        category_id=resolved_category_id,
         is_project=False,
         is_reminder=False,
         priority=payload.priority,

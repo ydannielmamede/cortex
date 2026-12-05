@@ -44,6 +44,7 @@ class TaskUpdate(BaseModel):
     category_id: int | None = None
     category_name: str | None = Field(default=None, min_length=1, max_length=100)
     category_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    project_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
     is_reminder: bool | None = None
     parent_task_id: int | None = None
     directory_id: int | None = None
@@ -55,10 +56,11 @@ class TaskUpdate(BaseModel):
 
 
 class TaskMove(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     status: TaskStatus
     antes_id: int | None = Field(default=None, gt=0)
     depois_id: int | None = Field(default=None, gt=0)
-    category_id: int | None = Field(default=None, gt=0)
 
 
 class SubtaskOut(BaseModel):
@@ -74,6 +76,7 @@ class TaskOut(BaseModel):
     title: str
     description: str | None
     category: CategoryOut | None = None
+    project_color: str | None = None
     is_project: bool = False
     is_reminder: bool = False
     parent_task_id: int | None = None
@@ -90,11 +93,11 @@ class TaskOut(BaseModel):
 
 
 class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
-    category_id: int | None = None
-    category_name: str | None = Field(default=None, min_length=1, max_length=100)
-    category_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+    project_color: str = Field(default="#6366f1", pattern=r"^#[0-9A-Fa-f]{6}$")
     priority: TaskPriority = TaskPriority.MEDIUM
 
 
@@ -103,9 +106,10 @@ class ProjectArchiveUpdate(BaseModel):
 
 
 class ProjectTaskCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
-    category_id: int | None = None
     priority: TaskPriority = TaskPriority.MEDIUM
     due_at: datetime | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
@@ -120,7 +124,6 @@ class ProjectTaskOut(BaseModel):
     id: int
     title: str
     description: str | None
-    category_id: int | None = None
     is_reminder: bool = False
     priority: TaskPriority
     due_at: datetime | None
@@ -147,7 +150,7 @@ class ProjectOut(BaseModel):
     id: int
     title: str
     description: str | None
-    category: CategoryOut | None = None
+    project_color: str | None = None
     is_project: bool
     is_archived: bool
     priority: TaskPriority

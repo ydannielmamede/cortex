@@ -37,6 +37,7 @@ class Task(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id", ondelete="SET NULL"), nullable=True)
     category: Mapped[Category | None] = relationship(back_populates="tasks")
+    project_color: Mapped[str | None] = mapped_column(String(7), nullable=True)
     is_project: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_reminder: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)

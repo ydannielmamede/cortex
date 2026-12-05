@@ -398,7 +398,7 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
       onTouchStart={(event) => {
         if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
       }}
-      style={{ '--category-color': task.category?.color || project?.category?.color || '#64748b' }}
+      style={{ '--category-color': task.is_reminder ? task.category?.color || '#64748b' : project?.project_color || '#64748b' }}
       className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && (overdue || overdueHighlight) ? ' overdue' : ''}${isDragging ? ' is-dragging' : ''}`}
       role="button"
       tabIndex={0}
@@ -454,11 +454,11 @@ function TaskCard({ task, projects = [], compact = false, compactCompleted = fal
           {compact
             ? <div className="task-card-meta home-today-meta">
               {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
-              <CategoryBadge category={task.category} />
+              {task.is_reminder && <CategoryBadge category={task.category} />}
               {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
             </div>
             : <>
-              <CategoryBadge category={task.category} />
+              {task.is_reminder && <CategoryBadge category={task.category} />}
               {task.description && <p className="task-card-description">{task.description}</p>}
               {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
                 {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
@@ -565,7 +565,7 @@ function TaskDragPreview({ drag, projects }) {
   if (!task) return null
   const project = findProjectForTask(projects, task)
   const previewStyle = {
-    '--category-color': task.category?.color || project?.category?.color || '#64748b',
+    '--category-color': task.is_reminder ? task.category?.color || '#64748b' : project?.project_color || '#64748b',
     ...(drag.rect?.width ? { width: drag.rect.width } : {}),
     ...pickupWillChange,
   }
@@ -585,7 +585,7 @@ function TaskDragPreview({ drag, projects }) {
 
   return <article className="task-card task-card-drag-preview" style={previewStyle} aria-hidden="true">
     <h3>{task.title}</h3>
-    <CategoryBadge category={task.category} />
+    {task.is_reminder && <CategoryBadge category={task.category} />}
     {task.description && <p className="task-card-description">{task.description}</p>}
     {(dueDate || priority || task.subtasks?.length || project) && <div className="task-card-meta">
       {dueDate && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
@@ -875,7 +875,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
             <strong>{draft.title || 'Sem título'}</strong>
             <span className="capture-preview-meta">
               {draft.isReminder && <span className="capture-preview-reminder">Lembrete</span>}
-              {category && <span className={`category-badge capture-preview-category${category.type === 'new' ? ' is-new' : ''}`} style={{ '--category-color': category.color || '#4F46E5' }}>
+              {draft.isReminder && category && <span className={`category-badge capture-preview-category${category.type === 'new' ? ' is-new' : ''}`} style={{ '--category-color': category.color || '#4F46E5' }}>
                 <span>{category.name || 'Nova categoria'}</span>
                 {category.type === 'new' && <small>nova</small>}
               </span>}
@@ -1507,8 +1507,8 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
       key={project.id}
       className="home-project-card"
       style={{
-        '--category-color': project.category?.color || '#6366f1',
-        '--project-progress-color': projectComplete ? '#16a34a' : (project.category?.color || '#6366f1'),
+        '--category-color': project.project_color || '#6366f1',
+        '--project-progress-color': projectComplete ? '#16a34a' : (project.project_color || '#6366f1'),
       }}
     >
       <button
@@ -1517,7 +1517,7 @@ function HomeProjectCarousel({ projects, onOpenProject }) {
         onClick={() => onOpenProject(project.id)}
         aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
       >
-        <CategoryBadge category={project.category} className="project-category-badge home-project-card-category" />
+        <Folder className="ui-icon project-category-icon" aria-hidden="true" />
         <strong>{project.title}</strong>
         {project.description && <span className="home-project-card-description">{project.description}</span>}
         {taskCount > 0 && <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />}
@@ -1800,7 +1800,7 @@ function sortProjectSummaries(projects) {
     .map(({ project }) => project)
 }
 
-function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchiveProject, onDeleteProject, onTasksChanged, staggerIndex = null }) {
+function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDeleteProject, onTasksChanged, staggerIndex = null }) {
   const { openNewTask } = useTaskEditor()
   const projectMenuRef = useRef(null)
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
@@ -1808,10 +1808,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
   const [editDialogOpen, setEditDialogOpen] = useState(false)
   const [projectTitle, setProjectTitle] = useState(project.title)
   const [projectDescription, setProjectDescription] = useState(project.description || '')
-  const [categoryId, setCategoryId] = useState(project.category ? String(project.category.id) : '')
-  const projectCategories = !project.category || categories.some((category) => category.id === project.category.id)
-    ? categories
-    : [project.category, ...categories]
+  const [projectColor, setProjectColor] = useState(project.project_color || '#6366f1')
   const { completedTasks, taskCount, completed, overdueCount, nextTask } = getProjectSummary(project, localDateToday())
   const progress = taskCount ? completedTasks / taskCount : 0
   const nextTaskOverdue = Boolean(nextTask?.due_at && nextTask.due_at.slice(0, 10) < localDateToday())
@@ -1848,7 +1845,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
         body: JSON.stringify({
           title: projectTitle.trim(),
           description: projectDescription || null,
-          category_id: categoryId ? Number(categoryId) : null,
+          project_color: projectColor,
         }),
       })
       await onTasksChanged()
@@ -1886,7 +1883,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
 
   return <article
     className={`project-summary-card${completed ? ' is-completed' : ''}${menuMounted ? ' menu-open' : ''}${staggerIndex !== null ? ' stagger-item' : ''}`}
-    style={{ '--category-color': project.category?.color || '#6366f1', ...(staggerIndex !== null ? getStaggerStyle(staggerIndex) : {}) }}
+    style={{ '--category-color': project.project_color || '#6366f1', ...(staggerIndex !== null ? getStaggerStyle(staggerIndex) : {}) }}
   >
     <div className="project-actions-menu project-summary-actions-menu" ref={projectMenuRef}>
       <button type="button" className="project-menu-trigger" aria-label={`Ações do projeto ${project.title}`} aria-haspopup="menu" aria-expanded={projectMenuOpen} onClick={() => setProjectMenuOpen((open) => !open)}>
@@ -1896,7 +1893,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
         <button type="button" role="menuitem" onClick={() => {
           setProjectTitle(project.title)
           setProjectDescription(project.description || '')
-          setCategoryId(project.category ? String(project.category.id) : '')
+          setProjectColor(project.project_color || '#6366f1')
           setActionError('')
           setEditDialogOpen(true)
           setProjectMenuOpen(false)
@@ -1911,8 +1908,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
     </div>
     <button type="button" className="project-summary-card-open" onClick={() => onOpenProject(project.id)} aria-label={`Abrir projeto ${project.title}`}>
     <span className="project-summary-card-top">
-      <span className="project-summary-category-icon" aria-hidden="true"><CategoryIcon category={project.category} /></span>
-      <CategoryBadge category={project.category} className="project-category-badge" showIcon={false} />
+      <Folder className="ui-icon project-category-icon" aria-hidden="true" />
     </span>
       <span className="project-summary-title-row">
         <strong className="project-summary-title">{project.title}</strong>
@@ -1957,7 +1953,7 @@ function ProjectSummaryCard({ project, categories = [], onOpenProject, onArchive
       <form className="project-dialog-form" onSubmit={handleSaveProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} /></label>
         <label>Descrição (opcional)<input value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /></label>
-        <label>Categoria (opcional)<select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Sem categoria</option>{projectCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label>Cor do projeto<input type="color" value={projectColor} onChange={(event) => setProjectColor(event.target.value)} /></label>
         {actionError && <p className="error">{actionError}</p>}
         <button type="submit" disabled={savingAction}><IconText icon={Check}>{savingAction ? ' Salvando…' : ' Salvar alterações'}</IconText></button>
       </form>
@@ -1979,6 +1975,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const [savingStatus, setSavingStatus] = useState(false)
   const [creatingDirectory, setCreatingDirectory] = useState(false)
   const [projectStatus, setProjectStatus] = useState(project.status)
+  const [projectColor, setProjectColor] = useState(project.project_color || '#6366f1')
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -2004,7 +2001,10 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
     setError('')
     setSavingStatus(true)
     try {
-      await api(`/api/v1/tasks/${project.id}`, { method: 'PATCH', body: JSON.stringify({ status: projectStatus }) })
+      await api(`/api/v1/tasks/${project.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: projectStatus, project_color: projectColor }),
+      })
       await onRefresh()
       setProjectDialogOpen(false)
     } catch (requestError) {
@@ -2073,10 +2073,10 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const projectComplete = taskCount > 0 && completedTasks === taskCount
   const projectDeadline = project.due_at?.slice(0, 10).split('-').reverse().join('/')
 
-  return <article className="project-detail-card" style={{ '--category-color': project.category?.color || '#6366f1' }}>
+  return <article className="project-detail-card" style={{ '--category-color': project.project_color || '#6366f1' }}>
     <div className="project-heading">
       <div>
-        <h2><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span><CategoryBadge category={project.category} className="project-category-badge" /></h2>
+        <h2><Folder className="ui-icon project-category-icon" aria-hidden="true" /><span className="project-title">{project.title}</span></h2>
         {project.description && <p>{project.description}</p>}
       </div>
       <div className="project-actions-menu" ref={projectMenuRef}>
@@ -2084,7 +2084,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
           <MoreHorizontal className="ui-icon" aria-hidden="true" />
         </button>
         {menuMounted && <div className={`project-menu-popover is-${menuPhase}`} style={menuWillChange} role="menu" aria-label={`Ações do projeto ${project.title}`}>
-          <button type="button" role="menuitem" onClick={() => { setProjectStatus(project.status); setError(''); setProjectDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={Settings}> Gerenciar</IconText></button>
+          <button type="button" role="menuitem" onClick={() => { setProjectStatus(project.status); setProjectColor(project.project_color || '#6366f1'); setError(''); setProjectDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={Settings}> Gerenciar</IconText></button>
           <button type="button" role="menuitem" onClick={updateProjectArchive}><IconText icon={project.is_archived ? ArchiveRestore : Archive}>{project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText></button>
           <button type="button" role="menuitem" className="danger" disabled={deletingProject} onClick={deleteProject}><IconText icon={Trash2}> Excluir</IconText></button>
         </div>}
@@ -2148,6 +2148,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
     <Dialog open={projectDialogOpen} title={`Gerenciar projeto: ${project.title}`} onClose={() => { if (!savingStatus) setProjectDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={saveProjectStatus}>
         <label>Status do projeto<select disabled={savingStatus} value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+        <label>Cor do projeto<input type="color" disabled={savingStatus} value={projectColor} onChange={(event) => setProjectColor(event.target.value)} /></label>
         {error && <p key={error} className="error" role="alert">{error}</p>}
         <button type="submit" disabled={savingStatus} aria-busy={savingStatus}>
           {savingStatus ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : <IconText icon={Check}> Salvar status</IconText>}
@@ -2157,13 +2158,12 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   </article>
 }
 
-function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, showArchived, onShowArchivedChange }) {
+function ProjectsView({ projects, onTasksChanged, onOpenProject, showArchived, onShowArchivedChange }) {
   const [dialogOpen, setDialogOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
-  const [categoryId, setCategoryId] = useState('')
+  const [projectColor, setProjectColor] = useState('#6366f1')
   const [searchQuery, setSearchQuery] = useState('')
-  const [filterCategoryId, setFilterCategoryId] = useState('')
   const [creatingProject, setCreatingProject] = useState(false)
   const [error, setError] = useState('')
 
@@ -2173,7 +2173,6 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
   const normalizedSearch = searchQuery.trim().toLocaleLowerCase('pt-BR')
   const visibleProjects = sortProjectSummaries(projects.filter((project) => {
     if (project.is_archived !== showArchived) return false
-    if (filterCategoryId && String(project.category?.id) !== filterCategoryId) return false
     if (normalizedSearch && !`${project.title} ${project.description || ''}`.toLocaleLowerCase('pt-BR').includes(normalizedSearch)) return false
     return true
   }))
@@ -2194,12 +2193,12 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
         body: JSON.stringify({
           title,
           description: description || null,
-          category_id: categoryId ? Number(categoryId) : null,
+          project_color: projectColor,
         }),
       })
       setTitle('')
       setDescription('')
-      setCategoryId('')
+      setProjectColor('#6366f1')
       await onTasksChanged()
       setDialogOpen(false)
     } catch (requestError) {
@@ -2236,26 +2235,15 @@ function ProjectsView({ projects, categories, onTasksChanged, onOpenProject, sho
         <input type="search" aria-label="Buscar projetos por nome ou descrição" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Buscar projetos" />
       </label>}
     </div>
-    {showProjectFilters && <div className="project-category-filters" role="group" aria-label="Filtrar projetos por categoria">
-      <button type="button" className={`project-category-filter${filterCategoryId ? '' : ' active'}`} aria-pressed={!filterCategoryId} onClick={() => setFilterCategoryId('')}>Todas</button>
-      {categories.map((category) => <button
-        key={category.id}
-        type="button"
-        className={`project-category-filter${filterCategoryId === String(category.id) ? ' active' : ''}`}
-        style={{ '--category-color': category.color }}
-        aria-pressed={filterCategoryId === String(category.id)}
-        onClick={() => setFilterCategoryId((current) => current === String(category.id) ? '' : String(category.id))}
-      ><span className="project-category-filter-dot" aria-hidden="true" />{category.name}</button>)}
-    </div>}
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
-      ? <p className="content-fade-in">{showProjectFilters && (normalizedSearch || filterCategoryId) ? 'Nenhum projeto encontrado com esses filtros.' : showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
-      : <div key={showArchived ? 'archived' : 'active'} className="project-summary-grid board-view-enter">{visibleProjects.map((project, index) => <ProjectSummaryCard key={project.id} project={project} categories={categories} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} staggerIndex={index} />)}{!showArchived && <button type="button" className="project-summary-create-card stagger-item" style={getStaggerStyle(visibleProjects.length)} onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div>}
+      ? <p className="content-fade-in">{showProjectFilters && normalizedSearch ? 'Nenhum projeto encontrado com esses filtros.' : showArchived ? 'Nenhum projeto arquivado.' : 'Nenhum projeto ativo.'}</p>
+      : <div key={showArchived ? 'archived' : 'active'} className="project-summary-grid board-view-enter">{visibleProjects.map((project, index) => <ProjectSummaryCard key={project.id} project={project} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} staggerIndex={index} />)}{!showArchived && <button type="button" className="project-summary-create-card stagger-item" style={getStaggerStyle(visibleProjects.length)} onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => { if (!creatingProject) setDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={createProject}>
         <label>Nome do projeto<input required maxLength={200} autoFocus disabled={creatingProject} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
         <label>Descrição (opcional)<input disabled={creatingProject} value={description} onChange={(event) => setDescription(event.target.value)} /></label>
-        <label>Categoria (opcional)<select disabled={creatingProject} value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">Sem categoria</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <label>Cor do projeto<input type="color" disabled={creatingProject} value={projectColor} onChange={(event) => setProjectColor(event.target.value)} /></label>
         {error && <p key={error} className="error" role="alert">{error}</p>}
         <button type="submit" disabled={creatingProject} aria-busy={creatingProject}>
           {creatingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Criando projeto...</> : <IconText icon={Check}> Criar projeto</IconText>}
@@ -2308,7 +2296,6 @@ function App() {
   const [projectContexts, setProjectContexts] = useState([])
   const [projectDataLoaded, setProjectDataLoaded] = useState(false)
   const [showArchivedProjects, setShowArchivedProjects] = useState(false)
-  const [groupBy, setGroupBy] = useState('status')
   const [boardSortMode, setBoardSortMode] = useState('manual')
   const [boardScope, setBoardScope] = useState('relevant')
   const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
@@ -2527,7 +2514,7 @@ function App() {
     setBoardStaggerActive(true)
     const timer = window.setTimeout(() => setBoardStaggerActive(false), 500)
     return () => window.clearTimeout(timer)
-  }, [boardProjectId, boardScope, groupBy, page])
+  }, [boardProjectId, boardScope, page])
 
   function getBoardDropDetails(event) {
     const taskId = Number(event.active.id)
@@ -2537,16 +2524,15 @@ function App() {
       task,
       targetId,
       statuses: STATUSES,
-      categories,
       allowSameColumn: boardSortMode === 'manual',
     })
     const target = getBoardDropTarget(targetId, STATUSES)
     const column = historyColumns.find((candidate) => candidate.id === targetId)
     if (!task || !dropResult || !target || !column) return null
-    if (boardSortMode !== 'manual' && !dropResult.statusChanged && !dropResult.categoryChanged) return null
+    if (boardSortMode !== 'manual' && !dropResult.statusChanged) return null
 
     const targetStatusChanged = target.status !== task.status
-    const useVisibleNeighbors = boardSortMode === 'manual' || dropResult.categoryChanged
+    const useVisibleNeighbors = boardSortMode === 'manual'
     const pointerY = getDragPointerY(event)
     const neighbors = useVisibleNeighbors
       ? getBoardDropNeighbors(column.tasks, taskId, pointerY, (id) => (
@@ -2554,9 +2540,7 @@ function App() {
       ))
       : { antes_id: null, depois_id: null }
 
-    const sourceColumn = historyColumns.find((candidate) => (
-      candidate.id === getBoardColumnId(task, groupBy)
-    ))
+    const sourceColumn = historyColumns.find((candidate) => candidate.id === getBoardColumnId(task))
     const currentNeighbors = sourceColumn && getBoardTaskNeighbors(sourceColumn.tasks, taskId)
     const samePlace = sourceColumn?.id === targetId
       && currentNeighbors?.antes_id === neighbors.antes_id
@@ -2628,7 +2612,6 @@ function App() {
           status: target.status,
           antes_id: neighbors.antes_id,
           depois_id: neighbors.depois_id,
-          ...(target.categoryId !== null ? { category_id: target.categoryId } : {}),
         }),
       })
       if (!Array.isArray(result.ids)) {
@@ -2714,7 +2697,7 @@ function App() {
     return dueDate <= today
   }
 
-  function buildStatusColumns(groupTasks, keyPrefix = '') {
+  function buildStatusColumns(groupTasks) {
     return STATUSES.map((status) => {
       const statusTasks = groupTasks.filter((task) => task.status === status)
       const visibleTasks = sortBoardTasks(statusTasks.filter(isTaskVisible), boardSortMode)
@@ -2722,39 +2705,20 @@ function App() {
         ? statusTasks.filter((task) => isCompletedTaskBeforeToday(task, today))
         : []
       const hiddenCount = status === 'Concluído' ? 0 : statusTasks.length - visibleTasks.length
-      const categoryId = keyPrefix ? (Number(keyPrefix.match(/\d+/)?.[0]) || null) : null
-
       return {
-        id: keyPrefix ? `${keyPrefix}status:${status}` : `status:${status}`,
+        id: `status:${status}`,
         title: status,
         tasks: visibleTasks,
         historyTasks,
         hiddenCount,
         statusColor: status === 'A fazer' ? '#64748b' : status === 'Em andamento' ? '#6366f1' : '#22c55e',
         canAddTask: status === 'A fazer',
-        addCategoryId: categoryId,
       }
     })
   }
 
   const statusColumns = buildStatusColumns(boardTasks)
-  const uncategorizedTasks = boardTasks.filter((task) => !task.category)
-  const categoryLanes = [
-    ...categories.map((category) => ({
-      ...category,
-      columns: buildStatusColumns(
-        boardTasks.filter((task) => task.category?.id === category.id),
-        `category:${category.id}:`,
-      ),
-    })),
-    ...(uncategorizedTasks.length ? [{
-      id: 0,
-      name: 'Sem categoria',
-      color: '#64748b',
-      columns: buildStatusColumns(uncategorizedTasks, 'category:0:'),
-    }] : []),
-  ]
-  const historyColumns = [...statusColumns, ...categoryLanes.flatMap((category) => category.columns)]
+  const historyColumns = statusColumns
   const activeHistoryColumn = historyColumns.find((column) => column.id === completedHistoryColumnId)
   const activeSourceColumnId = activeDraggedTask?.sourceColumnId ?? null
   const renderBoardColumn = (column) => <Column
@@ -2776,7 +2740,6 @@ function App() {
     activeSourceColumnId={activeSourceColumnId}
     newTaskContext={{
       projectId: selectedBoardProject?.id ?? null,
-      categoryId: column.addCategoryId ?? selectedBoardProject?.category?.id ?? undefined,
       itemKind: 'task',
       status: 'A fazer',
       source: 'board',
@@ -2905,7 +2868,7 @@ function App() {
       : page === 'capture'
         ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}><HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} /><Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} /><HomeProjectCarousel projects={projects} onOpenProject={openProject} /><CalendarView tasks={tasks} categories={categories} projects={projectContexts} /></main>
         : page === 'projects'
-          ? <ProjectsView key="projects" projects={projectContexts} categories={categories} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
+          ? <ProjectsView key="projects" projects={projectContexts} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
           : <main key="board" className="board-page page-container page-enter" style={pageWillChange}>
           <div className="board-toolbar">
             <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
@@ -2940,12 +2903,6 @@ function App() {
                 <option value="priority">Prioridade</option>
               </select></label>
               {boardSortMode !== 'manual' && <small className="board-order-hint">mude para Manual para reordenar</small>}
-              <button
-                type="button"
-                className={`board-group-toggle${groupBy === 'category' ? ' active' : ''}`}
-                aria-pressed={groupBy === 'category'}
-                onClick={() => setGroupBy((current) => current === 'status' ? 'category' : 'status')}
-              ><IconText icon={ArrowLeftRight}> Agrupar por categoria</IconText></button>
             </div>
           </div>
           <DndContext
@@ -2954,7 +2911,7 @@ function App() {
             onDragStart={(event) => {
               const draggedTask = event.active.data.current
               if (!draggedTask) return
-              const sourceColumnId = getBoardColumnId(draggedTask, groupBy)
+              const sourceColumnId = getBoardColumnId(draggedTask)
               setBoardStaggerActive(false)
               setBoardDropIndicator(null)
               setActiveDraggedTask({
@@ -2970,15 +2927,7 @@ function App() {
               setBoardDropIndicator(null)
             }}
           >
-            {groupBy === 'status'
-              ? <div key={`status-${boardScope}-${boardProjectId}`} className={`board board-view-enter${activeDraggedTask ? ' board-is-dragging' : ''}`}>{statusColumns.map(renderBoardColumn)}</div>
-              : <div key={`category-${boardScope}-${boardProjectId}`} className={`board-category-lanes board-view-enter${activeDraggedTask ? ' board-is-dragging' : ''}`}>{categoryLanes.map((category) => {
-                const visibleCount = category.columns.reduce((total, column) => total + column.tasks.length, 0)
-                return <section className="board-category-lane" key={category.id} style={{ '--category-color': category.color }}>
-                  <h2><span className="board-category-dot" aria-hidden="true" />{category.name} · {visibleCount}</h2>
-                  <div className="board-category-columns">{category.columns.map(renderBoardColumn)}</div>
-                </section>
-              })}</div>}
+            <div key={`status-${boardScope}-${boardProjectId}`} className={`board board-view-enter${activeDraggedTask ? ' board-is-dragging' : ''}`}>{statusColumns.map(renderBoardColumn)}</div>
             <DragOverlay dropAnimation={getDropAnimationConfig(shouldReduceMotion)}>
               {activeDraggedTask && <TaskDragPreview drag={activeDraggedTask} projects={projectContexts} />}
             </DragOverlay>

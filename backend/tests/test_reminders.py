@@ -16,11 +16,11 @@ Base.metadata.create_all(bind=engine)
 client = TestClient(app)
 
 
-def _create_project(title=None, category_id=None):
+def _create_project(title=None, project_color="#6366f1"):
     response = client.post(
         "/api/v1/projects",
         headers=HEADERS,
-        json={"title": title or f"Projeto {uuid4().hex[:8]}", "category_id": category_id},
+        json={"title": title or f"Projeto {uuid4().hex[:8]}", "project_color": project_color},
     )
     assert response.status_code == 201
     return response.json()
@@ -28,7 +28,8 @@ def _create_project(title=None, category_id=None):
 
 def test_default_categories_are_no_longer_seeded_and_projects_work_without_category():
     project = _create_project()
-    assert project["category"] is None
+    assert "category" not in project
+    assert project["project_color"] == "#6366f1"
     client.delete(f"/api/v1/tasks/{project['id']}", headers=HEADERS)
 
 
@@ -131,7 +132,7 @@ def test_converting_between_reminder_and_project_task():
     client.delete(f"/api/v1/tasks/{project['id']}", headers=HEADERS)
 
 
-def test_categories_are_created_from_scratch_and_deleting_one_keeps_the_items():
+def test_categories_are_only_available_to_reminders_and_deleting_one_clears_reminders():
     name = f"Categoria {uuid4().hex[:8]}"
     created = client.post("/api/v1/categories", headers=HEADERS, json={"name": name, "color": "#0D9488"})
     assert created.status_code == 200
@@ -140,17 +141,71 @@ def test_categories_are_created_from_scratch_and_deleting_one_keeps_the_items():
         "/api/v1/categories", headers=HEADERS, json={"name": name.upper(), "color": "#0D9488"}
     ).status_code == 409
 
-    project = _create_project(category_id=category["id"])
-    assert project["category"]["name"] == name
+    project_payload = client.post(
+        "/api/v1/projects",
+        headers=HEADERS,
+        json={"title": f"Projeto sem categoria {uuid4().hex[:6]}", "category_id": category["id"]},
+    )
+    assert project_payload.status_code == 422
+    project = _create_project()
+    project_task_payload = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=HEADERS,
+        json={"title": "Tarefa sem categoria", "category_id": category["id"]},
+    )
+    assert project_task_payload.status_code == 422
+    project_task = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        headers=HEADERS,
+        json={"title": "Tarefa sem categoria"},
+    ).json()["tasks"][0]
+    assert "category_id" not in project_task
+    assert client.patch(
+        f"/api/v1/tasks/{project_task['id']}",
+        headers=HEADERS,
+        json={"category_id": category["id"]},
+    ).status_code == 422
+    assert client.patch(
+        f"/api/v1/tasks/{project['id']}",
+        headers=HEADERS,
+        json={"category_id": category["id"]},
+    ).status_code == 422
+    assert client.patch(
+        f"/api/v1/tasks/{project['id']}",
+        headers=HEADERS,
+        json={"project_color": "#12abef"},
+    ).json()["project_color"] == "#12abef"
+    assert client.patch(
+        f"/api/v1/tasks/{project_task['id']}",
+        headers=HEADERS,
+        json={"project_color": "#12abef"},
+    ).status_code == 422
+
+    reminder = client.post(
+        "/api/v1/tasks",
+        headers=HEADERS,
+        json={
+            "title": f"Lembrete categorizado {uuid4().hex[:6]}",
+            "category_id": category["id"],
+            "due_at": f"{date.today().isoformat()}T10:00:00",
+        },
+    ).json()
+    assert reminder["category"]["name"] == name
+    assert client.patch(
+        f"/api/v1/tasks/{reminder['id']}",
+        headers=HEADERS,
+        json={"project_color": "#12abef"},
+    ).status_code == 422
 
     assert client.delete(f"/api/v1/categories/{category['id']}", headers=HEADERS).status_code == 204
     names = [item["name"] for item in client.get("/api/v1/categories", headers=HEADERS).json()]
     assert name not in names
-    refreshed = next(
-        item for item in client.get("/api/v1/projects", headers=HEADERS).json() if item["id"] == project["id"]
-    )
-    assert refreshed["category"] is None
+    refreshed_reminder = client.get(f"/api/v1/tasks", headers=HEADERS).json()
+    refreshed_reminder = next(item for item in refreshed_reminder if item["id"] == reminder["id"])
+    assert refreshed_reminder["category"] is None
     assert client.delete("/api/v1/categories/999999", headers=HEADERS).status_code == 404
+    client.delete(f"/api/v1/tasks/{reminder['id']}", headers=HEADERS)
+    client.delete(f"/api/v1/tasks/{project_task['id']}", headers=HEADERS)
     client.delete(f"/api/v1/tasks/{project['id']}", headers=HEADERS)
 
 
@@ -214,7 +269,7 @@ def test_capture_confirm_saves_reminders_tasks_and_projects_with_the_right_kind(
     step = next(item for item in tasks if item["title"] == "Primeira etapa" and item["parent_task_id"])
     assert reminder["is_reminder"] is True and reminder["category"] is None
     assert step["is_reminder"] is False and step["due_at"] is None
-    assert step["category"] is not None
+    assert step["category"] is None
 
     client.delete(f"/api/v1/tasks/{reminder['id']}", headers=HEADERS)
     client.delete(f"/api/v1/tasks/{step['id']}", headers=HEADERS)

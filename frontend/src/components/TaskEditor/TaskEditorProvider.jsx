@@ -20,7 +20,6 @@ function findTaskContext(projects, task) {
         project,
         task: {
           ...task,
-          category_id: task.category?.id ?? task.category_id,
           directory_id: projectTask?.directory_id ?? null,
         },
       }
@@ -93,7 +92,6 @@ export default function TaskEditorProvider({
     project: createProject,
     initialValues: {
       ...editorState.initialValues,
-      categoryId: editorState.initialValues.categoryId ?? createProject?.category?.id ?? '',
       directoryId: editorState.draft?.directoryId
         ?? editorState.draft?.directory_id
         ?? editorState.initialValues.directoryId

@@ -141,12 +141,13 @@ def test_move_endpoint_appends_when_no_neighbor_exists(api_client, task_group):
     assert moving.ordem == last.ordem + ORDER_STEP
 
 
-def test_move_endpoint_accepts_optional_category(api_client, task_group):
-    db, _, create_task = task_group
-    category = Category(name=f"Categoria de destino {uuid4().hex}", color="#654321")
-    db.add(category)
+def test_move_endpoint_rejects_category_changes(api_client, task_group):
+    db, original_category, create_task = task_group
+    category_to_assign = Category(name=f"Categoria de destino {uuid4().hex}", color="#654321")
+    db.add(category_to_assign)
     db.commit()
     moving = create_task(TaskStatus.TODO, 1_000_000)
+    original_category_id = moving.category_id
 
     try:
         response = api_client.patch(
@@ -155,16 +156,16 @@ def test_move_endpoint_accepts_optional_category(api_client, task_group):
                 "status": TaskStatus.TODO.value,
                 "antes_id": None,
                 "depois_id": None,
-                "category_id": category.id,
+                "category_id": category_to_assign.id,
             },
         )
 
-        assert response.status_code == 200
+        assert response.status_code == 422
         db.refresh(moving)
-        assert moving.category_id == category.id
+        assert moving.category_id == original_category_id == original_category.id
     finally:
         db.query(Task).filter(Task.id == moving.id).delete(synchronize_session=False)
-        db.delete(category)
+        db.delete(category_to_assign)
         db.commit()
 
 

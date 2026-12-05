@@ -76,6 +76,7 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
     description: draft.description || '',
     is_project: isProject,
     is_reminder: isReminder,
+    project_color: draft.projectColor ?? draft.project_color ?? '#6366f1',
     status: draft.status || initialValues.status || 'A fazer',
     directory_id: draft.directoryId ?? draft.directory_id ?? draft.section?.id ?? initialValues.directoryId ?? null,
     category_id: categoryIsNew && categoryName
@@ -222,7 +223,7 @@ export function editorDraftToCaptureTask(draft, projects = []) {
   const rawCategory = draft.category && typeof draft.category === 'object'
     ? draft.category.name
     : draft.category
-  const category = isEmptyCategoryName(rawCategory) ? null : String(rawCategory).trim()
+  const category = isReminder && !isProject && !isEmptyCategoryName(rawCategory) ? String(rawCategory).trim() : null
   const categoryColor = category && draft.category && typeof draft.category === 'object'
     && (draft.category.type === 'new' || draft.category.isNew || draft.category.is_new)
     ? draft.category.color || '#4F46E5'
@@ -266,6 +267,7 @@ export function editorDraftToCaptureTask(draft, projects = []) {
     item_type: isProject ? 'project' : isReminder ? 'reminder' : 'task',
     is_project: isProject,
     is_reminder: isReminder,
+    project_color: isProject ? (draft.projectColor || '#6366f1') : null,
     project_name: resolvedProjectName,
     directory_name: isProject || isReminder ? null : (directory?.name || draft.sectionName || null),
     priority: draft.priority,

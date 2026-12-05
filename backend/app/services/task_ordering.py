@@ -2,7 +2,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from backend.app.models.models import Category, Task, TaskStatus
+from backend.app.models.models import Task, TaskStatus
 
 ORDER_STEP = 1000.0
 MIN_ORDER_GAP = 0.0001
@@ -46,12 +46,11 @@ def _column_neighbors(
     task_id: int,
     antes_id: int | None,
     depois_id: int | None,
-    category_id: int | None,
 ) -> tuple[Task | None, Task | None]:
     eligible = {
         task.id: task
         for task in column
-        if task.id != task_id and (category_id is None or task.category_id == category_id)
+        if task.id != task_id
     }
     return eligible.get(antes_id), eligible.get(depois_id)
 
@@ -63,13 +62,11 @@ def _recover_missing_neighbor(
     after: Task | None,
     antes_id: int | None,
     depois_id: int | None,
-    category_id: int | None,
 ) -> tuple[Task | None, Task | None]:
     eligible = [
         candidate
         for candidate in column
         if candidate.id != task_id
-        and (category_id is None or candidate.category_id == category_id)
     ]
     if before and not after and depois_id is not None:
         after = next((candidate for candidate in eligible if candidate.ordem > before.ordem), None)
@@ -96,15 +93,9 @@ def move_task(
     status: TaskStatus,
     antes_id: int | None,
     depois_id: int | None,
-    category_id: int | None = None,
 ) -> list[int]:
-    if category_id is not None and not db.get(Category, category_id):
-        raise ValueError("Categoria não encontrada")
-
     previous_status = task.status
     task.status = status
-    if category_id is not None:
-        task.category_id = category_id
     if status == TaskStatus.DONE:
         if previous_status != TaskStatus.DONE:
             task.completed_at = datetime.utcnow()
@@ -113,7 +104,7 @@ def move_task(
 
     db.flush()
     column = task_column(db, status)
-    before, after = _column_neighbors(column, task.id, antes_id, depois_id, category_id)
+    before, after = _column_neighbors(column, task.id, antes_id, depois_id)
     before, after = _recover_missing_neighbor(
         column,
         task.id,
@@ -121,7 +112,6 @@ def move_task(
         after,
         antes_id,
         depois_id,
-        category_id,
     )
 
     if before and after and before.ordem >= after.ordem:
@@ -133,7 +123,7 @@ def move_task(
             _renumber_column(column, task.id)
             db.flush()
             column = task_column(db, status)
-            before, after = _column_neighbors(column, task.id, antes_id, depois_id, category_id)
+            before, after = _column_neighbors(column, task.id, antes_id, depois_id)
             before, after = _recover_missing_neighbor(
                 column,
                 task.id,
@@ -141,7 +131,6 @@ def move_task(
                 after,
                 antes_id,
                 depois_id,
-                category_id,
             )
         task.ordem = calculate_position(before.ordem, after.ordem)
     elif before:

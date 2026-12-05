@@ -35,7 +35,6 @@ async def preview_capture(payload: CaptureRequest, db: Session = Depends(get_db)
     projects = (
         db.query(Task)
         .options(
-            selectinload(Task.category),
             selectinload(Task.project_tasks),
             selectinload(Task.directories).selectinload(ProjectDirectory.tasks),
         )
@@ -56,7 +55,6 @@ async def preview_capture(payload: CaptureRequest, db: Session = Depends(get_db)
                     open_titles.append(dir_task.title)
         context_item = {
             "name": project.title,
-            "category": project.category.name if project.category else "Sem categoria",
             "directories": [directory.name for directory in project.directories],
         }
         if project.description and project.description.strip():
@@ -76,7 +74,10 @@ async def preview_capture(payload: CaptureRequest, db: Session = Depends(get_db)
         default_reminder_due=now_local,
     )
     for task in response.tasks:
-        if task.category and task.category != "Sem categoria":
+        if not task.is_reminder:
+            task.category = None
+            task.category_color = None
+        elif task.category and task.category != "Sem categoria":
             matched_cat = match_category(task.category, existing_names)
             task.category = matched_cat
             if matched_cat in existing_names:
@@ -132,11 +133,10 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
         if preview.is_project:
             try:
                 with db.begin_nested():
-                    category = get_category(preview.category, preview.category_color)
                     project = Task(
                         title=preview.title,
                         description=description_for(preview),
-                        category_id=category.id if category else None,
+                        project_color=preview.project_color or "#6366f1",
                         is_project=True,
                         is_reminder=False,
                         priority=TaskPriority(preview.priority),
@@ -223,7 +223,8 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                     )
 
             with db.begin_nested():
-                category = get_category(preview.category, preview.category_color)
+                is_reminder = project is None
+                category = get_category(preview.category, preview.category_color) if is_reminder else None
                 if canonical_dir_name and not directory:
                     directory = ProjectDirectory(project_id=project.id, name=canonical_dir_name)
                     db.add(directory)
@@ -231,21 +232,15 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                     created_directory = directory
                 else:
                     created_directory = None
-                is_reminder = project is None
                 effective_due_at = preview.due_at
                 if is_reminder and effective_due_at is None:
                     effective_due_at = datetime.now(ZoneInfo(settings.tz)).replace(
                         hour=0, minute=0, second=0, microsecond=0
                     )
-                resolved_cat_id = (
-                    category.id
-                    if category
-                    else (project.category_id if project else None)
-                )
                 task = Task(
                     title=preview.title,
                     description=description_for(preview),
-                    category_id=resolved_cat_id,
+                    category_id=category.id if category else None,
                     is_project=False,
                     is_reminder=is_reminder,
                     priority=TaskPriority(preview.priority),

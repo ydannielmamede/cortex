@@ -291,10 +291,10 @@ function AnimatedCount({ value }) {
   return <span ref={elementRef}>{shouldReduceMotion ? value.toLocaleString('pt-BR') : '0'}</span>
 }
 
-function CalendarAnimatedFrame({ view, periodKey, direction = 1, children }) {
+function CalendarAnimatedFrame({ view, periodKey, direction = 1, className = '', children }) {
   const willChangeStyle = useTemporaryWillChange(periodKey, '--duracao-media', 250)
   return <div
-    className={`calendar ${view} calendar-frame-enter`}
+    className={`calendar ${view}${className ? ` ${className}` : ''} calendar-frame-enter`}
     style={{ '--calendar-dir': direction, ...willChangeStyle }}
   >
     {children}
@@ -1077,30 +1077,49 @@ function CalendarDragPreview({ drag }) {
   </article>
 }
 
-function UndatedTasksPanel({ tasks, projects, onOpen, draggingEventId, canRemoveDeadline }) {
+const MOBILE_WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
+
+function UndatedTasksPanel({ tasks, projects, onOpen, draggingEventId, canRemoveDeadline, isMobile = false }) {
+  const [mobileExpanded, setMobileExpanded] = useState(false)
   const { isOver, setNodeRef } = useDroppable({
     id: 'calendar-undated-tasks',
     data: { type: 'undated-tasks' },
   })
+  const showBody = !isMobile || mobileExpanded || canRemoveDeadline
 
   return <aside
     ref={setNodeRef}
-    className={`undated-tasks-panel${canRemoveDeadline ? ' drop-target-active' : ''}${canRemoveDeadline && isOver ? ' drop-target-over' : ''}`}
+    className={`undated-tasks-panel${canRemoveDeadline ? ' drop-target-active' : ''}${canRemoveDeadline && isOver ? ' drop-target-over' : ''}${isMobile ? ' is-mobile-collapsible' : ''}`}
     aria-label="Tarefas sem data"
   >
-    <div className="undated-tasks-heading">
-      <h2>Sem data</h2>
-      <span>{tasks.length}</span>
-    </div>
-    <p>{canRemoveDeadline ? 'Solte aqui para remover o prazo.' : 'Arraste uma tarefa para o dia desejado.'}</p>
-    {tasks.length === 0
-      ? <p className="undated-tasks-empty">Nenhuma tarefa sem prazo.</p>
-      : <div className="undated-tasks-list">{tasks.map((task, index) => <div key={task.id} className="stagger-item" style={getStaggerStyle(index)}><UndatedTaskItem
-        task={task}
-        projects={projects}
-        onOpen={onOpen}
-        isDragging={draggingEventId === `undated-task-${task.id}`}
-      /></div>)}</div>}
+    {isMobile
+      ? <button
+        type="button"
+        className="undated-tasks-toggle"
+        aria-expanded={showBody}
+        onClick={() => setMobileExpanded((open) => !open)}
+      >
+        <span className="undated-tasks-heading">
+          <h2>Sem data</h2>
+          <span>{tasks.length}</span>
+        </span>
+        <ChevronDown className={`ui-icon disclosure-arrow${showBody ? ' expanded' : ''}`} aria-hidden="true" />
+      </button>
+      : <div className="undated-tasks-heading">
+        <h2>Sem data</h2>
+        <span>{tasks.length}</span>
+      </div>}
+    {showBody && <>
+      <p>{canRemoveDeadline ? 'Solte aqui para remover o prazo.' : isMobile ? 'Toque em uma tarefa para definir um prazo.' : 'Arraste uma tarefa para o dia desejado.'}</p>
+      {tasks.length === 0
+        ? <p className="undated-tasks-empty">Nenhuma tarefa sem prazo.</p>
+        : <div className="undated-tasks-list">{tasks.map((task, index) => <div key={task.id} className="stagger-item" style={getStaggerStyle(index)}><UndatedTaskItem
+          task={task}
+          projects={projects}
+          onOpen={onOpen}
+          isDragging={draggingEventId === `undated-task-${task.id}`}
+        /></div>)}</div>}
+    </>}
   </aside>
 }
 
@@ -1108,8 +1127,10 @@ function CalendarView({ tasks, categories, projects }) {
   const { openTask, openNewTask } = useTaskEditor()
   const { saveTask } = useTaskActions()
   const shouldReduceMotion = usePrefersReducedMotion()
+  const isMobile = useIsMobileViewport()
   const [month, setMonth] = useState(new Date())
   const [view, setView] = useState('month')
+  const [selectedDayKey, setSelectedDayKey] = useState(() => format(new Date(), 'yyyy-MM-dd'))
   const [occurrences, setOccurrences] = useState([])
   const [draggingEventId, setDraggingEventId] = useState(null)
   const [activeCalendarDrag, setActiveCalendarDrag] = useState(null)
@@ -1169,16 +1190,29 @@ function CalendarView({ tasks, categories, projects }) {
 
   function movePeriod(direction) {
     navigationDirection.current = direction
-    setMonth((current) => view === 'month'
-      ? addMonths(current, direction)
+    const nextMonth = view === 'month'
+      ? addMonths(month, direction)
       : view === 'week'
-        ? addWeeks(current, direction)
-        : addDays(current, direction))
+        ? addWeeks(month, direction)
+        : addDays(month, direction)
+    setMonth(nextMonth)
+    if (view === 'month') {
+      const todayDate = new Date()
+      setSelectedDayKey(isSameMonth(nextMonth, todayDate)
+        ? format(todayDate, 'yyyy-MM-dd')
+        : format(startOfMonth(nextMonth), 'yyyy-MM-dd'))
+    }
   }
 
   const formattedMonth = format(month, 'MMMM yyyy', { locale: ptBR })
   const periodTitle = formattedMonth.charAt(0).toLocaleUpperCase('pt-BR') + formattedMonth.slice(1)
   const today = format(new Date(), 'yyyy-MM-dd')
+  const isCompactMobileMonth = isMobile && view === 'month'
+  const isMobileAgenda = isMobile && (view === 'week' || view === 'day')
+  const selectedDayDate = new Date(`${selectedDayKey}T12:00:00`)
+  const selectedDayOccurrences = occurrences.filter((item) => item.occurrence_date === selectedDayKey)
+  const formattedSelectedDay = format(selectedDayDate, "EEEE, d 'de' MMMM", { locale: ptBR })
+  const selectedDayLabel = formattedSelectedDay.charAt(0).toLocaleUpperCase('pt-BR') + formattedSelectedDay.slice(1)
   const undatedTasks = tasks
     .filter((task) => !task.is_project && !task.due_at && task.status !== 'Concluído')
     .sort((left, right) => left.title.localeCompare(right.title, 'pt-BR'))
@@ -1266,14 +1300,30 @@ function CalendarView({ tasks, categories, projects }) {
   }
 
   return <section className="home-calendar"><div className="board-toolbar"><h1><IconText icon={CalendarDays}> Calendário</IconText></h1><h2 className="calendar-period-title">{periodTitle}</h2><div className="calendar-controls">
-      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
-      <button type="button" className="calendar-today-button" onClick={() => { navigationDirection.current = 0; setMonth(new Date()) }}>Hoje</button>
-      <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período"><ChevronRight className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
-      <select aria-label="Visualização do calendário" value={view} onChange={(event) => { navigationDirection.current = 1; setView(event.target.value) }}>
-        <option value="day">Dia</option>
-        <option value="week">Semana</option>
-        <option value="month">Mês</option>
-      </select>
+      <div className="calendar-nav-group">
+        <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
+        <button type="button" className="calendar-today-button" onClick={() => { navigationDirection.current = 0; setMonth(new Date()); setSelectedDayKey(today) }}>Hoje</button>
+        <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período"><ChevronRight className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
+      </div>
+      {isMobile
+        ? <div className="calendar-view-segments" role="group" aria-label="Visualização do calendário">
+          {[
+            { value: 'month', label: 'Mês' },
+            { value: 'week', label: 'Semana' },
+            { value: 'day', label: 'Dia' },
+          ].map((option) => <button
+            key={option.value}
+            type="button"
+            className={view === option.value ? 'active' : ''}
+            aria-pressed={view === option.value}
+            onClick={() => { navigationDirection.current = 1; setView(option.value) }}
+          >{option.label}</button>)}
+        </div>
+        : <select aria-label="Visualização do calendário" value={view} onChange={(event) => { navigationDirection.current = 1; setView(event.target.value) }}>
+          <option value="day">Dia</option>
+          <option value="week">Semana</option>
+          <option value="month">Mês</option>
+        </select>}
     </div></div>
     <DndContext
       sensors={sensors}
@@ -1299,49 +1349,138 @@ function CalendarView({ tasks, categories, projects }) {
       }}
     >
     <div className="calendar-workspace">
-    <div className="calendar-grid-panel"><div className="calendar-transition-container">
-    <CalendarAnimatedFrame key={`${view}-${format(start, 'yyyy-MM-dd')}`} periodKey={`${view}-${format(start, 'yyyy-MM-dd')}`} direction={navigationDirection.current} view={view}>{days.map((day) => {
-      const dayKey = format(day, 'yyyy-MM-dd')
-      const isToday = dayKey === today
-      return <CalendarDayCell
-        key={dayKey}
-        dayKey={dayKey}
-        className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}`}
-        label={`${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}. Clique para criar uma tarefa ou solte aqui para remarcar.`}
-        ariaCurrent={isToday ? 'date' : undefined}
-        onClick={() => {
-          if (suppressDayClickRef.current) return
-          openTaskForm(day)
-        }}
-        onKeyDown={(event) => {
-          if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
-            event.preventDefault()
+    <div className={`calendar-grid-panel${isCompactMobileMonth ? ' is-compact-mobile' : ''}${isMobileAgenda ? ' is-agenda-mobile' : ''}`}>
+      {isCompactMobileMonth && <div className="calendar-weekday-header" aria-hidden="true">
+        {MOBILE_WEEKDAY_LABELS.map((label) => <span key={label}>{label}</span>)}
+      </div>}
+      <div className="calendar-transition-container">
+      <CalendarAnimatedFrame
+        key={`${view}-${format(start, 'yyyy-MM-dd')}`}
+        periodKey={`${view}-${format(start, 'yyyy-MM-dd')}`}
+        direction={navigationDirection.current}
+        view={view}
+        className={isCompactMobileMonth ? 'calendar-mobile-compact' : isMobileAgenda ? 'calendar-mobile-agenda' : ''}
+      >{days.map((day) => {
+        const dayKey = format(day, 'yyyy-MM-dd')
+        const isToday = dayKey === today
+        const isSelected = isCompactMobileMonth && dayKey === selectedDayKey
+        const dayOccurrences = occurrences.filter((item) => item.occurrence_date === dayKey)
+        const weekdayShort = format(day, 'EEEE', { locale: ptBR }).slice(0, 3).replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))
+        return <CalendarDayCell
+          key={dayKey}
+          dayKey={dayKey}
+          className={`calendar-day${!isSameMonth(day, month) ? ' muted' : ''}${isToday ? ' today' : ''}${isSelected ? ' selected' : ''}${isMobileAgenda && dayOccurrences.length === 0 ? ' is-empty-agenda-day' : ''}`}
+          label={isCompactMobileMonth
+            ? `${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}${dayOccurrences.length ? `. ${dayOccurrences.length} tarefa${dayOccurrences.length > 1 ? 's' : ''}` : ''}. Toque para ver as tarefas deste dia.`
+            : `${format(day, 'EEEE, d MMMM yyyy', { locale: ptBR })}. Clique para criar uma tarefa ou solte aqui para remarcar.`}
+          ariaCurrent={isToday ? 'date' : undefined}
+          onClick={() => {
+            if (suppressDayClickRef.current) return
+            if (isCompactMobileMonth) {
+              setSelectedDayKey(dayKey)
+              return
+            }
             openTaskForm(day)
-          }
-        }}
-      >
-        <h3>{`${format(day, 'EEEE', { locale: ptBR }).slice(0, 3).replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))} ${format(day, 'd')}`}{isToday && <span className="today-label">Hoje</span>}</h3>
-        {occurrences.filter((item) => item.occurrence_date === dayKey).map((item) => {
-          const task = tasks.find((candidate) => candidate.id === item.task_id)
-          const color = task?.category?.color || '#64748b'
-          return <CalendarTaskEvent
-            key={item.id}
-            item={item}
-            task={task}
-            color={color}
-            onOpen={openTask}
-            isDragging={draggingEventId === item.id}
-          />
-        })}
-      </CalendarDayCell>
-    })}</CalendarAnimatedFrame>
-    </div></div>
+          }}
+          onKeyDown={(event) => {
+            if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+              event.preventDefault()
+              if (isCompactMobileMonth) {
+                setSelectedDayKey(dayKey)
+                return
+              }
+              openTaskForm(day)
+            }
+          }}
+        >
+          {isCompactMobileMonth
+            ? <>
+              <span className="calendar-compact-day-number">{format(day, 'd')}</span>
+              {isToday && <span className="calendar-compact-today-tag">Hoje</span>}
+              {dayOccurrences.length > 0 && <div className="calendar-day-dots" aria-hidden="true">
+                {dayOccurrences.slice(0, 3).map((item) => {
+                  const task = tasks.find((candidate) => candidate.id === item.task_id)
+                  const color = task?.category?.color || '#64748b'
+                  return <span
+                    key={item.id}
+                    className={`calendar-day-dot${item.completed ? ' completed' : ''}`}
+                    style={{ '--event-color': color }}
+                  />
+                })}
+                {dayOccurrences.length > 3 && <span className="calendar-day-dot-more">+{dayOccurrences.length - 3}</span>}
+              </div>}
+            </>
+            : <>
+              <div className="calendar-day-heading">
+                <h3>{`${weekdayShort} ${format(day, 'd')}`}{isToday && <span className="today-label">Hoje</span>}</h3>
+                {isMobileAgenda && <button
+                  type="button"
+                  className="calendar-day-add-button"
+                  aria-label={`Nova tarefa em ${format(day, 'd MMMM', { locale: ptBR })}`}
+                  onClick={(event) => {
+                    event.stopPropagation()
+                    openTaskForm(day)
+                  }}
+                ><Plus className="ui-icon" aria-hidden="true" /></button>}
+              </div>
+              {dayOccurrences.map((item) => {
+                const task = tasks.find((candidate) => candidate.id === item.task_id)
+                const color = task?.category?.color || '#64748b'
+                return <CalendarTaskEvent
+                  key={item.id}
+                  item={item}
+                  task={task}
+                  color={color}
+                  onOpen={openTask}
+                  isDragging={draggingEventId === item.id}
+                />
+              })}
+            </>}
+        </CalendarDayCell>
+      })}</CalendarAnimatedFrame>
+      </div>
+      {isCompactMobileMonth && <div className="calendar-selected-day-panel" aria-live="polite">
+        <div className="calendar-selected-day-header">
+          <div className="calendar-selected-day-title">
+            <h3>{selectedDayLabel}</h3>
+            {selectedDayKey === today && <span className="today-label">Hoje</span>}
+          </div>
+          <button type="button" className="calendar-selected-day-add" onClick={() => openTaskForm(selectedDayDate)}>
+            <IconText icon={Plus}> Nova tarefa</IconText>
+          </button>
+        </div>
+        {selectedDayOccurrences.length === 0
+          ? <p className="calendar-selected-day-empty">Nenhuma tarefa para este dia.</p>
+          : <div className="calendar-selected-day-list">
+            {selectedDayOccurrences.map((item) => {
+              const task = tasks.find((candidate) => candidate.id === item.task_id)
+              const color = task?.category?.color || '#64748b'
+              return <button
+                key={item.id}
+                type="button"
+                className={`calendar-selected-day-item${item.completed ? ' completed' : ''}`}
+                style={{ '--event-color': color }}
+                disabled={!task}
+                onClick={() => { if (task) openTask(task.id) }}
+              >
+                <span className="calendar-selected-day-item-main">
+                  <strong>{item.title}{item.completed ? ' ✓' : ''}</strong>
+                  {(item.time || task?.category?.name) && <small>
+                    {[item.time, task?.category?.name].filter(Boolean).join(' · ')}
+                  </small>}
+                </span>
+              </button>
+            })}
+          </div>}
+      </div>}
+    </div>
     <UndatedTasksPanel
       tasks={undatedTasks}
       projects={projects}
       onOpen={openTask}
       draggingEventId={draggingEventId}
       canRemoveDeadline={canRemoveCalendarDeadline}
+      isMobile={isMobile}
     />
     </div>
     <DragOverlay dropAnimation={getDropAnimationConfig(shouldReduceMotion)}>

@@ -1759,23 +1759,48 @@ const PROJECT_COLOR_PRESETS = [
 ]
 
 function ProjectColorPicker({ value, onChange, disabled = false }) {
+  const normalizedValue = (value || '#6366f1').toLowerCase()
+  const isCustomColor = !PROJECT_COLOR_PRESETS.includes(normalizedValue)
   return <div className="project-color-picker">
-    <span className="project-color-picker-label">Cor do projeto</span>
+    <div className="project-color-picker-header">
+      <span className="project-color-picker-label">Cor do projeto</span>
+      <span className="project-color-hex">{normalizedValue.toUpperCase()}</span>
+    </div>
     <div className="project-color-swatches" role="group" aria-label="Cores sugeridas para o projeto">
-      {PROJECT_COLOR_PRESETS.map((color) => <button
-        key={color}
-        type="button"
-        disabled={disabled}
-        className={`project-color-swatch${value?.toLowerCase() === color ? ' active' : ''}`}
-        style={{ '--swatch-color': color }}
-        aria-label={`Escolher cor ${color}`}
-        aria-pressed={value?.toLowerCase() === color}
-        onClick={() => onChange(color)}
-      />)}
-      <label className="project-color-custom" title="Escolher outra cor">
+      {PROJECT_COLOR_PRESETS.map((color) => {
+        const isSelected = normalizedValue === color
+        return <button
+          key={color}
+          type="button"
+          disabled={disabled}
+          className={`project-color-swatch${isSelected ? ' active' : ''}`}
+          style={{ '--swatch-color': color }}
+          aria-label={`Escolher cor ${color}`}
+          aria-pressed={isSelected}
+          onClick={() => onChange(color)}
+        >
+          {isSelected && <Check className="ui-icon" aria-hidden="true" />}
+        </button>
+      })}
+      <label className={`project-color-custom${isCustomColor ? ' active' : ''}`} title="Escolher cor personalizada">
         <input type="color" disabled={disabled} value={value || '#6366f1'} onChange={(event) => onChange(event.target.value)} aria-label="Escolher cor personalizada" />
+        <Plus className="ui-icon" aria-hidden="true" />
       </label>
     </div>
+  </div>
+}
+
+function ProjectCardPreview({ title, description, color }) {
+  const trimmedTitle = title.trim()
+  const trimmedDescription = description.trim()
+  return <div className="project-form-preview" style={{ '--category-color': color || '#6366f1' }} aria-hidden="true">
+    <span className="project-summary-category-icon">
+      <Folder className="ui-icon" />
+    </span>
+    <span className="project-form-preview-text">
+      <strong className={trimmedTitle ? '' : 'is-placeholder'}>{trimmedTitle || 'Nome do projeto'}</strong>
+      <small>{trimmedDescription || 'Prévia do cartão na grade de projetos'}</small>
+    </span>
   </div>
 }
 
@@ -2020,11 +2045,14 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDelete
     </div>
     <Dialog open={editDialogOpen} title={`Editar projeto: ${project.title}`} onClose={() => setEditDialogOpen(false)}>
       <form className="project-dialog-form" onSubmit={handleSaveProject}>
+        <ProjectCardPreview title={projectTitle} description={projectDescription} color={projectColor} />
         <label>Nome do projeto<input required maxLength={200} autoFocus value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} /></label>
-        <label>Descrição (opcional)<input value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} /></label>
+        <label>Descrição (opcional)<textarea rows={2} className="project-description-input" value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} placeholder="Resumo curto do objetivo" /></label>
         <ProjectColorPicker value={projectColor} onChange={setProjectColor} />
         {actionError && <p className="error">{actionError}</p>}
-        <button type="submit" disabled={savingAction}><IconText icon={Check}>{savingAction ? ' Salvando…' : ' Salvar alterações'}</IconText></button>
+        <div className="project-dialog-footer">
+          <button type="submit" disabled={savingAction}><IconText icon={Check}>{savingAction ? ' Salvando…' : ' Salvar alterações'}</IconText></button>
+        </div>
       </form>
     </Dialog>
   </article>
@@ -2326,13 +2354,16 @@ function ProjectsView({ projects, onTasksChanged, onOpenProject, showArchived, o
       : <div key={showArchived ? 'archived' : 'active'} className="project-summary-grid board-view-enter">{visibleProjects.map((project, index) => <ProjectSummaryCard key={project.id} project={project} onOpenProject={onOpenProject} onArchiveProject={archiveProject} onDeleteProject={deleteProject} onTasksChanged={onTasksChanged} staggerIndex={index} />)}{!showArchived && <button type="button" className="project-summary-create-card stagger-item" style={getStaggerStyle(visibleProjects.length)} onClick={openCreateProject}><Plus className="ui-icon" aria-hidden="true" /><span>Novo projeto</span></button>}</div>}
     <Dialog open={dialogOpen} title="Criar novo projeto" onClose={() => { if (!creatingProject) setDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={createProject}>
-        <label>Nome do projeto<input required maxLength={200} autoFocus disabled={creatingProject} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Trabalhar no projeto X" /></label>
-        <label>Descrição (opcional)<input disabled={creatingProject} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Resumo curto do objetivo" /></label>
+        <ProjectCardPreview title={title} description={description} color={projectColor} />
+        <label>Nome do projeto<input required maxLength={200} autoFocus disabled={creatingProject} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Ex.: Aprender Python" /></label>
+        <label>Descrição (opcional)<textarea rows={2} className="project-description-input" disabled={creatingProject} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Resumo curto do objetivo" /></label>
         <ProjectColorPicker value={projectColor} onChange={setProjectColor} disabled={creatingProject} />
         {error && <p key={error} className="error" role="alert">{error}</p>}
-        <button type="submit" disabled={creatingProject} aria-busy={creatingProject}>
-          {creatingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Criando projeto...</> : <IconText icon={Check}> Criar projeto</IconText>}
-        </button>
+        <div className="project-dialog-footer">
+          <button type="submit" disabled={creatingProject} aria-busy={creatingProject}>
+            {creatingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Criando projeto...</> : <IconText icon={Check}> Criar projeto</IconText>}
+          </button>
+        </div>
       </form>
     </Dialog>
   </main>

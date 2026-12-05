@@ -2895,7 +2895,7 @@ function App() {
                 </div>
               </div>
               <label className="board-project-filter">Projeto<select value={boardProjectId} onChange={(event) => setBoardProjectId(event.target.value)}>
-                <option value="">Todos os projetos</option>
+                <option value="">Lembrete</option>
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
               </select></label>
               <label className="board-order-filter">Ordenar<select

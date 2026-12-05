@@ -57,18 +57,35 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
   }
 }
 
+function normalizeLookupKey(value = '') {
+  return String(value)
+    .trim()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[-_/]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .toLocaleLowerCase('pt-BR')
+}
+
 export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   const categoryName = task.category?.trim() || ''
-  const category = categories.find((item) => item.name.toLocaleLowerCase('pt-BR') === categoryName.toLocaleLowerCase('pt-BR'))
+  const categoryKey = normalizeLookupKey(categoryName)
+  const category = categories.find((item) => normalizeLookupKey(item.name) === categoryKey)
   const projectName = task.project_name?.trim() || ''
-  const project = projects.find((item) => (
-    !item.is_archived
-      && item.title.toLocaleLowerCase('pt-BR') === projectName.toLocaleLowerCase('pt-BR')
-  ))
+  const projectKey = normalizeLookupKey(projectName).replace(/^projetos?\s+/, '')
+  const project = projects.find((item) => {
+    if (item.is_archived) return false
+    const itemRaw = normalizeLookupKey(item.title)
+    const itemCore = itemRaw.replace(/^projetos?\s+/, '')
+    return Boolean(projectName) && (itemRaw === normalizeLookupKey(projectName) || itemCore === projectKey)
+  })
   const directoryName = task.directory_name?.trim() || ''
-  const directory = project?.directories.find((item) => (
-    item.name.toLocaleLowerCase('pt-BR') === directoryName.toLocaleLowerCase('pt-BR')
-  ))
+  const directoryKey = normalizeLookupKey(directoryName).replace(/^(?:secao|secoes|diretorio|diretorios|pasta|pastas)\s+/, '')
+  const directory = project?.directories.find((item) => {
+    const itemRaw = normalizeLookupKey(item.name)
+    const itemCore = itemRaw.replace(/^(?:secao|secoes|diretorio|diretorios|pasta|pastas)\s+/, '')
+    return Boolean(directoryName) && (itemRaw === normalizeLookupKey(directoryName) || itemCore === directoryKey)
+  })
   const dueAt = task.is_project ? null : task.due_at
   const dueDate = dueAt ? String(dueAt).slice(0, 10) : ''
   const parsedDueTime = dueAt && String(dueAt).length > 15 ? String(dueAt).slice(11, 16) : ''
@@ -100,7 +117,8 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   if (task.estimated_minutes > 0) suggestedFields.push('estimate')
   if (task.subtasks?.length) suggestedFields.push('subtasks')
   if (task.status && task.status !== 'A fazer') suggestedFields.push('status')
-  if (directory) suggestedFields.push('section')
+  if (project || projectName) suggestedFields.push('project')
+  if (directory || directoryName) suggestedFields.push('section')
   if (recurrence) suggestedFields.push('recurrence')
 
   return {
@@ -118,8 +136,10 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     subtasks: task.is_project ? [] : task.subtasks || [],
     projectId: project?.id ?? null,
     projectName: project?.title || projectName,
+    projectIsNew: Boolean(!task.is_project && projectName && !project),
     directoryId: directory?.id ?? null,
     sectionName: directory?.name || directoryName,
+    sectionIsNew: Boolean(!task.is_project && directoryName && !directory),
     invalidDateExpression,
     invalidDateWarning: invalidDateExpression ? 'Data não entendida; defina manualmente.' : '',
     recurrence: recurrence ? {

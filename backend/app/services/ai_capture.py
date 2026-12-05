@@ -16,6 +16,7 @@ from backend.app.schemas.capture import (
     TaskPreview,
 )
 from backend.app.services.capture_dates import resolve_task_dates
+from backend.app.services.project_matcher import reconcile_project_hierarchy
 
 
 class AICaptureError(Exception):
@@ -337,10 +338,12 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "\"interval\": inteiro, \"weekdays\": dias ISO 1=segunda a 7=domingo, "
         "\"day_of_month\": inteiro 1-31 ou null, \"end_date\": data ISO ou null}. "
         "Use recurrence para toda repetição explícita, sem gerar tarefas duplicadas por ocorrência. "
-        "Se o texto pedir tarefas dentro de um projeto/diretório, preencha project_name e, quando "
-        "aplicável, directory_name em cada tarefa. Se pedir para criar um diretório sem detalhar "
-        "tarefas, devolva-o em directories. Sugestões são apenas prévias e serão salvas após confirmação. "
-        "Use o nome exato de projetos existentes quando possível. "
+        "Se o texto pedir tarefas dentro de um projeto/diretório ou se uma tarefa tiver relação "
+        "temática clara com um projeto existente (usando name, category, description, directories "
+        "e sample_tasks como pistas, mesmo sem citar a palavra 'projeto'), preencha project_name "
+        "e, quando aplicável, directory_name em cada tarefa. Se pedir para criar um diretório sem "
+        "detalhar tarefas, devolva-o em directories. Sugestões são apenas prévias e serão salvas "
+        "após confirmação. Use o nome exato de projetos e diretórios existentes quando possível. "
         "priority: baixa, média ou alta. Use média como padrão. Use alta somente quando o texto "
         "indicar urgência explicitamente ou um prazo muito curto de forma explícita (por exemplo, "
         "para hoje, agora ou até amanhã). Não deduza urgência apenas do tipo de tarefa ou da existência "
@@ -357,11 +360,22 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "Para objetivos amplos de trabalho em projeto sem passos concretos (por exemplo, "
         "'trabalhar no projeto X'), devolva uma única tarefa com is_project=true, sem prazo "
         "e sem subtarefas. Não invente etapas nem datas. "
+        "Quando o texto descrever uma iniciativa maior com múltiplas entregas independentes "
+        "(por exemplo, 'Reforma do quarto: pesquisar tinta, comprar luminária e chamar eletricista') "
+        "ou pedir um novo projeto já com tarefas/seções, devolva um item com is_project=true "
+        "(sem prazo e sem subtarefas) para o projeto e devolva cada entrega informada como tarefa "
+        "separada (is_project=false) com project_name igual ao título desse projeto, sem inventar "
+        "tarefas extras. Quando essas entregas estiverem agrupadas por frentes, áreas ou fases "
+        "(por exemplo, 'Backend / Frontend', 'Documentos / Reservas') ou quando o texto pedir "
+        "seções, preencha directory_name com o nome curto da seção em cada tarefa correspondente; "
+        "não crie seções artificiais quando não houver agrupamento claro. "
         "Se o pedido de projeto também incluir uma ação recorrente concreta, mantenha essa ação "
         "como tarefa separada com recurrence estruturada; não a absorva apenas na descrição ou nas "
         "subtarefas do projeto. "
-        "Só use is_project=true para objetivo amplo ou quando o texto pedir explicitamente um projeto; "
-        "uma ação ou evento com prazo e checklist é tarefa normal, não projeto. "
+        "Só use is_project=true para objetivo amplo, iniciativa com múltiplas entregas independentes "
+        "ou quando o texto pedir explicitamente um projeto; uma ação pontual ou evento com prazo e "
+        "checklist rápido (por exemplo, lista de compras ou passos curtos de um mesmo envio) é "
+        "tarefa normal com subtasks, não projeto. "
         "Mantenha horários exatos informados dentro de date_reference.expression. Manhã, tarde e "
         "noite não indicam hora exata; preserve o período na descrição, sem inventar horário. "
         "Interprete datas relativas usando a data e o dia da semana informados acima. Um dia da "
@@ -439,4 +453,5 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         raise AICaptureError("Não foi possível interpretar a captura.")
     _reconcile_source_context(response.tasks, text)
     resolve_task_dates(response.tasks, now, settings.tz)
+    response = reconcile_project_hierarchy(response, projects)
     return validate_due_dates(response, now.date())

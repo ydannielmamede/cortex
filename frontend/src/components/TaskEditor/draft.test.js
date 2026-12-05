@@ -85,8 +85,53 @@ describe('captureTaskToEditorDraft', () => {
       dueDate: '2026-12-04',
       dueTime: '09:30',
       projectId: 12,
+      projectIsNew: false,
       directoryId: 24,
-      aiSuggestedFields: expect.arrayContaining(['title', 'dueDate', 'dueTime', 'estimate', 'subtasks', 'section']),
+      sectionIsNew: false,
+      aiSuggestedFields: expect.arrayContaining(['title', 'dueDate', 'dueTime', 'estimate', 'subtasks', 'project', 'section']),
+    })
+  })
+
+  it('normalizes project/section prefixes and flags new project or section suggestions', () => {
+    const projects = [{
+      id: 12,
+      title: 'Lançamento',
+      is_archived: false,
+      directories: [{ id: 24, name: 'Preparação' }],
+    }]
+
+    const existingMatchDraft = captureTaskToEditorDraft({
+      title: 'Checar slides',
+      category: 'Trabalho',
+      priority: 'média',
+      project_name: 'Projeto Lancamento',
+      directory_name: 'Seção Preparacao',
+    }, categories, projects)
+
+    expect(existingMatchDraft).toMatchObject({
+      projectId: 12,
+      projectName: 'Lançamento',
+      projectIsNew: false,
+      directoryId: 24,
+      sectionName: 'Preparação',
+      sectionIsNew: false,
+    })
+
+    const newStructureDraft = captureTaskToEditorDraft({
+      title: 'Criar API',
+      category: 'Trabalho',
+      priority: 'alta',
+      project_name: 'Novo App',
+      directory_name: 'Backend',
+    }, categories, projects)
+
+    expect(newStructureDraft).toMatchObject({
+      projectId: null,
+      projectName: 'Novo App',
+      projectIsNew: true,
+      directoryId: null,
+      sectionName: 'Backend',
+      sectionIsNew: true,
     })
   })
 

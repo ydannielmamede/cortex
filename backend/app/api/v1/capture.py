@@ -14,6 +14,11 @@ from backend.app.schemas.recurrence import RecurrenceRuleIn
 from backend.app.services.ai_capture import AICaptureError, capture_tasks
 from backend.app.services.category_matcher import match_category
 from backend.app.services.project_completion import refresh_project_completion
+from backend.app.services.project_matcher import (
+    match_directory_name,
+    match_project_name,
+    reconcile_project_hierarchy,
+)
 from backend.app.services.recurrence import create_recurrence_rule
 from backend.app.services.task_ordering import append_task_to_column
 from zoneinfo import ZoneInfo
@@ -28,23 +33,42 @@ async def preview_capture(payload: CaptureRequest, db: Session = Depends(get_db)
     existing_names = [category.name for category in existing]
     projects = (
         db.query(Task)
-        .options(selectinload(Task.directories))
+        .options(
+            selectinload(Task.category),
+            selectinload(Task.project_tasks),
+            selectinload(Task.directories).selectinload(ProjectDirectory.tasks),
+        )
         .filter(Task.is_project.is_(True), Task.is_archived.is_(False))
         .order_by(Task.title)
         .all()
     )
-    project_context = [
-        {
+    project_context = []
+    for project in projects:
+        open_titles = [
+            child.title
+            for child in project.project_tasks
+            if not child.is_archived and child.status != TaskStatus.DONE
+        ]
+        for directory in project.directories:
+            for dir_task in directory.tasks:
+                if not dir_task.is_archived and dir_task.status != TaskStatus.DONE:
+                    open_titles.append(dir_task.title)
+        context_item = {
             "name": project.title,
+            "category": project.category.name if project.category else "Sem categoria",
             "directories": [directory.name for directory in project.directories],
         }
-        for project in projects
-    ]
+        if project.description and project.description.strip():
+            context_item["description"] = " ".join(project.description.strip().split())[:140]
+        if open_titles:
+            context_item["sample_tasks"] = open_titles[:5]
+        project_context.append(context_item)
     try:
         response = await capture_tasks(payload.text, existing_names, project_context)
     except AICaptureError as error:
         raise HTTPException(status_code=502, detail=str(error))
 
+    response = reconcile_project_hierarchy(response, project_context)
     for task in response.tasks:
         task.category = match_category(task.category, existing_names)
     return CapturePreviewOut(tasks=response.tasks, directories=response.directories)
@@ -115,23 +139,37 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
             except Exception as error:
                 fail_result(task_results[index], error, f"project index={index}")
 
+    def find_project(raw_name: str | None):
+        if not raw_name or not raw_name.strip():
+            return None
+        direct = projects.get(raw_name.strip().casefold())
+        if direct:
+            return direct
+        canonical_names = [proj.title for proj in projects.values()]
+        matched = match_project_name(raw_name, canonical_names)
+        return projects.get(matched.casefold()) if matched else None
+
     directory_map = {}
     for index, directory_preview in enumerate(payload.directories):
         try:
-            project = projects.get(directory_preview.project_name.strip().casefold())
+            project = find_project(directory_preview.project_name)
             if not project:
                 raise ValueError(f"Projeto não encontrado: {directory_preview.project_name}")
             name = directory_preview.name.strip()
             if not name:
                 raise ValueError("O diretório precisa ter um nome")
-            key = (project.id, name.casefold())
+            matched_existing_dir = match_directory_name(
+                name, [item.name for item in project.directories]
+            )
+            canonical_dir_name = matched_existing_dir or name
+            key = (project.id, canonical_dir_name.casefold())
             directory = directory_map.get(key) or next(
                 (item for item in project.directories if item.name.casefold() == key[1]),
                 None,
             )
             if not directory:
                 with db.begin_nested():
-                    directory = ProjectDirectory(project_id=project.id, name=name)
+                    directory = ProjectDirectory(project_id=project.id, name=canonical_dir_name)
                     db.add(directory)
                     db.flush()
                 project.directories.append(directory)
@@ -144,17 +182,23 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
         if preview.is_project:
             continue
         try:
-            project = projects.get(preview.project_name.strip().casefold()) if preview.project_name else None
+            project = find_project(preview.project_name)
             if preview.project_name and not project:
                 raise ValueError(f"Projeto não encontrado: {preview.project_name}")
             directory = None
+            canonical_dir_name = None
             if preview.directory_name:
                 if not project:
                     raise ValueError("Uma tarefa em diretório precisa estar vinculada a um projeto")
                 directory_name = preview.directory_name.strip()
                 if not directory_name:
                     raise ValueError("O diretório precisa ter um nome")
-                directory_key = (project.id, directory_name.casefold())
+                known_dir_names = [item.name for item in project.directories] + [
+                    item.name for (proj_id, _), item in directory_map.items() if proj_id == project.id
+                ]
+                matched_dir = match_directory_name(directory_name, known_dir_names)
+                canonical_dir_name = matched_dir or directory_name
+                directory_key = (project.id, canonical_dir_name.casefold())
                 directory = directory_map.get(directory_key)
                 if not directory:
                     directory = next(
@@ -164,8 +208,8 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
 
             with db.begin_nested():
                 category = get_category(preview.category, preview.category_color)
-                if preview.directory_name and not directory:
-                    directory = ProjectDirectory(project_id=project.id, name=preview.directory_name.strip())
+                if canonical_dir_name and not directory:
+                    directory = ProjectDirectory(project_id=project.id, name=canonical_dir_name)
                     db.add(directory)
                     db.flush()
                     created_directory = directory
@@ -212,7 +256,7 @@ def confirm_capture(payload: CapturePreviewOut, db: Session = Depends(get_db)):
                     linked_project_ids.add(project.id)
             if project and created_directory:
                 project.directories.append(created_directory)
-                directory_map[(project.id, preview.directory_name.strip().casefold())] = created_directory
+                directory_map[(project.id, canonical_dir_name.casefold())] = created_directory
             task_results[index]["saved"] = True
             task_results[index]["id"] = task.id
             saved += 1

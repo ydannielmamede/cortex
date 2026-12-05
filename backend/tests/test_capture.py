@@ -7,6 +7,11 @@ import pytest
 from backend.app.services import ai_capture
 from backend.app.services.ai_capture import AICaptureError, validate_ai_response
 from backend.app.services.category_matcher import match_category
+from backend.app.services.project_matcher import (
+    match_directory_name,
+    match_project_name,
+    reconcile_project_hierarchy,
+)
 
 
 def test_markdown_fence_and_extra_text_are_cleaned():
@@ -380,3 +385,55 @@ def test_capture_text_limit():
 
     with pytest.raises(ValidationError):
         CaptureRequest(text="x" * 4001)
+
+
+def test_project_and_directory_matching_handles_prefixes_accents_and_distinct_numbers():
+    projects = ["Faculdade", "Finanças Pessoais", "Sprint 1", "Fase A"]
+    assert match_project_name("Projeto Faculdade", projects) == "Faculdade"
+    assert match_project_name("financas pessoais", projects) == "Finanças Pessoais"
+    assert match_project_name("Sprint 2", projects) is None
+    assert match_project_name("Fase B", projects) is None
+
+    directories = ["Front end", "Documentação"]
+    assert match_directory_name("Seção Front-end", directories) == "Front end"
+    assert match_directory_name("documentacao", directories) == "Documentação"
+
+
+def test_reconcile_injects_missing_new_project_and_deduplicates_directories():
+    raw = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Pesquisar tinta","category":"Casa","priority":"média",'
+        '"project_name":"Reforma do quarto","directory_name":"Pintura"},'
+        '{"title":"Comprar luminária","category":"Casa","priority":"média",'
+        '"project_name":"Projeto Reforma do quarto","directory_name":"Iluminação"}'
+        '],"directories":[{"project_name":"Reforma do quarto","name":"Pintura"},'
+        '{"project_name":"Reforma do quarto","name":"Orçamentos"}]}'
+    )
+
+    reconciled = reconcile_project_hierarchy(raw, existing_projects=[{"name": "Faculdade", "directories": []}])
+
+    assert reconciled.tasks[0].is_project is True
+    assert reconciled.tasks[0].title == "Reforma do quarto"
+    assert reconciled.tasks[0].category == "Casa"
+    assert [t.project_name for t in reconciled.tasks[1:]] == ["Reforma do quarto", "Reforma do quarto"]
+    assert [d.name for d in reconciled.directories] == ["Orçamentos"]
+
+
+def test_reconcile_links_orphan_directory_to_unique_existing_project_and_drops_duplicate_project_card():
+    raw = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Projeto Cortex","category":"Trabalho","priority":"média","is_project":true},'
+        '{"title":"Ajustar migração","category":"Sem categoria","priority":"média","directory_name":"Back-end"}'
+        ']}'
+    )
+
+    reconciled = reconcile_project_hierarchy(
+        raw,
+        existing_projects=[{"name": "Cortex", "category": "Trabalho", "directories": ["Backend", "Frontend"]}],
+    )
+
+    assert len(reconciled.tasks) == 1
+    assert reconciled.tasks[0].is_project is False
+    assert reconciled.tasks[0].project_name == "Cortex"
+    assert reconciled.tasks[0].directory_name == "Backend"
+    assert reconciled.tasks[0].category == "Trabalho"

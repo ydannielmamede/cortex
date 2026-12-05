@@ -546,10 +546,12 @@ export default function TaskEditor({
         })),
         projectId: project?.id ?? null,
         projectName: project?.title || draft?.projectName || '',
+        projectIsNew: Boolean(!isProjectDraft && !project?.id && draft?.projectName),
         directoryId: directoryId ? Number(directoryId) : null,
         sectionName: project?.directories.find((directory) => String(directory.id) === directoryId)?.name
-          || draft?.sectionName
+          || (directoryId ? '' : draft?.sectionName)
           || '',
+        sectionIsNew: Boolean(!isProjectDraft && !directoryId && draft?.sectionName),
         invalidDateExpression: draft?.invalidDateExpression || '',
         invalidDateWarning: draft?.invalidDateWarning || '',
         aiSuggestedFields: [...suggestedFields],

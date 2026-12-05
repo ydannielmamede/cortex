@@ -648,33 +648,43 @@ function Capture({ categories, projects, onSaved, inputRef }) {
         const sourceText = requestText
         const suggestedTask = result.tasks[0]
         const draft = captureTaskToEditorDraft(suggestedTask, categories, projects)
-        openNewTask({}, {
-          draft,
-          onPersistedCreated: (_, saveError) => {
-            if (saveError) return
-            setText((current) => {
-              if (current !== sourceText) return current
-              textRef.current = ''
-              return ''
-            })
-            const dueLabel = draft.dueDate
-              ? format(new Date(`${draft.dueDate}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
-                .replace(/\./g, '')
-                .toLocaleLowerCase('pt-BR')
-              : ''
-            const message = draft.isProject
-              ? 'Projeto criado'
-              : draft.projectName
-                ? `1 tarefa criada no projeto ${draft.projectName}`
-                : dueLabel
-                  ? `1 tarefa criada para ${dueLabel}`
-                  : '1 tarefa criada sem prazo'
-            setSavedMessage(message)
-          },
-        })
-        setPreview([])
-        setDirectoryPreview([])
-        setPreviewSource(null)
+        if (draft.projectIsNew || draft.sectionIsNew) {
+          setPreview([{
+            id: previewIdRef.current++,
+            draft,
+            error: '',
+          }])
+          setDirectoryPreview([])
+          setPreviewSource(requestText)
+        } else {
+          openNewTask({}, {
+            draft,
+            onPersistedCreated: (_, saveError) => {
+              if (saveError) return
+              setText((current) => {
+                if (current !== sourceText) return current
+                textRef.current = ''
+                return ''
+              })
+              const dueLabel = draft.dueDate
+                ? format(new Date(`${draft.dueDate}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
+                  .replace(/\./g, '')
+                  .toLocaleLowerCase('pt-BR')
+                : ''
+              const message = draft.isProject
+                ? 'Projeto criado'
+                : draft.projectName
+                  ? `1 tarefa criada no projeto ${draft.projectName}`
+                  : dueLabel
+                    ? `1 tarefa criada para ${dueLabel}`
+                    : '1 tarefa criada sem prazo'
+              setSavedMessage(message)
+            },
+          })
+          setPreview([])
+          setDirectoryPreview([])
+          setPreviewSource(null)
+        }
       } else {
         setPreview(result.tasks.map((task) => ({
           id: previewIdRef.current++,
@@ -856,6 +866,8 @@ function Capture({ categories, projects, onSaved, inputRef }) {
             .replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))
           : ''
         const priority = PRIORITIES.find((candidate) => candidate.value === draft.priority)
+        const isNewProject = Boolean(!draft.isProject && !selectedProject && draft.projectName)
+        const isNewSection = Boolean(!draft.isProject && draft.sectionName && (!selectedProject || !selectedProject.directories?.some((dir) => dir.name.toLocaleLowerCase('pt-BR') === draft.sectionName.toLocaleLowerCase('pt-BR'))))
         return <article className="capture-preview-row stagger-item" style={getStaggerStyle(index)} key={item.id}>
           <button type="button" className="capture-preview-edit" onClick={() => openPreviewTask(item)} aria-label={`Editar sugestão: ${draft.title}`} disabled={saving}>
             <strong>{draft.title || 'Sem título'}</strong>
@@ -866,9 +878,15 @@ function Capture({ categories, projects, onSaved, inputRef }) {
               </span>}
               {priority && <span className="capture-preview-priority" style={{ '--priority-color': priority.color }}>{priority.label}</span>}
               {dueDate && <span className="capture-preview-date">{dueDate}{draft.dueTime ? ` · ${draft.dueTime}` : ''}</span>}
-              {(selectedProject?.title || draft.projectName) && <span className="capture-preview-project">{selectedProject?.title || draft.projectName}</span>}
-              {draft.sectionName && <span className="capture-preview-project">{draft.sectionName}</span>}
-              {draft.isProject && <span className="capture-preview-project">Projeto</span>}
+              {(selectedProject?.title || draft.projectName) && <span className={`capture-preview-project${isNewProject ? ' is-new' : ''}`}>
+                <span>{selectedProject?.title || draft.projectName}</span>
+                {isNewProject && <small>novo</small>}
+              </span>}
+              {draft.sectionName && <span className={`capture-preview-project capture-preview-section${isNewSection ? ' is-new' : ''}`}>
+                <span>› {draft.sectionName}</span>
+                {isNewSection && <small>nova</small>}
+              </span>}
+              {draft.isProject && <span className="capture-preview-project is-new"><span>Projeto</span><small>novo</small></span>}
             </span>
             {draft.invalidDateWarning && <span className="capture-preview-date-warning" role="status">{draft.invalidDateWarning}</span>}
           </button>
@@ -888,12 +906,22 @@ function Capture({ categories, projects, onSaved, inputRef }) {
         </button>
       </article>)}
     </div>}
-    {saveBarMounted && <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
-      <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>
-      <button type="button" className="capture-save-button" onClick={confirm} disabled={saving || !hasPreview}>
-        {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : `Salvar ${preview.length} ${preview.length === 1 ? 'tarefa' : 'tarefas'}`}
-      </button>
-    </div>}
+    {saveBarMounted && (() => {
+      const projectCount = preview.filter(({ draft }) => draft.isProject).length
+      const taskCount = preview.length - projectCount
+      const sectionCount = directoryPreview.length
+      const parts = []
+      if (projectCount) parts.push(`${projectCount} ${projectCount === 1 ? 'projeto' : 'projetos'}`)
+      if (taskCount) parts.push(`${taskCount} ${taskCount === 1 ? 'tarefa' : 'tarefas'}`)
+      if (sectionCount) parts.push(`${sectionCount} ${sectionCount === 1 ? 'seção' : 'seções'}`)
+      const saveLabel = parts.length ? `Salvar ${parts.join(' e ')}` : 'Salvar sugestões'
+      return <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
+        <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>
+        <button type="button" className="capture-save-button" onClick={confirm} disabled={saving || !hasPreview}>
+          {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : saveLabel}
+        </button>
+      </div>
+    })()}
   </section>
 }
 

@@ -568,6 +568,87 @@ def test_capture_creates_suggested_directory_only_on_confirmation(monkeypatch):
     client.delete(f"/api/v1/tasks/{archived_project['id']}", headers=headers)
 
 
+def test_capture_enriches_project_context_and_creates_new_project_with_sections(monkeypatch):
+    headers = {"Authorization": f"Bearer {PASSWORD}"}
+    category = next(
+        item for item in client.get("/api/v1/categories", headers=headers).json()
+        if item["name"] == "Faculdade"
+    )
+    existing_project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "title": "Manutenção da Casa",
+            "description": "Reparos gerais e melhorias domésticas",
+            "category_id": category["id"],
+        },
+    ).json()
+    project_with_task = client.post(
+        f"/api/v1/projects/{existing_project['id']}/tasks",
+        headers=headers,
+        json={"title": "Trocar filtro de água"},
+    ).json()
+    existing_task = project_with_task["tasks"][0]
+
+    new_project_title = f"Viagem de Férias {uuid4().hex[:6]}"
+
+    async def fake_capture(text, categories, projects):
+        ctx = next(item for item in projects if item["name"] == "Manutenção da Casa")
+        assert ctx["category"] == "Faculdade"
+        assert "Reparos gerais" in ctx["description"]
+        assert "Trocar filtro de água" in ctx["sample_tasks"]
+        return AIResponse.model_validate({
+            "tasks": [
+                {
+                    "title": "Emitir passagens",
+                    "category": "Faculdade",
+                    "priority": "alta",
+                    "project_name": new_project_title,
+                    "directory_name": "Transporte",
+                },
+                {
+                    "title": "Reservar hotel",
+                    "category": "Faculdade",
+                    "priority": "média",
+                    "project_name": new_project_title,
+                    "directory_name": "Hospedagem",
+                },
+            ],
+            "directories": [],
+        })
+
+    monkeypatch.setattr("backend.app.api.v1.capture.capture_tasks", fake_capture)
+    preview_response = client.post(
+        "/api/v1/capture/preview",
+        headers=headers,
+        json={"text": f"{new_project_title}: emitir passagens e reservar hotel"},
+    )
+    assert preview_response.status_code == 200
+    preview = preview_response.json()
+    assert preview["tasks"][0]["is_project"] is True
+    assert preview["tasks"][0]["title"] == new_project_title
+    assert len(preview["tasks"]) == 3
+
+    confirm_response = client.post("/api/v1/capture/confirm", headers=headers, json=preview)
+    assert confirm_response.status_code == 200
+    confirm_data = confirm_response.json()
+    assert confirm_data["saved"] == 3
+
+    created_project = next(
+        item for item in client.get("/api/v1/projects", headers=headers).json()
+        if item["title"] == new_project_title
+    )
+    dir_names = {directory["name"] for directory in created_project["directories"]}
+    assert dir_names == {"Transporte", "Hospedagem"}
+
+    for directory in created_project["directories"]:
+        for task_item in directory["tasks"]:
+            client.delete(f"/api/v1/tasks/{task_item['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{created_project['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{existing_task['id']}", headers=headers)
+    client.delete(f"/api/v1/tasks/{existing_project['id']}", headers=headers)
+
+
 def test_project_list_exposes_task_category_id_and_subtasks():
     headers = {}
     assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200

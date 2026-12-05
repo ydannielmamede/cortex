@@ -1,5 +1,17 @@
 export const NEW_CATEGORY_ID = '__new_category__'
 
+export function getCategoryOptions(categories = [], { includeUncategorized = true, newCategoryName = '', newCategoryColor = '' } = {}) {
+  return [
+    ...(includeUncategorized ? [{ id: '', name: 'Sem categoria', color: null }] : []),
+    ...categories.map((category) => ({ id: String(category.id), name: category.name, color: category.color })),
+    {
+      id: NEW_CATEGORY_ID,
+      name: newCategoryName.trim() ? `Criar "${newCategoryName.trim()}"` : 'Criar nova categoria',
+      color: newCategoryColor || '#4F46E5',
+    },
+  ]
+}
+
 export function getCaptureConfirmedTaskId(result) {
   const confirmedTask = result?.tasks?.[0]
   if (!confirmedTask?.saved || !Number.isInteger(confirmedTask.id) || confirmedTask.id <= 0) {

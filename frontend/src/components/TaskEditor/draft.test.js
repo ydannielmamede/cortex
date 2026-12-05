@@ -1,10 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { captureTaskToEditorDraft, editorDraftToCaptureTask, getCaptureConfirmedTaskId, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
+import { captureTaskToEditorDraft, editorDraftToCaptureTask, getCaptureConfirmedTaskId, getCategoryOptions, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
 
 const categories = [
   { id: 1, name: 'Casa', color: '#65A30D' },
   { id: 2, name: 'Trabalho', color: '#0284C7' },
 ]
+
+describe('getCategoryOptions', () => {
+  it('hides the uncategorized option for project tasks', () => {
+    const options = getCategoryOptions(categories, { includeUncategorized: false })
+    expect(options).not.toContainEqual(expect.objectContaining({ name: 'Sem categoria' }))
+  })
+
+  it('keeps the uncategorized option for reminders', () => {
+    const options = getCategoryOptions(categories, { includeUncategorized: true })
+    expect(options).toContainEqual(expect.objectContaining({ name: 'Sem categoria' }))
+  })
+})
 
 describe('getCaptureConfirmedTaskId', () => {
   it('returns the confirmed task id', () => {

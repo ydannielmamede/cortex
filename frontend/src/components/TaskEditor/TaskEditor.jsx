@@ -4,7 +4,7 @@ import { Check, ChevronDown, LoaderCircle, Play, RotateCcw, Sparkles, Trash2 } f
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { usePresence } from '../../motion.js'
 import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, STATUSES, WEEKDAYS } from './constants.js'
-import { getCaptureConfirmedTaskId, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
+import { getCaptureConfirmedTaskId, getCategoryOptions, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
 
 function localDateToday() {
   return format(new Date(), 'yyyy-MM-dd')
@@ -266,7 +266,11 @@ export default function TaskEditor({
   const [status, setStatus] = useState(initialTask.status)
   const [persistedStatus, setPersistedStatus] = useState(initialTask.status)
   const [directoryId, setDirectoryId] = useState(initialTask.directory_id ? String(initialTask.directory_id) : '')
-  const [categoryId, setCategoryId] = useState(initialTask.category_id != null ? String(initialTask.category_id) : '')
+  const [categoryId, setCategoryId] = useState(() => {
+    if (initialTask.category_id != null) return String(initialTask.category_id)
+    if (!initialTask.is_reminder && project?.category?.id != null) return String(project.category.id)
+    return ''
+  })
   const [newCategoryName, setNewCategoryName] = useState(initialTask.new_category_name || '')
   const [newCategoryColor, setNewCategoryColor] = useState(initialTask.new_category_color || '')
   const [priority, setPriority] = useState(initialTask.priority)
@@ -465,15 +469,11 @@ export default function TaskEditor({
     || recurrenceChanged
   const selectedDirectoryName = activeProject?.directories.find((directory) => String(directory.id) === directoryId)?.name
   const repeatModeLabel = REPEAT_MODE_OPTIONS.find((option) => option.value === repeatMode)?.label || 'Não repetir'
-  const categoryOptions = [
-    { id: '', name: 'Sem categoria', color: null },
-    ...categories.map((category) => ({ id: String(category.id), name: category.name, color: category.color })),
-    {
-      id: NEW_CATEGORY_ID,
-      name: newCategoryName.trim() ? `Criar "${newCategoryName.trim()}"` : 'Criar nova categoria',
-      color: newCategoryColor || '#4F46E5',
-    },
-  ]
+  const categoryOptions = getCategoryOptions(categories, {
+    includeUncategorized: isReminder || isProjectDraft,
+    newCategoryName,
+    newCategoryColor,
+  })
   const projectOptions = [
     { id: '', name: draft?.projectIsNew && draft?.projectName ? `${draft.projectName} (novo)` : 'Selecione um projeto', color: null },
     ...activeProjects.map((candidate) => ({
@@ -518,6 +518,10 @@ export default function TaskEditor({
     }
     if (!isProjectDraft && !isReminder && !activeProject && !(saveBehavior === 'return' && draft?.projectName)) {
       setError('Escolha o projeto desta tarefa (ou mude o tipo para Lembrete).')
+      return
+    }
+    if (!isReminder && !isProjectDraft && !categoryId) {
+      setError('Escolha uma categoria para a tarefa de projeto.')
       return
     }
     const creatingCategory = categoryId === NEW_CATEGORY_ID
@@ -878,7 +882,7 @@ export default function TaskEditor({
       />
       <div className="project-task-category-block">
         <ChoicePicker
-          label="Categoria (opcional)"
+          label={isReminder || isProjectDraft ? 'Categoria (opcional)' : 'Categoria'}
           options={categoryOptions}
           value={categoryId}
           suggestedFields={suggestedFields}

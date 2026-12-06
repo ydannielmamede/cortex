@@ -1,224 +1,14 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
-import { Check, ChevronDown, LoaderCircle, Play, RotateCcw, Sparkles, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
-import { usePresence } from '../../motion.js'
-import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, STATUSES, WEEKDAYS } from './constants.js'
+import { localDateToday } from '../../utils/dates.js'
+import { ConfirmDialog } from '../ui/ConfirmDialog.jsx'
+import { SpinnerIcon } from '../ui/SpinnerIcon.jsx'
+import { ChoiceChips, ChoicePicker, SectionPicker, SuggestedMarker, TaskStatusPicker } from './Pickers.jsx'
+import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, WEEKDAYS } from './constants.js'
 import { getCaptureConfirmedTaskId, getCategoryOptions, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
-
-function localDateToday() {
-  return format(new Date(), 'yyyy-MM-dd')
-}
-
-function SpinnerIcon({ tone = '' }) {
-  return <span className="spinning-icon" aria-hidden="true">
-    <LoaderCircle className={`ui-icon ${tone}`} />
-  </span>
-}
-
-function SuggestedMarker({ suggested }) {
-  return suggested
-    ? <span className="project-task-ai-suggestion" role="img" title="Sugerido pela IA" aria-label="Sugerido pela IA">
-      <Sparkles className="ui-icon" aria-hidden="true" />
-    </span>
-    : null
-}
-
-function TaskStatusPicker({ value, onChange, suggestedFields, onEdit }) {
-  const optionRefs = useRef([])
-
-  function handleKeyDown(event, index) {
-    let nextIndex = index
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % STATUSES.length
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + STATUSES.length) % STATUSES.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = STATUSES.length - 1
-    else return
-    event.preventDefault()
-    onEdit('status')
-    onChange(STATUSES[nextIndex])
-    optionRefs.current[nextIndex]?.focus()
-  }
-
-  return <div className="project-task-editor-control">
-    <span className="project-task-editor-label">Status<SuggestedMarker suggested={suggestedFields.has('status')} /></span>
-    <div className="task-status-segmented" role="radiogroup" aria-label="Status">
-      {STATUSES.map((status, index) => <button
-        key={status}
-        ref={(element) => { optionRefs.current[index] = element }}
-        type="button"
-        role="radio"
-        aria-checked={value === status}
-        tabIndex={value === status ? 0 : -1}
-        className={value === status ? 'active' : ''}
-        onClick={() => {
-          onEdit('status')
-          onChange(status)
-        }}
-        onKeyDown={(event) => handleKeyDown(event, index)}
-      >{status}</button>)}
-    </div>
-  </div>
-}
-
-function ChoiceChips({ label, value, options, onChange, allowEmpty = false, className = '', suggestedFields, suggestedField, onEdit }) {
-  const optionRefs = useRef([])
-
-  function handleKeyDown(event, index) {
-    let nextIndex = index
-    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % options.length
-    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + options.length) % options.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = options.length - 1
-    else return
-    event.preventDefault()
-    onEdit?.(suggestedField)
-    onChange(options[nextIndex].value)
-    optionRefs.current[nextIndex]?.focus()
-  }
-
-  return <div className={`project-task-editor-control ${className}`}>
-    <span className="project-task-editor-label">{label}<SuggestedMarker suggested={suggestedFields?.has(suggestedField)} /></span>
-    <div className="project-choice-chips" role="radiogroup" aria-label={label}>
-      {options.map((option, index) => {
-        const selected = value === option.value
-        return <button
-          key={option.value}
-          ref={(element) => { optionRefs.current[index] = element }}
-          type="button"
-          role="radio"
-          aria-checked={selected}
-          tabIndex={selected || (!value && index === 0) ? 0 : -1}
-          className={selected ? 'active' : ''}
-          onClick={() => {
-            onEdit?.(suggestedField)
-            onChange(allowEmpty && selected ? '' : option.value)
-          }}
-          onKeyDown={(event) => handleKeyDown(event, index)}
-        >
-          {option.color && <span className="project-choice-dot" style={{ '--choice-color': option.color }} aria-hidden="true" />}
-          {option.label}
-        </button>
-      })}
-    </div>
-  </div>
-}
-
-function ChoicePicker({ label, options, value, onChange, suggestedFields, suggestedField, onEdit }) {
-  const labelId = useId()
-  const pickerRef = useRef(null)
-  const triggerRef = useRef(null)
-  const optionRefs = useRef([])
-  const [open, setOpen] = useState(false)
-  const { mounted: menuMounted, phase: menuPhase, willChangeStyle: menuWillChange } = usePresence(open)
-  const selectedIndex = options.findIndex((option) => String(option.id) === value)
-  const activeIndex = selectedIndex < 0 ? 0 : selectedIndex
-  const selectedOption = options[activeIndex]
-
-  useEffect(() => {
-    if (!open) return
-    function closePicker(event) {
-      if (event.type === 'keydown' && event.key === 'Escape') {
-        event.stopPropagation()
-        setOpen(false)
-        triggerRef.current?.focus()
-      } else if (event.type === 'pointerdown' && !pickerRef.current?.contains(event.target)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', closePicker)
-    document.addEventListener('keydown', closePicker)
-    return () => {
-      document.removeEventListener('pointerdown', closePicker)
-      document.removeEventListener('keydown', closePicker)
-    }
-  }, [open])
-
-  function openPicker() {
-    setOpen(true)
-    requestAnimationFrame(() => optionRefs.current[activeIndex]?.focus())
-  }
-
-  function moveFocus(event, index) {
-    let nextIndex = index
-    if (event.key === 'ArrowDown') nextIndex = (index + 1) % options.length
-    else if (event.key === 'ArrowUp') nextIndex = (index - 1 + options.length) % options.length
-    else if (event.key === 'Home') nextIndex = 0
-    else if (event.key === 'End') nextIndex = options.length - 1
-    else return
-    event.preventDefault()
-    optionRefs.current[nextIndex]?.focus()
-  }
-
-  function selectOption(option) {
-    onEdit?.(suggestedField)
-    onChange(String(option.id))
-    setOpen(false)
-    triggerRef.current?.focus()
-  }
-
-  return <div
-    className="project-task-editor-control section-picker"
-    ref={pickerRef}
-    onBlur={(event) => {
-      if (!pickerRef.current?.contains(event.relatedTarget)) setOpen(false)
-    }}
-  >
-    <span className="project-task-editor-label" id={labelId}>{label}<SuggestedMarker suggested={suggestedFields?.has(suggestedField)} /></span>
-    <button
-      ref={triggerRef}
-      type="button"
-      className="section-picker-trigger"
-      aria-labelledby={labelId}
-      aria-haspopup="listbox"
-      aria-expanded={open}
-      onClick={() => open ? setOpen(false) : openPicker()}
-      onKeyDown={(event) => {
-        if (event.key === 'ArrowDown' && !open) {
-          event.preventDefault()
-          openPicker()
-        }
-      }}
-    >
-      <span className="project-picker-value">
-        {selectedOption?.color && <span className="project-choice-dot" style={{ '--choice-color': selectedOption.color }} aria-hidden="true" />}
-        {selectedOption?.name}
-      </span>
-      <ChevronDown className="ui-icon" aria-hidden="true" />
-    </button>
-    {menuMounted && <div
-      className={`section-picker-options is-${menuPhase}`}
-      style={menuWillChange}
-      role="listbox"
-      aria-labelledby={labelId}
-    >
-      {options.map((option, index) => <button
-        key={option.id || 'none'}
-        ref={(element) => { optionRefs.current[index] = element }}
-        type="button"
-        role="option"
-        aria-selected={value === String(option.id)}
-        onClick={() => selectOption(option)}
-        onKeyDown={(event) => moveFocus(event, index)}
-      >
-        {option.color && <span className="project-choice-dot" style={{ '--choice-color': option.color }} aria-hidden="true" />}
-        {option.name}
-      </button>)}
-    </div>}
-  </div>
-}
-
-function SectionPicker({ directories, value, onChange, suggestedFields, onEdit }) {
-  return <ChoicePicker
-    label="Tópico"
-    options={[{ id: '', name: 'Sem tópico' }, ...directories]}
-    value={value}
-    onChange={onChange}
-    suggestedFields={suggestedFields}
-    suggestedField="section"
-    onEdit={onEdit}
-  />
-}
 
 export default function TaskEditor({
   open = true,
@@ -239,7 +29,6 @@ export default function TaskEditor({
   initialError = '',
   onCreated,
   onClose,
-  layoutId,
 }) {
   const Dialog = DialogComponent
   const isCreating = !task
@@ -256,8 +45,10 @@ export default function TaskEditor({
   const formRef = useRef(null)
   const titleRef = useRef(null)
   const descriptionRef = useRef(null)
+  const errorRef = useRef(null)
   const formId = useId()
-  const [isMobile, setIsMobile] = useState(false)
+  const isMobile = useIsMobileViewport()
+  const [confirmState, setConfirmState] = useState(null)
   const [itemKind, setItemKind] = useState(initialItemKind)
   const [selectedProjectId, setSelectedProjectId] = useState(initialProjectId)
   const [title, setTitle] = useState(initialTask.title)
@@ -295,7 +86,7 @@ export default function TaskEditor({
   const [initialRecurrence, setInitialRecurrence] = useState(() => isCreating
     ? initialRecurrenceDraft || { mode: 'none', interval: '1', weekdays: [], startDate: initialTask.due_at?.slice(0, 10) || localDateToday(), endDate: '' }
     : null)
-  const [loadingRecurrence, setLoadingRecurrence] = useState(!isCreating)
+  const [loadingRecurrence, setLoadingRecurrence] = useState(!isCreating && initialItemKind === 'reminder')
   const [recurrenceLoadFailed, setRecurrenceLoadFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [transitioningStatus, setTransitioningStatus] = useState(false)
@@ -333,15 +124,22 @@ export default function TaskEditor({
   }, [description])
 
   useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 760px)')
-    const updateLayout = () => setIsMobile(mediaQuery.matches)
-    updateLayout()
-    mediaQuery.addEventListener('change', updateLayout)
-    return () => mediaQuery.removeEventListener('change', updateLayout)
-  }, [])
+    if (!error) return
+    errorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }, [error])
 
   useEffect(() => {
-    if (isCreating) return
+    if (isCreating || initialItemKind !== 'reminder') {
+      setLoadingRecurrence(false)
+      setInitialRecurrence((current) => current || {
+        mode: 'none',
+        interval: '1',
+        weekdays: [],
+        startDate: initialTask.due_at?.slice(0, 10) || localDateToday(),
+        endDate: '',
+      })
+      return undefined
+    }
     let active = true
     api(`/api/v1/recurrence/tasks/${initialTask.id}/rule`)
       .then((rule) => {
@@ -495,7 +293,19 @@ export default function TaskEditor({
 
   function closeEditor() {
     if (saving || transitioningStatus || deleting) return
-    if (saveBehavior !== 'return' && !draft && hasChanges && !window.confirm('Há alterações não salvas. Deseja fechar sem salvar?')) return
+    if (saveBehavior !== 'return' && !draft && hasChanges) {
+      setConfirmState({
+        title: 'Descartar alterações?',
+        message: 'Há alterações não salvas. Deseja fechar o editor sem salvar?',
+        confirmLabel: 'Fechar sem salvar',
+        danger: true,
+        onConfirm: () => {
+          setConfirmState(null)
+          onClose()
+        },
+      })
+      return
+    }
     onClose()
   }
 
@@ -738,33 +548,49 @@ export default function TaskEditor({
     }
   }
 
-  async function deleteSelectedCategory() {
+  function deleteSelectedCategory() {
     const targetCategory = categories.find((candidate) => String(candidate.id) === categoryId)
     if (!targetCategory) return
-    if (!window.confirm(`Excluir a categoria "${targetCategory.name}"? Os itens vinculados ficarão sem categoria.`)) return
-    setError('')
-    try {
-      await api(`/api/v1/categories/${targetCategory.id}`, { method: 'DELETE' })
-      setCategoryId('')
-      await onRefresh()
-    } catch (requestError) {
-      setError(requestError.message)
-    }
+    setConfirmState({
+      title: `Excluir categoria "${targetCategory.name}"?`,
+      message: 'Os lembretes vinculados passarão a ficar sem categoria.',
+      confirmLabel: 'Excluir categoria',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmState(null)
+        setError('')
+        try {
+          await api(`/api/v1/categories/${targetCategory.id}`, { method: 'DELETE' })
+          setCategoryId('')
+          await onRefresh()
+        } catch (requestError) {
+          setError(requestError.message)
+        }
+      },
+    })
   }
 
-  async function deleteTask() {
-    if (!window.confirm(`Excluir a tarefa "${task.title}"? Esta ação não pode ser desfeita.`)) return
-    setError('')
-    setDeleting(true)
-    try {
-      await removeTask(task.id)
-      onClose()
-    } catch (requestError) {
-      setError(requestError.message)
-      onError?.(requestError.message)
-    } finally {
-      setDeleting(false)
-    }
+  function deleteTask() {
+    setConfirmState({
+      title: `Excluir "${task.title}"?`,
+      message: 'Esta ação não pode ser desfeita.',
+      confirmLabel: 'Excluir',
+      danger: true,
+      onConfirm: async () => {
+        setConfirmState(null)
+        setError('')
+        setDeleting(true)
+        try {
+          await removeTask(task.id)
+          onClose()
+        } catch (requestError) {
+          setError(requestError.message)
+          onError?.(requestError.message)
+        } finally {
+          setDeleting(false)
+        }
+      },
+    })
   }
 
   return <Dialog
@@ -795,7 +621,6 @@ export default function TaskEditor({
     onSaveShortcut={saveWithShortcut}
     presentation="drawer"
     mobile={isMobile}
-    layoutId={layoutId}
   >
     <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
       {!isProjectDraft && <ChoiceChips
@@ -999,7 +824,7 @@ export default function TaskEditor({
           placeholder="Digite um item e pressione Enter"
         />
       </section>}
-      {!isProjectDraft && <section className="project-task-editor-section project-task-recurrence" aria-label="Repetição">
+      {isReminder && <section className="project-task-editor-section project-task-recurrence" aria-label="Repetição">
         <button
           type="button"
           className="project-task-recurrence-toggle"
@@ -1046,7 +871,7 @@ export default function TaskEditor({
           </div>
         </div>
       </section>}
-      {error && <p key={error} className="error" role="alert">{error}</p>}
+      {error && <p ref={errorRef} key={error} className="error" role="alert">{error}</p>}
       <div className="project-task-editor-actions">
         {!isCreating && <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deleting || saving || transitioningStatus}>
           {deleting ? <><SpinnerIcon tone="icon-tone-red" /> Excluindo...</> : 'Excluir'}
@@ -1078,5 +903,14 @@ export default function TaskEditor({
         </button>}
       </div>
     </form>
+    <ConfirmDialog
+      open={Boolean(confirmState)}
+      title={confirmState?.title || ''}
+      message={confirmState?.message || ''}
+      confirmLabel={confirmState?.confirmLabel}
+      danger={Boolean(confirmState?.danger)}
+      onCancel={() => setConfirmState(null)}
+      onConfirm={() => confirmState?.onConfirm?.()}
+    />
   </Dialog>
 }

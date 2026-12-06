@@ -2069,9 +2069,10 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
   const { mounted: menuMounted, phase: menuPhase, willChangeStyle: menuWillChange } = usePresence(projectMenuOpen)
   const [deletingProject, setDeletingProject] = useState(false)
-  const [savingStatus, setSavingStatus] = useState(false)
+  const [savingProject, setSavingProject] = useState(false)
   const [creatingDirectory, setCreatingDirectory] = useState(false)
-  const [projectStatus, setProjectStatus] = useState(project.status)
+  const [projectTitle, setProjectTitle] = useState(project.title)
+  const [projectDescription, setProjectDescription] = useState(project.description || '')
   const [projectColor, setProjectColor] = useState(project.project_color || '#6366f1')
   const [error, setError] = useState('')
 
@@ -2092,22 +2093,31 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
     }
   }, [projectMenuOpen])
 
-  async function saveProjectStatus(event) {
+  async function saveProject(event) {
     event.preventDefault()
-    if (savingStatus) return
+    if (savingProject) return
+    const trimmedTitle = projectTitle.trim()
+    if (!trimmedTitle) {
+      setError('Informe um nome para o projeto.')
+      return
+    }
     setError('')
-    setSavingStatus(true)
+    setSavingProject(true)
     try {
       await api(`/api/v1/tasks/${project.id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: projectStatus, project_color: projectColor }),
+        body: JSON.stringify({
+          title: trimmedTitle,
+          description: projectDescription.trim(),
+          project_color: projectColor,
+        }),
       })
       await onRefresh()
       setProjectDialogOpen(false)
     } catch (requestError) {
       setError(requestError.message)
     } finally {
-      setSavingStatus(false)
+      setSavingProject(false)
     }
   }
 
@@ -2181,7 +2191,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
           <MoreHorizontal className="ui-icon" aria-hidden="true" />
         </button>
         {menuMounted && <div className={`project-menu-popover is-${menuPhase}`} style={menuWillChange} role="menu" aria-label={`Ações do projeto ${project.title}`}>
-          <button type="button" role="menuitem" onClick={() => { setProjectStatus(project.status); setProjectColor(project.project_color || '#6366f1'); setError(''); setProjectDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={Settings}> Gerenciar</IconText></button>
+          <button type="button" role="menuitem" onClick={() => { setProjectTitle(project.title); setProjectDescription(project.description || ''); setProjectColor(project.project_color || '#6366f1'); setError(''); setProjectDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={Settings}> Editar projeto</IconText></button>
           <button type="button" role="menuitem" onClick={updateProjectArchive}><IconText icon={project.is_archived ? ArchiveRestore : Archive}>{project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText></button>
           <button type="button" role="menuitem" className="danger" disabled={deletingProject} onClick={deleteProject}><IconText icon={Trash2}> Excluir</IconText></button>
         </div>}
@@ -2242,14 +2252,18 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
         </button>
       </form>
     </Dialog>
-    <Dialog open={projectDialogOpen} title={`Gerenciar projeto: ${project.title}`} onClose={() => { if (!savingStatus) setProjectDialogOpen(false) }}>
-      <form className="project-dialog-form" onSubmit={saveProjectStatus}>
-        <label>Status do projeto<select disabled={savingStatus} value={projectStatus} onChange={(event) => setProjectStatus(event.target.value)}>{STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
-        <label>Cor do projeto<input type="color" disabled={savingStatus} value={projectColor} onChange={(event) => setProjectColor(event.target.value)} /></label>
+    <Dialog open={projectDialogOpen} title={`Editar projeto: ${project.title}`} onClose={() => { if (!savingProject) setProjectDialogOpen(false) }}>
+      <form className="project-dialog-form" onSubmit={saveProject}>
+        <ProjectCardPreview title={projectTitle} description={projectDescription} color={projectColor} />
+        <label>Nome do projeto<input required maxLength={200} autoFocus disabled={savingProject} value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} placeholder="Ex.: Aprender Python" /></label>
+        <label>Descrição (opcional)<textarea rows={2} className="project-description-input" disabled={savingProject} value={projectDescription} onChange={(event) => setProjectDescription(event.target.value)} placeholder="Resumo curto do objetivo" /></label>
+        <ProjectColorPicker value={projectColor} onChange={setProjectColor} disabled={savingProject} />
         {error && <p key={error} className="error" role="alert">{error}</p>}
-        <button type="submit" disabled={savingStatus} aria-busy={savingStatus}>
-          {savingStatus ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : <IconText icon={Check}> Salvar status</IconText>}
-        </button>
+        <div className="project-dialog-footer">
+          <button type="submit" disabled={savingProject} aria-busy={savingProject}>
+            {savingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : <IconText icon={Check}> Salvar alterações</IconText>}
+          </button>
+        </div>
       </form>
     </Dialog>
   </article>

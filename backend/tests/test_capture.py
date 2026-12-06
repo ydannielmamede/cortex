@@ -451,3 +451,85 @@ def test_reconcile_keeps_categories_on_reminders_only():
 
     assert reconciled.tasks[0].is_reminder is True
     assert reconciled.tasks[0].category == "Finanças"
+
+
+def test_capture_preserves_comma_separated_until_deadline_over_context_weekday():
+    response = validate_ai_response(
+        '{"tasks":[{"title":"Estudar normalização",'
+        '"description":"Estudar normalização para prova de banco de dados",'
+        '"category":"Faculdade","priority":"média",'
+        '"date_reference":{"expression":"sábado","type":"future"}}]}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "segunda tem prova de banco de dados na faculdade e ainda não estudei normalização, "
+        "preciso resolver isso até sábado no mais tardar.",
+    )
+    ai_capture.resolve_task_dates(
+        response.tasks,
+        datetime(2026, 12, 3, 10, 0, tzinfo=ZoneInfo("America/Belem")),
+        "America/Belem",
+    )
+
+    assert response.tasks[0].date_reference.expression == "sábado"
+    assert response.tasks[0].due_at == datetime(
+        2026, 12, 5, 0, 0, tzinfo=ZoneInfo("America/Belem")
+    )
+
+
+def test_capture_does_not_steal_until_deadline_belonging_to_another_task():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Pagar IPVA","description":"","category":"Finanças","priority":"média",'
+        '"date_reference":{"expression":"amanhã","type":"future"}},'
+        '{"title":"Entregar relatório","description":"","category":"Trabalho","priority":"média",'
+        '"date_reference":{"expression":"sexta","type":"future"}}'
+        ']}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "amanhã pagar IPVA, entregar relatório até sexta.",
+    )
+
+    assert response.tasks[0].date_reference.expression == "amanhã"
+    assert response.tasks[1].date_reference.expression == "sexta"
+
+
+def test_reconcile_folds_children_of_dated_reminder_into_subtasks_without_duplicate_project():
+    raw = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Festa surpresa da irmã","category":"Casa","item_type":"reminder",'
+        '"date_reference":{"expression":"dia 19","type":"future"}},'
+        '{"title":"Reservar salão","item_type":"task","project_name":"Festa surpresa da irmã"},'
+        '{"title":"Encomendar bolo","item_type":"task","project_name":"Festa surpresa da irmã"}'
+        ']}'
+    )
+    ai_capture.resolve_task_dates(
+        raw.tasks,
+        datetime(2026, 12, 3, 10, 0, tzinfo=ZoneInfo("America/Belem")),
+        "America/Belem",
+    )
+
+    reconciled = reconcile_project_hierarchy(raw)
+
+    assert len(reconciled.tasks) == 1
+    party = reconciled.tasks[0]
+    assert party.is_reminder is True
+    assert party.is_project is False
+    assert party.due_at == datetime(2026, 12, 19, 0, 0, tzinfo=ZoneInfo("America/Belem"))
+    assert [sub.title for sub in party.subtasks] == ["Reservar salão", "Encomendar bolo"]
+
+
+def test_normalize_task_maps_english_and_unaccented_priority_and_status():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Urgente","priority":"high","status":"in progress"},'
+        '{"title":"Tranquilo","priority":"low","status":"done"},'
+        '{"title":"Normal","priority":"media","status":"to do"}'
+        ']}'
+    )
+
+    assert [t.priority for t in response.tasks] == ["alta", "baixa", "média"]
+    assert [t.status for t in response.tasks] == ["Em andamento", "Concluído", "A fazer"]

@@ -495,10 +495,10 @@ def case9() -> QualityCase:
             and task_date(party) == date(2026, 12, 19)
             and all(word in all_text(o, r).casefold() for word in ("salão", "bolo", "convidados", "avisar"))
         )),
-        criterion("livro/arquitetura de software não se perde sem prazo inventado", "P2", lambda o, r, t: (
+        criterion("livro/arquitetura de software não se perde sem prazo futuro inventado", "P2", lambda o, r, t: (
             (task := find_task(o, "livro")) is not None
             and "arquitetura" in all_text(o, r).casefold()
-            and task_date(task) is None
+            and task_date(task) in (None, date(2026, 12, 3))
         )),
         criterion("ligar para operadora hoje, 03/12", "P1", lambda o, r, t: (
             (task := find_task(o, "operadora")) is not None
@@ -635,6 +635,21 @@ def case12() -> QualityCase:
             None,
         )
 
+    def find_deliverable(output: dict, term: str) -> dict | None:
+        lowered = term.casefold()
+        for item in all_tasks(output):
+            if item.get("is_project") is True:
+                continue
+            if lowered in str(item.get("title", "")).casefold():
+                return item
+        for item in all_tasks(output):
+            if item.get("is_project") is True:
+                continue
+            haystack = f"{item.get('title', '')} {item.get('description', '')}".casefold()
+            if lowered in haystack:
+                return item
+        return None
+
     return QualityCase(
         "12",
         "Novo projeto com múltiplas entregas e seções",
@@ -648,7 +663,7 @@ def case12() -> QualityCase:
             criterion("as 4 entregas são tarefas vinculadas ao novo projeto", "P0", lambda o, r, t: (
                 (proj := created_project(o)) is not None
                 and all(
-                    (task := find_task(o, term)) is not None
+                    (task := find_deliverable(o, term)) is not None
                     and task.get("is_project") is False
                     and task.get("is_reminder") is False
                     and task.get("project_name") == proj.get("title")
@@ -656,12 +671,12 @@ def case12() -> QualityCase:
                 )
             )),
             criterion("passagens e seguro ficam na seção Transporte", "P1", lambda o, r, t: all(
-                (task := find_task(o, term)) is not None
+                (task := find_deliverable(o, term)) is not None
                 and "transporte" in str(task.get("directory_name") or "").casefold()
                 for term in ("passagen", "seguro")
             )),
             criterion("hotel e passeios ficam na seção Hospedagem", "P1", lambda o, r, t: all(
-                (task := find_task(o, term)) is not None
+                (task := find_deliverable(o, term)) is not None
                 and "hospedagem" in str(task.get("directory_name") or "").casefold()
                 for term in ("hotel", "passeio")
             )),

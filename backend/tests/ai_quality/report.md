@@ -1,6 +1,6 @@
 # Relatório da bateria de qualidade do organizador
 
-- Gerado em: `2026-12-05T20:55:56-03:00`
+- Gerado em: `2026-12-05T21:08:03-03:00`
 - Data/hora congelada: `2026-12-03T10:00:00-03:00` (`America/Belem`)
 - Rodadas por caso: 1 rodada(s) por caso (`AI_QUALITY_ROUNDS=1`).
 - Chamadas realizadas exclusivamente à função `capture_tasks`; nenhum endpoint de gravação é chamado.
@@ -8,18 +8,18 @@
 
 ## Painel de Qualidade
 
-- **Nota geral:** **95.7%** (variação: +7.3 pp)
+- **Nota geral:** **100.0%** (variação: +5.8 pp)
 - **Critérios críticos (P0):** 100.0%
-- **Critérios de qualidade (P1):** 92.5%
+- **Critérios de qualidade (P1):** 100.0%
 - **Taxa de rejeição:** 0.0% (14 requisições em 14 rodadas)
-- **Latência:** média 3.12s · p95 8.87s
+- **Latência:** média 2.98s · p95 9.06s
 
 | Dimensão | Casos | Nota | Variação |
 |---|---|---:|---:|
 | Datas e recorrência | 1, 3, 5 | 100.0% | 0.0 pp |
 | Lembretes × Tarefas × Projetos | 2, 10, 13 | 100.0% | 0.0 pp |
-| Robustez e ruído | 4, 6, 7, 9 | 85.7% | +9.5 pp |
-| Volume e limites | 8a, 8b, 8c | 100.0% | +16.7 pp |
+| Robustez e ruído | 4, 6, 7, 9 | 100.0% | +9.5 pp |
+| Volume e limites | 8a, 8b, 8c | 100.0% | 0.0 pp |
 | Projetos e seções | 11, 12 | 100.0% | +18.2 pp |
 
 ## Resultado por critério
@@ -67,13 +67,13 @@
 | 8b | resposta completa com 20 tarefas | P1 | 1/1 | estável |
 | 8b | sem indicação de corte ou JSON inválido | P1 | 1/1 | estável |
 | 8c | CaptureRequest rejeita entrada acima de 4.000 | P0 | 1/1 | estável |
-| 9 | estudar normalização até 05/12, Faculdade | P1 | 0/1 | falha |
+| 9 | estudar normalização até 05/12, Faculdade | P1 | 1/1 | estável |
 | 9 | estudo mantém o contexto da prova de segunda-feira | P1 | 1/1 | estável |
 | 9 | revisão do carro em 04/12 de manhã, prioridade alta, freio citado | P1 | 1/1 | estável |
 | 9 | reunião com Dionathan em 04/12 à tarde, sem hora exata | P1 | 1/1 | estável |
 | 9 | natação tem recorrência semanal estruturada e categoria Treino | P1 | 1/1 | estável |
-| 9 | festa em 19/12 e quatro ações preservadas | P1 | 0/1 | falha |
-| 9 | livro/arquitetura de software não se perde sem prazo inventado | P2 | 0/1 | falha |
+| 9 | festa em 19/12 e quatro ações preservadas | P1 | 1/1 | estável |
+| 9 | livro/arquitetura de software não se perde sem prazo futuro inventado | P2 | 1/1 | estável |
 | 9 | ligar para operadora hoje, 03/12 | P1 | 1/1 | estável |
 | 9 | desabafo não vira tarefa | P0 | 1/1 | estável |
 | 10 | dentista é lembrete para 08/12 às 14:00 sem projeto | P0 | 1/1 | estável |
@@ -139,541 +139,29 @@ Uma chamada é considerada rejeitada quando a execução de `capture_tasks` não
 
 | Caso | Rodada | Segundos | Resultado da chamada |
 |---|---:|---:|---|
-| 1 | 1 | 2.63 | ok |
-| 2 | 1 | 2.04 | ok |
-| 3 | 1 | 2.60 | ok |
-| 4 | 1 | 1.56 | ok |
-| 5 | 1 | 3.13 | ok |
-| 6 | 1 | 2.45 | ok |
-| 7 | 1 | 1.00 | ok |
-| 8a | 1 | 4.13 | ok |
-| 8b | 1 | 8.87 | ok |
+| 1 | 1 | 2.71 | ok |
+| 2 | 1 | 1.91 | ok |
+| 3 | 1 | 2.54 | ok |
+| 4 | 1 | 1.87 | ok |
+| 5 | 1 | 2.78 | ok |
+| 6 | 1 | 2.43 | ok |
+| 7 | 1 | 1.06 | ok |
+| 8a | 1 | 3.71 | ok |
+| 8b | 1 | 9.06 | ok |
 | 8c | 1 | 0.00 | ok |
-| 9 | 1 | 5.62 | ok |
-| 10 | 1 | 2.62 | ok |
-| 11 | 1 | 2.44 | ok |
-| 12 | 1 | 2.45 | ok |
-| 13 | 1 | 2.11 | ok |
+| 9 | 1 | 4.39 | ok |
+| 10 | 1 | 2.15 | ok |
+| 11 | 1 | 2.46 | ok |
+| 12 | 1 | 2.20 | ok |
+| 13 | 1 | 2.46 | ok |
 
 ## Respostas brutas dos casos com falha
 
-### Caso 9 — Despejo realista
-
-Critérios com falha:
-- P1: estudar normalização até 05/12, Faculdade (0/1)
-- P1: festa em 19/12 e quatro ações preservadas (0/1)
-- P2: livro/arquitetura de software não se perde sem prazo inventado (0/1)
-
-#### Rodada 1 — 5.62s — 1 requisição(ões)
-
-Tentativa do provedor 1:
-```text
-{
-  "tasks": [
-    {
-      "title": "Estudar normalização",
-      "description": "Estudar normalização para prova de banco de dados",
-      "category": "Faculdade",
-      "category_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": "sábado", "type": "future" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Levar carro na revisão",
-      "description": "Levar o carro na revisão (urgente, barulho no freio)",
-      "category": "Casa",
-      "category_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "alta",
-      "date_reference": { "expression": "amanhã de manhã", "type": "future" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Reunião com Dionathan",
-      "description": "Reunião com a Dionathan sobre o sistema de recursos",
-      "category": "Faculdade",
-      "category_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": "amanhã à tarde", "type": "future" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Natação",
-      "description": "Natação às 19h",
-      "category": "Treino",
-      "category_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": "toda terça e quinta às 19h", "type": "none" },
-      "invalid_date": null,
-      "recurrence": {
-        "frequency": "weekly",
-        "interval": 1,
-        "weekdays": [2,4],
-        "day_of_month": null,
-        "end_date": null
-      },
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Festa surpresa da irmã",
-      "description": "Organizar festa surpresa da irmã dia 19/12/2026",
-      "category": "Casa",
-      "category_color": null,
-      "item_type": "project",
-      "is_project": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": null, "type": "none" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Reservar salão",
-      "description": "Reservar o salão para a festa surpresa da irmã",
-      "category": "Casa",
-      "category_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": null, "type": "none" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Encomendar bolo",
-      "description": "Encomendar o bolo para a festa surpresa da irmã",
-      "category": "Casa",
-      "category_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": null, "type": "none" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Lista de convidados",
-      "description": "Fazer a lista de convidados para a festa surpresa da irmã",
-      "category": "Casa",
-      "category_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": null, "type": "none" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Avisar pessoal",
-      "description": "Avisar o pessoal sobre a festa surpresa da irmã",
-      "category": "Casa",
-      "category_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": null, "type": "none" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Ler livro mensal",
-      "description": "Começar a ler um livro por mês, primeiro sobre arquitetura de software",
-      "category": "Projetos pessoais",
-      "category_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": null, "type": "none" },
-      "invalid_date": null,
-      "recurrence": {
-        "frequency": "monthly",
-        "interval": 1,
-        "weekdays": [],
-        "day_of_month": null,
-        "end_date": null
-      },
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Ligar para operadora",
-      "description": "Ligar para a operadora por causa da internet que cai toda hora",
-      "category": "Finanças",
-      "category_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "date_reference": { "expression": "hoje", "type": "future" },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    }
-  ],
-  "directories": []
-}
-```
-
-Objeto validado pelo backend:
-```json
-{
-  "tasks": [
-    {
-      "title": "Festa surpresa da irmã",
-      "description": "",
-      "category": null,
-      "category_color": null,
-      "project_color": null,
-      "item_type": "project",
-      "is_project": true,
-      "is_reminder": false,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "due_at": null,
-      "date_reference": {
-        "expression": null,
-        "type": "none"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Estudar normalização",
-      "description": "Estudar normalização para prova de banco de dados\nContexto informado: segunda tem prova de banco de dados na faculdade e ainda não estudei normalização",
-      "category": "Faculdade",
-      "category_color": "#16A34A",
-      "project_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "is_reminder": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "due_at": "2026-12-07T00:00:00-03:00",
-      "date_reference": {
-        "expression": "segunda",
-        "type": "future"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Levar carro na revisão",
-      "description": "Levar o carro na revisão (urgente, barulho no freio)",
-      "category": "Casa",
-      "category_color": "#16A34A",
-      "project_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "is_reminder": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "alta",
-      "due_at": "2026-12-04T00:00:00-03:00",
-      "date_reference": {
-        "expression": "amanhã",
-        "type": "future"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Reunião com Dionathan",
-      "description": "Reunião com a Dionathan sobre o sistema de recursos",
-      "category": "Faculdade",
-      "category_color": "#16A34A",
-      "project_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "is_reminder": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "due_at": "2026-12-04T00:00:00-03:00",
-      "date_reference": {
-        "expression": "amanhã à tarde",
-        "type": "future"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Natação",
-      "description": "Natação às 19h\nContexto informado: toda terça e quinta é natação às 19h.",
-      "category": "Treino",
-      "category_color": "#4F46E5",
-      "project_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "is_reminder": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "due_at": "2026-12-03T19:00:00-03:00",
-      "date_reference": {
-        "expression": "toda terça e quinta às 19h",
-        "type": "future"
-      },
-      "invalid_date": null,
-      "recurrence": {
-        "frequency": "weekly",
-        "interval": 1,
-        "weekdays": [
-          2,
-          4
-        ],
-        "day_of_month": null,
-        "start_date": "2026-12-03",
-        "end_date": null
-      },
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Festa surpresa da irmã",
-      "description": "Organizar festa surpresa da irmã dia 19/12/2026",
-      "category": "Casa",
-      "category_color": "#16A34A",
-      "project_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "is_reminder": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "due_at": "2026-12-19T00:00:00-03:00",
-      "date_reference": {
-        "expression": "dia 19",
-        "type": "future"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Reservar salão",
-      "description": "Reservar o salão para a festa surpresa da irmã",
-      "category": null,
-      "category_color": null,
-      "project_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "is_reminder": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "due_at": "2026-12-19T00:00:00-03:00",
-      "date_reference": {
-        "expression": "dia 19",
-        "type": "future"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Encomendar bolo",
-      "description": "Encomendar o bolo para a festa surpresa da irmã",
-      "category": null,
-      "category_color": null,
-      "project_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "is_reminder": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "due_at": null,
-      "date_reference": {
-        "expression": null,
-        "type": "none"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Lista de convidados",
-      "description": "Fazer a lista de convidados para a festa surpresa da irmã",
-      "category": null,
-      "category_color": null,
-      "project_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "is_reminder": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "due_at": null,
-      "date_reference": {
-        "expression": null,
-        "type": "none"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Avisar pessoal",
-      "description": "Avisar o pessoal sobre a festa surpresa da irmã",
-      "category": null,
-      "category_color": null,
-      "project_color": null,
-      "item_type": "task",
-      "is_project": false,
-      "is_reminder": false,
-      "project_name": "Festa surpresa da irmã",
-      "directory_name": null,
-      "priority": "média",
-      "due_at": null,
-      "date_reference": {
-        "expression": null,
-        "type": "none"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Ler livro mensal",
-      "description": "Começar a ler um livro por mês, primeiro sobre arquitetura de software",
-      "category": "Projetos pessoais",
-      "category_color": "#9333EA",
-      "project_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "is_reminder": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "due_at": "2026-12-03T00:00:00-03:00",
-      "date_reference": {
-        "expression": null,
-        "type": "none"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    },
-    {
-      "title": "Ligar para operadora",
-      "description": "Ligar para a operadora por causa da internet que cai toda hora",
-      "category": "Finanças",
-      "category_color": "#CA8A04",
-      "project_color": null,
-      "item_type": "reminder",
-      "is_project": false,
-      "is_reminder": true,
-      "project_name": null,
-      "directory_name": null,
-      "priority": "média",
-      "due_at": "2026-12-03T00:00:00-03:00",
-      "date_reference": {
-        "expression": "hoje",
-        "type": "future"
-      },
-      "invalid_date": null,
-      "recurrence": null,
-      "estimated_minutes": 0,
-      "status": "A fazer",
-      "subtasks": []
-    }
-  ],
-  "directories": [],
-  "_schema_valid": true
-}
-```
-
+Nenhum caso falhou.
 
 ## Resumo
 
-- Critérios estáveis: 66/69
-- Critérios que atendem ao limiar definido: 66/69
-- Casos com ao menos um critério não estável: 1/15
+- Critérios estáveis: 69/69
+- Critérios que atendem ao limiar definido: 69/69
+- Casos com ao menos um critério não estável: 0/15
 - Limitações conhecidas totalmente atendidas: 9/10

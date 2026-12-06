@@ -3,7 +3,7 @@ import difflib
 import re
 import unicodedata
 
-from backend.app.schemas.capture import AIResponse, DirectoryPreview, TaskPreview
+from backend.app.schemas.capture import AIResponse, DirectoryPreview, SubtaskPreview, TaskPreview
 
 PROJECT_PREFIXES = ("projeto ", "projetos ")
 DIRECTORY_PREFIXES = ("secao ", "secoes ", "diretorio ", "diretorios ", "pasta ", "pastas ")
@@ -143,6 +143,42 @@ def reconcile_project_hierarchy(
                     continue
                 explicit_new_projects.append(task.title)
         cleaned_tasks.append(task)
+
+    dated_reminders_by_title: dict[str, TaskPreview] = {}
+    for task in cleaned_tasks:
+        if (
+            not task.is_project
+            and not task.project_name
+            and task.due_at is not None
+            and not match_project_name(task.title, existing_names)
+            and not match_project_name(task.title, explicit_new_projects)
+        ):
+            dated_reminders_by_title.setdefault(task.title, task)
+
+    if dated_reminders_by_title:
+        reminder_titles = list(dated_reminders_by_title.keys())
+        folded_tasks: list[TaskPreview] = []
+        for task in cleaned_tasks:
+            if (
+                not task.is_project
+                and task.project_name
+                and not task.recurrence
+                and not match_project_name(task.project_name, existing_names)
+                and not match_project_name(task.project_name, explicit_new_projects)
+            ):
+                matched_reminder_title = match_project_name(task.project_name, reminder_titles)
+                if matched_reminder_title:
+                    parent_reminder = dated_reminders_by_title[matched_reminder_title]
+                    existing_subtask_titles = {
+                        sub.title.strip().casefold() for sub in parent_reminder.subtasks
+                    }
+                    if task.title.strip().casefold() not in existing_subtask_titles:
+                        parent_reminder.subtasks.append(
+                            SubtaskPreview(title=task.title, completed=False)
+                        )
+                    continue
+            folded_tasks.append(task)
+        cleaned_tasks = folded_tasks
 
     implicit_new_projects: dict[str, TaskPreview] = {}
 

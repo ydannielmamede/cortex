@@ -114,6 +114,32 @@ def validate_ai_response(text: str) -> AIResponse:
     return AIResponse(tasks=normalized_tasks, directories=directories)
 
 
+_PRIORITY_ALIASES = {
+    "baixa": "baixa",
+    "low": "baixa",
+    "média": "média",
+    "media": "média",
+    "medium": "média",
+    "normal": "média",
+    "alta": "alta",
+    "high": "alta",
+    "urgente": "alta",
+    "urgent": "alta",
+}
+_STATUS_ALIASES = {
+    "a fazer": "A fazer",
+    "todo": "A fazer",
+    "to do": "A fazer",
+    "em andamento": "Em andamento",
+    "in progress": "Em andamento",
+    "doing": "Em andamento",
+    "concluído": "Concluído",
+    "concluido": "Concluído",
+    "done": "Concluído",
+    "completed": "Concluído",
+}
+
+
 def _bounded_text(value, max_length: int) -> str:
     if not isinstance(value, str):
         return ""
@@ -162,12 +188,16 @@ def _normalize_task(value) -> TaskPreview:
         estimated_minutes = 0
     estimated_minutes = min(max(estimated_minutes, 0), 10080)
 
-    priority = raw.get("priority")
-    if priority not in {"baixa", "média", "alta"}:
-        priority = "média"
-    status = raw.get("status")
-    if status not in {"A fazer", "Em andamento", "Concluído"}:
-        status = "A fazer"
+    raw_priority = raw.get("priority")
+    priority = _PRIORITY_ALIASES.get(
+        raw_priority.strip().casefold() if isinstance(raw_priority, str) else "",
+        "média",
+    )
+    raw_status = raw.get("status")
+    status = _STATUS_ALIASES.get(
+        raw_status.strip().casefold() if isinstance(raw_status, str) else "",
+        "A fazer",
+    )
 
     raw_recurrence = raw.get("recurrence")
     raw_item_type = raw.get("item_type")
@@ -278,7 +308,12 @@ def _reconcile_source_context(tasks: list[TaskPreview], source_text: str) -> Non
                 task.description = f"{task.description}\nContexto informado: {segment.strip()}".strip()
             break
 
-    for task in tasks:
+    source_sentences = re.split(r"(?<=[.!?])\s+|\n+", source_text)
+    all_task_title_terms = [
+        set(re.findall(r"[^\W_]+", t.title.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+        for t in tasks
+    ]
+    for task_index, task in enumerate(tasks):
         if task.recurrence or task.invalid_date:
             continue
         desc_until = _DEADLINE_UNTIL_EXPRESSION.search(task.description or "")
@@ -289,7 +324,37 @@ def _reconcile_source_context(tasks: list[TaskPreview], source_text: str) -> Non
             task.date_reference = DateReference(expression=desc_until.group(1), type=reference_type)
             task.is_project = False
             continue
-        title_terms = set(re.findall(r"[^\W_]+", task.title.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+        title_terms = all_task_title_terms[task_index]
+        best_sentence_until: tuple[int, str] | None = None
+        for sentence in source_sentences:
+            until_match = _DEADLINE_UNTIL_EXPRESSION.search(sentence)
+            if not until_match:
+                continue
+            sentence_terms = set(re.findall(r"[^\W_]+", sentence.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+            overlap = len(title_terms & sentence_terms)
+            if not overlap:
+                continue
+            until_clause = sentence[sentence.rfind(",", 0, until_match.start()) + 1:]
+            until_clause_terms = set(re.findall(r"[^\W_]+", until_clause.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
+            belongs_to_other_task = any(
+                other_idx != task_index and len(other_terms & until_clause_terms) > len(title_terms & until_clause_terms)
+                for other_idx, other_terms in enumerate(all_task_title_terms)
+            )
+            if belongs_to_other_task:
+                continue
+            if best_sentence_until is None or overlap > best_sentence_until[0]:
+                expression = until_match.group(1)
+                time_match = _SOURCE_EXPLICIT_TIME.search(sentence, until_match.end())
+                if time_match:
+                    expression = f"{expression} {time_match.group().strip()}"
+                best_sentence_until = (overlap, expression)
+        if best_sentence_until:
+            reference_type = task.date_reference.type
+            if reference_type == "none":
+                reference_type = "future"
+            task.date_reference = DateReference(expression=best_sentence_until[1], type=reference_type)
+            task.is_project = False
+            continue
         best_match: tuple[int, str] | None = None
         for segment in source_segments:
             until_match = _DEADLINE_UNTIL_EXPRESSION.search(segment)

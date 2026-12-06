@@ -645,7 +645,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
         setPreview([])
         setDirectoryPreview([])
         setPreviewSource(null)
-        setError('A IA não identificou tarefas ou seções nesse texto. Revise e tente novamente.')
+        setError('A IA não identificou tarefas ou tópicos nesse texto. Revise e tente novamente.')
         setCanRetryOrganize(true)
       } else if (result.tasks.length === 1 && directories.length === 0 && textRef.current === requestText) {
         const sourceText = requestText
@@ -753,7 +753,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
       const savedCount = result.saved ?? savedTaskCount
       let message = savedCount
         ? `${savedCount} ${savedCount === 1 ? 'tarefa criada' : 'tarefas criadas'}`
-        : 'Sugestões de seção processadas'
+        : 'Sugestões de tópico processadas'
       const projectNames = [...new Set(tasks.map((task) => task.project_name).filter(Boolean))]
       const dueDates = [...new Set(tasks.filter((task) => !task.is_project && task.due_at).map((task) => task.due_at.slice(0, 10)))]
       if (savedCount && projectNames.length === 1) {
@@ -901,11 +901,11 @@ function Capture({ categories, projects, onSaved, inputRef }) {
         </article>
       })}
       {directoryPreview.map((directory, index) => <article className="capture-preview-directory stagger-item" style={getStaggerStyle(preview.length + index)} key={`directory-${index}`}>
-        <input aria-label="Projeto da sugestão de seção" value={directory.project_name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value, error: '' } : item))} />
+        <input aria-label="Projeto da sugestão de tópico" value={directory.project_name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, project_name: event.target.value, error: '' } : item))} />
         <span aria-hidden="true">›</span>
-        <input aria-label="Nome da seção sugerida" value={directory.name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value, error: '' } : item))} />
+        <input aria-label="Nome do tópico sugerido" value={directory.name} disabled={saving} onChange={(event) => setDirectoryPreview((current) => current.map((item, currentIndex) => currentIndex === index ? { ...item, name: event.target.value, error: '' } : item))} />
         {directory.error && <p className="capture-preview-error" role="alert">{directory.error}</p>}
-        <button type="button" className="capture-preview-remove" aria-label={`Remover sugestão de seção ${directory.name}`} title="Remover sugestão" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))} disabled={saving}>
+        <button type="button" className="capture-preview-remove" aria-label={`Remover sugestão de tópico ${directory.name}`} title="Remover sugestão" onClick={() => setDirectoryPreview((current) => current.filter((_, currentIndex) => currentIndex !== index))} disabled={saving}>
           <Trash2 className="ui-icon" aria-hidden="true" />
         </button>
       </article>)}
@@ -919,7 +919,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
       if (reminderCount) parts.push(`${reminderCount} ${reminderCount === 1 ? 'lembrete' : 'lembretes'}`)
       if (projectCount) parts.push(`${projectCount} ${projectCount === 1 ? 'projeto' : 'projetos'}`)
       if (taskCount) parts.push(`${taskCount} ${taskCount === 1 ? 'tarefa' : 'tarefas'}`)
-      if (sectionCount) parts.push(`${sectionCount} ${sectionCount === 1 ? 'seção' : 'seções'}`)
+      if (sectionCount) parts.push(`${sectionCount} ${sectionCount === 1 ? 'tópico' : 'tópicos'}`)
       const saveLabel = parts.length ? `Salvar ${parts.join(', ').replace(/, ([^,]*)$/, ' e $1')}` : 'Salvar sugestões'
       return <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
         <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>
@@ -1725,18 +1725,17 @@ function ProjectTaskForm({ projectId, directoryId = null, buttonLabel = 'Adicion
   const { openNewTask } = useTaskEditor()
 
   if (directoryId) {
-    return <div className="project-inline-task-form">
-      <button
-        type="button"
-        aria-label="Adicionar tarefa à seção"
-        onClick={() => openNewTask({ projectId, directoryId, source: 'projects' })}
-      >+ Adicionar tarefa</button>
-    </div>
+    return <button
+      type="button"
+      className="project-topic-add-task"
+      aria-label="Adicionar tarefa ao tópico"
+      onClick={() => openNewTask({ projectId, directoryId, source: 'projects' })}
+    ><Plus className="ui-icon" aria-hidden="true" /><span>Tarefa</span></button>
   }
 
   return <button
     type="button"
-    className="project-action-button"
+    className="project-action-button primary"
     onClick={() => openNewTask({ projectId, source: 'projects' })}
   ><IconText icon={Plus}> {buttonLabel}</IconText></button>
 }
@@ -1998,7 +1997,7 @@ function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDelete
       {project.description && <span className="project-summary-description">{project.description}</span>}
       {taskCount > 0 && <span className="project-summary-progress-block">
         <span className="project-summary-progress-meta">
-          <span>{completedTasks} de {taskCount} {taskCount === 1 ? 'tarefa' : 'tarefas'}{directoryCount > 0 ? ` · ${directoryCount} ${directoryCount === 1 ? 'seção' : 'seções'}` : ''}</span>
+          <span>{completedTasks} de {taskCount} {taskCount === 1 ? 'tarefa' : 'tarefas'}{directoryCount > 0 ? ` · ${directoryCount} ${directoryCount === 1 ? 'tópico' : 'tópicos'}` : ''}</span>
           <strong>{progressPercent}%</strong>
         </span>
         <span
@@ -2148,7 +2147,7 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
     if (creatingDirectory) return
     setError('')
     if (!directoryName.trim()) {
-      setError('Informe um nome para a seção.')
+      setError('Informe um nome para o tópico.')
       return
     }
     setCreatingDirectory(true)
@@ -2215,35 +2214,52 @@ function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
     </div>
     <div id={`project-content-${project.id}`} className="project-content">
       <div className="project-content-actions">
-        <button type="button" className="project-action-button" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Nova seção</IconText></button>
         <ProjectTaskForm projectId={project.id} />
+        <button type="button" className="project-action-button secondary" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Novo tópico</IconText></button>
       </div>
-      {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Seções</IconText></h3></div>}
+      {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Tópicos</IconText></h3></div>}
       {project.directories.map((directory) => {
         const completedDirectoryTasks = directory.tasks.filter((task) => task.status === 'Concluído').length
-        return <section key={directory.id} className="project-directory">
+        const topicComplete = directory.tasks.length > 0 && completedDirectoryTasks === directory.tasks.length
+        const isExpanded = Boolean(expandedDirectories[directory.id])
+        return <section key={directory.id} className={`project-directory${topicComplete ? ' is-complete' : ''}`}>
           <div className="project-directory-heading">
-            <h4><button type="button" className="expand-task-button" aria-label={`${expandedDirectories[directory.id] ? 'Recolher' : 'Expandir'} ${directory.name}`} aria-expanded={Boolean(expandedDirectories[directory.id])} onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}><ChevronRight className={`ui-icon icon-tone-orange disclosure-arrow${expandedDirectories[directory.id] ? ' expanded' : ''}`} aria-hidden="true" /></button> {directory.name} <small aria-label={`${completedDirectoryTasks} de ${directory.tasks.length} tarefas concluídas`}>{completedDirectoryTasks}/{directory.tasks.length}</small></h4>
+            <button
+              type="button"
+              className="project-directory-toggle"
+              aria-label={`${isExpanded ? 'Recolher' : 'Expandir'} ${directory.name}`}
+              aria-expanded={isExpanded}
+              onClick={() => setExpandedDirectories((current) => ({ ...current, [directory.id]: !current[directory.id] }))}
+            >
+              <ChevronRight className={`ui-icon disclosure-arrow${isExpanded ? ' expanded' : ''}`} aria-hidden="true" />
+              <span className="project-directory-name">{directory.name}</span>
+              <span className={`project-directory-count${topicComplete ? ' is-complete' : ''}`} aria-label={`${completedDirectoryTasks} de ${directory.tasks.length} tarefas concluídas`}>
+                {topicComplete && <Check className="ui-icon" aria-hidden="true" />}
+                {completedDirectoryTasks}/{directory.tasks.length}
+              </span>
+            </button>
+            <ProjectTaskForm projectId={project.id} directoryId={directory.id} />
           </div>
-          <div className={`accordion-collapse${expandedDirectories[directory.id] ? ' is-open' : ''}`} aria-hidden={!expandedDirectories[directory.id]}>
+          <div className={`accordion-collapse${isExpanded ? ' is-open' : ''}`} aria-hidden={!isExpanded}>
             <div className="accordion-collapse-inner">
-              {directory.tasks.length ? <ProjectTaskList tasks={directory.tasks} onError={setError} /> : <p>Esta seção ainda está vazia.</p>}
-              <ProjectTaskForm projectId={project.id} directoryId={directory.id} />
+              {directory.tasks.length ? <ProjectTaskList tasks={directory.tasks} onError={setError} /> : <p className="project-directory-empty">Este tópico ainda não tem tarefas.</p>}
             </div>
           </div>
         </section>
       })}
-      <div className="project-section-heading"><h3><IconText icon={Pin}> Tarefas sem seção</IconText></h3></div>
-      {project.tasks.length ? <ProjectTaskList tasks={project.tasks} onError={setError} /> : <p>Ainda não há tarefas sem seção.</p>}
+      <div className="project-section-heading"><h3><IconText icon={Pin}> Sem tópico</IconText></h3></div>
+      {project.tasks.length ? <ProjectTaskList tasks={project.tasks} onError={setError} /> : <p className="project-directory-empty">Ainda não há tarefas fora de tópicos.</p>}
     </div>
     {error && <p className="error">{error}</p>}
-    <Dialog open={directoryDialogOpen} title="Nova seção" onClose={() => { if (!creatingDirectory) setDirectoryDialogOpen(false) }}>
+    <Dialog open={directoryDialogOpen} title="Novo tópico" onClose={() => { if (!creatingDirectory) setDirectoryDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={createDirectory}>
-        <label>Nome da seção<input required maxLength={100} autoFocus disabled={creatingDirectory} value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Front end" /></label>
+        <label>Nome do tópico<input required maxLength={100} autoFocus disabled={creatingDirectory} value={directoryName} onChange={(event) => setDirectoryName(event.target.value)} placeholder="Ex.: Fundamentos" /></label>
         {error && <p key={error} className="error" role="alert">{error}</p>}
-        <button type="submit" disabled={creatingDirectory} aria-busy={creatingDirectory}>
-          {creatingDirectory ? <><SpinnerIcon tone="icon-tone-violet" /> Criando seção...</> : <IconText icon={Check}> Criar seção</IconText>}
-        </button>
+        <div className="project-dialog-footer">
+          <button type="submit" disabled={creatingDirectory} aria-busy={creatingDirectory}>
+            {creatingDirectory ? <><SpinnerIcon tone="icon-tone-violet" /> Criando tópico...</> : <IconText icon={Check}> Criar tópico</IconText>}
+          </button>
+        </div>
       </form>
     </Dialog>
     <Dialog open={projectDialogOpen} title={`Editar projeto: ${project.title}`} onClose={() => { if (!savingProject) setProjectDialogOpen(false) }}>

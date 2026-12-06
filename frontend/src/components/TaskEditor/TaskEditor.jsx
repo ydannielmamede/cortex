@@ -210,8 +210,8 @@ function ChoicePicker({ label, options, value, onChange, suggestedFields, sugges
 
 function SectionPicker({ directories, value, onChange, suggestedFields, onEdit }) {
   return <ChoicePicker
-    label="Seção"
-    options={[{ id: '', name: 'Sem seção' }, ...directories]}
+    label="Tópico"
+    options={[{ id: '', name: 'Sem tópico' }, ...directories]}
     value={value}
     onChange={onChange}
     suggestedFields={suggestedFields}

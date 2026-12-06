@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
@@ -98,7 +98,7 @@ def move_task(
     task.status = status
     if status == TaskStatus.DONE:
         if previous_status != TaskStatus.DONE:
-            task.completed_at = datetime.utcnow()
+            task.completed_at = datetime.now(timezone.utc)
     else:
         task.completed_at = None
 

@@ -1,6 +1,5 @@
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
-from sqlalchemy import and_
 from sqlalchemy.orm import Session
 
 from backend.app.models.models import RecurrenceRule, TaskOccurrence
@@ -52,12 +51,23 @@ def generate_occurrences(
     commit: bool = True,
 ) -> int:
     end = today + timedelta(days=horizon_days)
+    target_dates = recurrence_dates(rule, today, end)
+    if not target_dates:
+        return 0
+
+    existing_dates = {
+        row[0]
+        for row in db.query(TaskOccurrence.occurrence_date)
+        .filter(
+            TaskOccurrence.rule_id == rule.id,
+            TaskOccurrence.occurrence_date >= target_dates[0],
+            TaskOccurrence.occurrence_date <= target_dates[-1],
+        )
+        .all()
+    }
     created = 0
-    for occurrence_date in recurrence_dates(rule, today, end):
-        existing = db.query(TaskOccurrence).filter(
-            and_(TaskOccurrence.rule_id == rule.id, TaskOccurrence.occurrence_date == occurrence_date)
-        ).first()
-        if existing:
+    for occurrence_date in target_dates:
+        if occurrence_date in existing_dates:
             continue
         db.add(TaskOccurrence(rule_id=rule.id, occurrence_date=occurrence_date))
         created += 1
@@ -82,6 +92,30 @@ def create_recurrence_rule(
         end_date=payload.end_date,
     )
     db.add(rule)
+    db.flush()
+    generate_occurrences(db, rule, today, commit=False)
+    if commit:
+        db.commit()
+        db.refresh(rule)
+    return rule
+
+
+def update_recurrence_rule(
+    db: Session,
+    rule: RecurrenceRule,
+    payload: RecurrenceRuleIn,
+    today: date,
+    commit: bool = True,
+) -> RecurrenceRule:
+    for field, value in payload.model_dump(exclude={"weekdays"}).items():
+        setattr(rule, field, value)
+    rule.weekdays = ",".join(str(day) for day in payload.weekdays) if payload.weekdays else None
+
+    db.query(TaskOccurrence).filter(
+        TaskOccurrence.rule_id == rule.id,
+        TaskOccurrence.occurrence_date >= today,
+        TaskOccurrence.completed.is_(False),
+    ).delete(synchronize_session=False)
     db.flush()
     generate_occurrences(db, rule, today, commit=False)
     if commit:

@@ -1,8 +1,21 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from backend.app.models.models import TaskPriority, TaskStatus
+
+
+def _strip_required_text(value: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("O campo não pode ficar vazio")
+    return cleaned
+
+
+def _strip_optional_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    return _strip_required_text(value)
 
 
 class CategoryOut(BaseModel):
@@ -15,6 +28,11 @@ class CategoryOut(BaseModel):
 class CategoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     color: str = Field(pattern=r"^#[0-9A-Fa-f]{6}$")
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _strip_required_text(value)
 
 
 class TaskCreate(BaseModel):
@@ -31,11 +49,21 @@ class TaskCreate(BaseModel):
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
     status: TaskStatus = TaskStatus.TODO
 
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        return _strip_required_text(value)
+
 
 class SubtaskUpdate(BaseModel):
     id: int | None = Field(default=None, gt=0)
     title: str = Field(min_length=1, max_length=200)
     completed: bool = False
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        return _strip_required_text(value)
 
 
 class TaskUpdate(BaseModel):
@@ -53,6 +81,11 @@ class TaskUpdate(BaseModel):
     estimated_minutes: int | None = Field(default=None, ge=0, le=10080)
     status: TaskStatus | None = None
     subtasks: list[SubtaskUpdate] | None = None
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str | None) -> str | None:
+        return _strip_optional_text(value)
 
 
 class TaskMove(BaseModel):
@@ -100,6 +133,11 @@ class ProjectCreate(BaseModel):
     project_color: str = Field(default="#6366f1", pattern=r"^#[0-9A-Fa-f]{6}$")
     priority: TaskPriority = TaskPriority.MEDIUM
 
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        return _strip_required_text(value)
+
 
 class ProjectArchiveUpdate(BaseModel):
     is_archived: bool
@@ -113,6 +151,11 @@ class ProjectTaskCreate(BaseModel):
     priority: TaskPriority = TaskPriority.MEDIUM
     due_at: datetime | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        return _strip_required_text(value)
 
 
 class ProjectTaskMove(BaseModel):
@@ -135,6 +178,11 @@ class ProjectTaskOut(BaseModel):
 
 class ProjectDirectoryCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _strip_required_text(value)
 
 
 class ProjectDirectoryOut(BaseModel):

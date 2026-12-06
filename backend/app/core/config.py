@@ -6,6 +6,7 @@ class Settings(BaseSettings):
 
     database_url: str = "sqlite:///./data/cortex.db"
     auth_password_hash: str = ""
+    session_secret_key: str = ""
     cookie_secure: bool = False
     tz: str = "America/Belem"
     ai_base_url: str = ""

@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -8,13 +8,33 @@ from backend.app.core.config import settings
 from backend.app.models.models import RecurrenceRule, Task, TaskPriority, TaskStatus
 
 
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def local_now(now: datetime | None = None) -> datetime:
-    timezone = ZoneInfo(settings.tz)
+    timezone_info = ZoneInfo(settings.tz)
     if now is None:
-        return datetime.now(timezone)
+        return datetime.now(timezone_info)
     if now.tzinfo is None:
-        return now.replace(tzinfo=timezone)
-    return now.astimezone(timezone)
+        return now.replace(tzinfo=timezone_info)
+    return now.astimezone(timezone_info)
+
+
+def build_day_summary(db: Session, now: datetime | None = None) -> dict[str, int]:
+    today = local_now(now).date()
+    tasks = db.query(Task).filter(Task.is_project.is_(False)).all()
+    today_tasks = [task for task in tasks if task.due_at and task.due_at.date() == today]
+    overdue = [task for task in tasks if task.status != TaskStatus.DONE and task.due_at and task.due_at.date() < today]
+    upcoming = [task for task in tasks if task.status != TaskStatus.DONE and task.due_at and today < task.due_at.date()]
+    high_priority = [task for task in tasks if task.status != TaskStatus.DONE and task.priority == TaskPriority.HIGH]
+    return {
+        "today": len(today_tasks),
+        "overdue": len(overdue),
+        "upcoming": len(upcoming),
+        "high_priority": len(high_priority),
+        "estimated_minutes_today": sum(task.estimated_minutes for task in today_tasks),
+    }
 
 
 def reschedule_overdue_high_priority_tasks(

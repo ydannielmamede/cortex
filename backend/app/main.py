@@ -1,6 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
-
+import logging
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -8,32 +8,45 @@ from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.app.api.v1.auth import router as auth_router
-from backend.app.api.v1.categories import router as categories_router
 from backend.app.api.v1.capture import router as capture_router
-from backend.app.api.v1.tasks import router as tasks_router
-from backend.app.api.v1.recurrence import router as recurrence_router
+from backend.app.api.v1.categories import router as categories_router
 from backend.app.api.v1.projects import router as projects_router
+from backend.app.api.v1.recurrence import router as recurrence_router
+from backend.app.api.v1.tasks import router as tasks_router
 from backend.app.core.config import settings
+from backend.app.core.security import derive_session_secret
 from backend.app.db.session import SessionLocal
 from backend.app.services.task_scheduling import local_now, reschedule_overdue_high_priority_tasks
+
+logger = logging.getLogger(__name__)
+
+
+def run_maintenance_cycle(generated_for, session_factory=SessionLocal):
+    from backend.app.services.recurrence import generate_all_occurrences
+
+    now = local_now()
+    db = session_factory()
+    try:
+        reschedule_overdue_high_priority_tasks(db, now)
+        if generated_for != now.date():
+            generate_all_occurrences(db, now.date())
+            return now.date()
+        return generated_for
+    finally:
+        db.close()
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    from backend.app.services.recurrence import generate_all_occurrences
-
     async def maintain_tasks():
         generated_for = None
         while True:
-            now = local_now()
-            db = SessionLocal()
             try:
-                reschedule_overdue_high_priority_tasks(db, now)
-                if generated_for != now.date():
-                    generate_all_occurrences(db, now.date())
-                    generated_for = now.date()
-            finally:
-                db.close()
+                generated_for = run_maintenance_cycle(generated_for)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Erro durante o ciclo de manutenção de tarefas")
             await asyncio.sleep(60)
 
     maintenance_task = asyncio.create_task(maintain_tasks())
@@ -50,7 +63,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Cortex", lifespan=lifespan)
 app.add_middleware(
     SessionMiddleware,
-    secret_key=settings.auth_password_hash or "development-only-secret-change-me",
+    secret_key=derive_session_secret(settings.session_secret_key, settings.auth_password_hash),
     same_site="lax",
     https_only=settings.cookie_secure,
 )
@@ -72,13 +85,15 @@ def health():
 
 @app.get("/{full_path:path}", include_in_schema=False)
 def serve_frontend(full_path: str):
-    if full_path.startswith("api/"):
+    if full_path == "api" or full_path.startswith("api/"):
         raise HTTPException(status_code=404, detail="API route not found")
     if FRONTEND_DIST.exists():
-        candidate = FRONTEND_DIST / full_path
-        if full_path and candidate.is_file():
-            return FileResponse(candidate)
-        index = FRONTEND_DIST / "index.html"
+        dist_root = FRONTEND_DIST.resolve()
+        if full_path:
+            candidate = (dist_root / full_path).resolve()
+            if candidate.is_relative_to(dist_root) and candidate.is_file():
+                return FileResponse(candidate)
+        index = dist_root / "index.html"
         if index.is_file():
             return FileResponse(index)
     raise HTTPException(status_code=404, detail="Frontend build not found")

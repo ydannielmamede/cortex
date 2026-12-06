@@ -1,16 +1,19 @@
-from datetime import datetime
-
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskPriority, TaskStatus
+from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskStatus
 from backend.app.schemas.schemas import TaskCreate, TaskMove, TaskOut, TaskUpdate
 from backend.app.services.project_completion import refresh_project_completion
-from backend.app.services.task_scheduling import local_now, reschedule_overdue_high_priority_tasks
 from backend.app.services.task_ordering import append_task_to_column, move_task
+from backend.app.services.task_scheduling import (
+    build_day_summary,
+    local_now,
+    reschedule_overdue_high_priority_tasks,
+    utc_now,
+)
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -52,7 +55,12 @@ def _resolve_or_create_category(
 @router.get("", response_model=list[TaskOut], dependencies=[Depends(require_auth)])
 def list_tasks(db: Session = Depends(get_db)):
     reschedule_overdue_high_priority_tasks(db)
-    return db.query(Task).order_by(Task.ordem.asc(), Task.id.asc()).all()
+    return (
+        db.query(Task)
+        .options(selectinload(Task.category), selectinload(Task.subtasks))
+        .order_by(Task.ordem.asc(), Task.id.asc())
+        .all()
+    )
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
@@ -110,7 +118,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
         due_at=effective_due_at,
         estimated_minutes=payload.estimated_minutes,
         status=payload.status,
-        completed_at=datetime.utcnow() if payload.status == TaskStatus.DONE else None,
+        completed_at=utc_now() if payload.status == TaskStatus.DONE else None,
     )
     db.add(task)
     db.flush()
@@ -138,12 +146,7 @@ def move_task_endpoint(task_id: int, payload: TaskMove, db: Session = Depends(ge
     except ValueError as error:
         raise HTTPException(404, str(error)) from error
 
-    project_id = None
-    if not task.is_project:
-        project_id = task.parent_task_id
-        if task.directory_id:
-            directory = db.get(ProjectDirectory, task.directory_id)
-            project_id = directory.project_id if directory else None
+    project_id = _resolve_project_id(db, task)
     if project_id:
         refresh_project_completion(db, project_id)
     db.commit()
@@ -152,20 +155,7 @@ def move_task_endpoint(task_id: int, payload: TaskMove, db: Session = Depends(ge
 
 @router.get("/summary/day", dependencies=[Depends(require_auth)])
 def summary_day(db: Session = Depends(get_db)):
-    now = datetime.utcnow()
-    today = now.date()
-    tasks = db.query(Task).all()
-    today_tasks = [task for task in tasks if task.due_at and task.due_at.date() == today]
-    overdue = [task for task in tasks if task.status != TaskStatus.DONE and task.due_at and task.due_at.date() < today]
-    upcoming = [task for task in tasks if task.status != TaskStatus.DONE and task.due_at and today < task.due_at.date()]
-    high_priority = [task for task in tasks if task.status != TaskStatus.DONE and task.priority == TaskPriority.HIGH]
-    return {
-        "today": len(today_tasks),
-        "overdue": len(overdue),
-        "upcoming": len(upcoming),
-        "high_priority": len(high_priority),
-        "estimated_minutes_today": sum(task.estimated_minutes for task in today_tasks),
-    }
+    return build_day_summary(db)
 
 
 @router.patch("/{task_id}", response_model=TaskOut, dependencies=[Depends(require_auth)])
@@ -179,6 +169,8 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
 
     if "project_color" in changes and not task.is_project:
         raise HTTPException(422, "A cor só pode ser alterada em projetos")
+    if task.is_project and changes.get("due_at") is not None:
+        raise HTTPException(422, "Projetos não podem ter prazo")
     target_directory_id = changes.get("directory_id", task.directory_id)
     target_parent_task_id = changes.get("parent_task_id", task.parent_task_id)
     if changes.get("is_reminder") is True and "parent_task_id" not in changes and "directory_id" not in changes:
@@ -282,7 +274,7 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
                 subtask.title = subtask_data["title"]
                 subtask.completed = subtask_data["completed"]
     if task.status.value == "Concluído" and task.completed_at is None:
-        task.completed_at = datetime.utcnow()
+        task.completed_at = utc_now()
     elif task.status.value != "Concluído":
         task.completed_at = None
 
@@ -300,12 +292,7 @@ def delete_task(task_id: int, db: Session = Depends(get_db)):
     task = db.get(Task, task_id)
     if not task:
         raise HTTPException(404, "Tarefa não encontrada")
-    project_id = None
-    if not task.is_project:
-        project_id = task.parent_task_id
-        if task.directory_id:
-            directory = db.get(ProjectDirectory, task.directory_id)
-            project_id = directory.project_id if directory else None
+    project_id = _resolve_project_id(db, task)
     db.delete(task)
     db.flush()
     if project_id:

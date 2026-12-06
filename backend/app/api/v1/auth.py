@@ -1,5 +1,6 @@
-from fastapi import APIRouter, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 
+from backend.app.api.deps import require_auth
 from backend.app.core.security import verify_password
 from backend.app.schemas.schemas import LoginRequest
 
@@ -20,8 +21,6 @@ def logout(request: Request):
     return {"authenticated": False}
 
 
-@router.get("/me")
-def me(request: Request):
-    if request.session.get("authenticated") is not True:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Não autenticado")
+@router.get("/me", dependencies=[Depends(require_auth)])
+def me():
     return {"authenticated": True}

@@ -1,17 +1,16 @@
 import logging
 from datetime import datetime, time, timedelta
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import require_auth
-from backend.app.core.config import settings
 from backend.app.db.session import get_db
 from backend.app.models.models import RecurrenceRule, Task, TaskOccurrence
 from backend.app.schemas.recurrence import OccurrenceUpdate, RecurrenceRuleIn, RecurrenceRuleOut
-from backend.app.services.recurrence import create_recurrence_rule, generate_occurrences
+from backend.app.services.recurrence import create_recurrence_rule, update_recurrence_rule
+from backend.app.services.task_scheduling import local_now
 
 router = APIRouter(prefix="/recurrence", tags=["recurrence"])
 logger = logging.getLogger(__name__)
@@ -53,14 +52,12 @@ def get_task_rule(task_id: int, db: Session = Depends(get_db)):
 
 @router.post("/tasks/{task_id}/rules", dependencies=[Depends(require_auth)])
 def create_rule(task_id: int, payload: RecurrenceRuleIn, db: Session = Depends(get_db)):
-    if not db.get(Task, task_id):
+    task = db.get(Task, task_id)
+    if not task:
         raise HTTPException(404, "Tarefa não encontrada")
-    rule = create_recurrence_rule(
-        db,
-        task_id,
-        payload,
-        datetime.now(ZoneInfo(settings.tz)).date(),
-    )
+    if task.is_project or not task.is_reminder:
+        raise HTTPException(422, "Apenas lembretes podem ter recorrência")
+    rule = create_recurrence_rule(db, task_id, payload, local_now().date())
     return {"id": rule.id, "task_id": task_id, "kind": rule.kind}
 
 
@@ -91,10 +88,9 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
         )
     ).order_by(TaskOccurrence.occurrence_date).all()
 
-    recurring_task_ids = {
-        rule.task_id
-        for rule in db.query(RecurrenceRule.task_id).all()
-    }
+    rules_by_id = {rule.id: rule for rule in db.query(RecurrenceRule).all()}
+    recurring_task_ids = {rule.task_id for rule in rules_by_id.values()}
+
     result = []
     tasks = db.query(Task).filter(
         Task.is_project.is_(False),
@@ -114,8 +110,19 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
             "status": task.status.value,
         })
 
+    occurrence_task_ids = {
+        rules_by_id[occurrence.rule_id].task_id
+        for occurrence in occurrences
+        if occurrence.rule_id in rules_by_id
+    }
+    tasks_by_id = (
+        {task.id: task for task in db.query(Task).filter(Task.id.in_(occurrence_task_ids)).all()}
+        if occurrence_task_ids
+        else {}
+    )
+
     for occurrence in occurrences:
-        rule = db.get(RecurrenceRule, occurrence.rule_id)
+        rule = rules_by_id.get(occurrence.rule_id)
         if not rule:
             logger.warning(
                 "Ignoring recurrence occurrence %s with missing rule %s",
@@ -123,7 +130,7 @@ def list_occurrences(start: str, end: str, db: Session = Depends(get_db)):
                 occurrence.rule_id,
             )
             continue
-        task = db.get(Task, rule.task_id)
+        task = tasks_by_id.get(rule.task_id)
         if not task or task.is_project:
             logger.warning(
                 "Ignoring recurrence occurrence %s with missing task %s",
@@ -167,20 +174,7 @@ def edit_rule(rule_id: int, payload: RecurrenceRuleIn, db: Session = Depends(get
     rule = db.get(RecurrenceRule, rule_id)
     if not rule:
         raise HTTPException(404, "Regra não encontrada")
-    for field, value in payload.model_dump(exclude={"weekdays"}).items():
-        setattr(rule, field, value)
-    rule.weekdays = ",".join(str(day) for day in payload.weekdays) if payload.weekdays else None
-    db.commit()
-    today = datetime.now(ZoneInfo(settings.tz)).date()
-    future_incomplete = db.query(TaskOccurrence).filter(
-        TaskOccurrence.rule_id == rule.id,
-        TaskOccurrence.occurrence_date >= today,
-        TaskOccurrence.completed.is_(False),
-    ).all()
-    for occurrence in future_incomplete:
-        db.delete(occurrence)
-    db.commit()
-    generate_occurrences(db, rule, today)
+    update_recurrence_rule(db, rule, payload, local_now().date())
     return {"id": rule.id, "task_id": rule.task_id, "kind": rule.kind}
 
 

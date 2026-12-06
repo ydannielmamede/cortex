@@ -940,14 +940,18 @@ def test_moving_recurring_occurrence_keeps_time_and_uses_override_date():
 
 
 def test_occurrence_list_skips_rows_with_missing_recurrence_rule():
+    from sqlalchemy import text
+
     assert client.post("/api/v1/auth/login", json={"password": PASSWORD}).status_code == 200
     today = date.today()
     db = SessionLocal()
+    db.execute(text("PRAGMA foreign_keys=OFF"))
     orphan = TaskOccurrence(rule_id=999999, occurrence_date=today)
     db.add(orphan)
     db.commit()
     db.refresh(orphan)
     occurrence_id = orphan.id
+    db.execute(text("PRAGMA foreign_keys=ON"))
     db.close()
 
     try:

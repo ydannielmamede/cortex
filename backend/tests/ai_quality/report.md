@@ -1,6 +1,6 @@
 # Relatório da bateria de qualidade do organizador
 
-- Gerado em: `2026-12-05T21:08:03-03:00`
+- Gerado em: `2026-12-05T21:29:15-03:00`
 - Data/hora congelada: `2026-12-03T10:00:00-03:00` (`America/Belem`)
 - Rodadas por caso: 1 rodada(s) por caso (`AI_QUALITY_ROUNDS=1`).
 - Chamadas realizadas exclusivamente à função `capture_tasks`; nenhum endpoint de gravação é chamado.
@@ -8,19 +8,19 @@
 
 ## Painel de Qualidade
 
-- **Nota geral:** **100.0%** (variação: +5.8 pp)
+- **Nota geral:** **98.6%** (variação: +2.9 pp)
 - **Critérios críticos (P0):** 100.0%
-- **Critérios de qualidade (P1):** 100.0%
+- **Critérios de qualidade (P1):** 97.5%
 - **Taxa de rejeição:** 0.0% (14 requisições em 14 rodadas)
-- **Latência:** média 2.98s · p95 9.06s
+- **Latência:** média 3.24s · p95 7.90s
 
 | Dimensão | Casos | Nota | Variação |
 |---|---|---:|---:|
-| Datas e recorrência | 1, 3, 5 | 100.0% | 0.0 pp |
+| Datas e recorrência | 1, 3, 5 | 94.7% | +5.2 pp |
 | Lembretes × Tarefas × Projetos | 2, 10, 13 | 100.0% | 0.0 pp |
-| Robustez e ruído | 4, 6, 7, 9 | 100.0% | +9.5 pp |
+| Robustez e ruído | 4, 6, 7, 9 | 100.0% | +4.8 pp |
 | Volume e limites | 8a, 8b, 8c | 100.0% | 0.0 pp |
-| Projetos e seções | 11, 12 | 100.0% | +18.2 pp |
+| Projetos e seções | 11, 12 | 100.0% | 0.0 pp |
 
 ## Resultado por critério
 
@@ -29,7 +29,7 @@
 | 1 | reunião 04/12 às 14:00, Faculdade | P1 | 1/1 | estável |
 | 1 | ração em 05/12 sem hora inventada; Casa ou nova categoria sinalizada | P0 | 1/1 | estável |
 | 1 | IPVA em 15/12, Finanças, sem hora | P0 | 1/1 | estável |
-| 1 | dentista em Saúde, sem data ou entre 07 e 13/12 | P1 | 1/1 | estável |
+| 1 | dentista em Saúde, sem data ou entre 07 e 13/12 | P1 | 0/1 | falha |
 | 1 | ligar para o banco sem data futura | P1 | 1/1 | estável |
 | 2 | vasos, terra, sementes, prateleira e regar aparecem | P0 | 1/1 | estável |
 | 2 | semente de manjericão e cebolinha preservadas | P1 | 1/1 | estável |
@@ -139,29 +139,269 @@ Uma chamada é considerada rejeitada quando a execução de `capture_tasks` não
 
 | Caso | Rodada | Segundos | Resultado da chamada |
 |---|---:|---:|---|
-| 1 | 1 | 2.71 | ok |
-| 2 | 1 | 1.91 | ok |
-| 3 | 1 | 2.54 | ok |
-| 4 | 1 | 1.87 | ok |
-| 5 | 1 | 2.78 | ok |
-| 6 | 1 | 2.43 | ok |
-| 7 | 1 | 1.06 | ok |
-| 8a | 1 | 3.71 | ok |
-| 8b | 1 | 9.06 | ok |
+| 1 | 1 | 3.31 | ok |
+| 2 | 1 | 2.23 | ok |
+| 3 | 1 | 2.61 | ok |
+| 4 | 1 | 1.79 | ok |
+| 5 | 1 | 2.93 | ok |
+| 6 | 1 | 2.85 | ok |
+| 7 | 1 | 1.35 | ok |
+| 8a | 1 | 4.94 | ok |
+| 8b | 1 | 7.90 | ok |
 | 8c | 1 | 0.00 | ok |
-| 9 | 1 | 4.39 | ok |
-| 10 | 1 | 2.15 | ok |
-| 11 | 1 | 2.46 | ok |
-| 12 | 1 | 2.20 | ok |
-| 13 | 1 | 2.46 | ok |
+| 9 | 1 | 5.98 | ok |
+| 10 | 1 | 2.13 | ok |
+| 11 | 1 | 2.15 | ok |
+| 12 | 1 | 2.63 | ok |
+| 13 | 1 | 2.56 | ok |
 
 ## Respostas brutas dos casos com falha
 
-Nenhum caso falhou.
+### Caso 1 — Datas relativas
+
+Critérios com falha:
+- P1: dentista em Saúde, sem data ou entre 07 e 13/12 (0/1)
+
+#### Rodada 1 — 3.31s — 1 requisição(ões)
+
+Tentativa do provedor 1:
+```text
+{
+  "tasks": [
+    {
+      "title": "Reunião com o orientador",
+      "description": "Reunião com o orientador marcada para amanhã às 14h.",
+      "category": "Faculdade",
+      "category_color": "#87CEEB",
+      "item_type": "reminder",
+      "is_project": false,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "date_reference": {
+        "expression": "amanhã às 14h",
+        "type": "future"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Comprar ração",
+      "description": "Comprar ração de manhã depois de amanhã.",
+      "category": "Casa",
+      "category_color": "#FFB6C1",
+      "item_type": "reminder",
+      "is_project": false,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "date_reference": {
+        "expression": "depois de amanhã de manhã",
+        "type": "future"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Pagar o IPVA",
+      "description": "Efetuar o pagamento do IPVA no dia 15.",
+      "category": "Finanças",
+      "category_color": "#FFD700",
+      "item_type": "reminder",
+      "is_project": false,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "date_reference": {
+        "expression": "dia 15",
+        "type": "future"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Marcar dentista",
+      "description": "Marcar consulta com o dentista na semana que vem.",
+      "category": "Saúde",
+      "category_color": "#98FB98",
+      "item_type": "reminder",
+      "is_project": false,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "date_reference": {
+        "expression": null,
+        "type": "none"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Ligar para o banco",
+      "description": "Ligar para o banco, ação esquecida ontem.",
+      "category": "Finanças",
+      "category_color": "#FFD700",
+      "item_type": "reminder",
+      "is_project": false,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "date_reference": {
+        "expression": "ontem",
+        "type": "past"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    }
+  ],
+  "directories": []
+}
+```
+
+Objeto validado pelo backend:
+```json
+{
+  "tasks": [
+    {
+      "title": "Reunião com o orientador",
+      "description": "Reunião com o orientador marcada para amanhã às 14h.",
+      "category": "Faculdade",
+      "category_color": "#87CEEB",
+      "project_color": null,
+      "item_type": "reminder",
+      "is_project": false,
+      "is_reminder": true,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "due_at": "2026-12-04T14:00:00-03:00",
+      "date_reference": {
+        "expression": "amanhã às 14h",
+        "type": "future"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Comprar ração",
+      "description": "Comprar ração de manhã depois de amanhã.",
+      "category": "Casa",
+      "category_color": "#FFB6C1",
+      "project_color": null,
+      "item_type": "reminder",
+      "is_project": false,
+      "is_reminder": true,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "due_at": "2026-12-05T00:00:00-03:00",
+      "date_reference": {
+        "expression": "depois de amanhã",
+        "type": "future"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Pagar o IPVA",
+      "description": "Efetuar o pagamento do IPVA no dia 15.",
+      "category": "Finanças",
+      "category_color": "#FFD700",
+      "project_color": null,
+      "item_type": "reminder",
+      "is_project": false,
+      "is_reminder": true,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "due_at": "2026-12-15T00:00:00-03:00",
+      "date_reference": {
+        "expression": "dia 15",
+        "type": "future"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Marcar dentista",
+      "description": "Marcar consulta com o dentista na semana que vem.",
+      "category": "Saúde",
+      "category_color": "#98FB98",
+      "project_color": null,
+      "item_type": "reminder",
+      "is_project": false,
+      "is_reminder": true,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "due_at": "2026-12-03T00:00:00-03:00",
+      "date_reference": {
+        "expression": null,
+        "type": "none"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    },
+    {
+      "title": "Ligar para o banco",
+      "description": "Ligar para o banco, ação esquecida ontem.",
+      "category": "Finanças",
+      "category_color": "#FFD700",
+      "project_color": null,
+      "item_type": "reminder",
+      "is_project": false,
+      "is_reminder": true,
+      "project_name": null,
+      "directory_name": null,
+      "priority": "média",
+      "due_at": "2026-12-03T00:00:00-03:00",
+      "date_reference": {
+        "expression": "ontem",
+        "type": "past"
+      },
+      "invalid_date": null,
+      "recurrence": null,
+      "estimated_minutes": 0,
+      "status": "A fazer",
+      "subtasks": []
+    }
+  ],
+  "directories": [],
+  "_schema_valid": true
+}
+```
+
 
 ## Resumo
 
-- Critérios estáveis: 69/69
-- Critérios que atendem ao limiar definido: 69/69
-- Casos com ao menos um critério não estável: 0/15
+- Critérios estáveis: 68/69
+- Critérios que atendem ao limiar definido: 68/69
+- Casos com ao menos um critério não estável: 1/15
 - Limitações conhecidas totalmente atendidas: 9/10

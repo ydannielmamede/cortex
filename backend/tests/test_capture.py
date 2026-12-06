@@ -533,3 +533,17 @@ def test_normalize_task_maps_english_and_unaccented_priority_and_status():
 
     assert [t.priority for t in response.tasks] == ["alta", "baixa", "média"]
     assert [t.status for t in response.tasks] == ["Em andamento", "Concluído", "A fazer"]
+
+
+def test_normalize_task_cleans_command_prefix_and_redundant_description():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Estudar JavaScript","description":"Criar novo projeto para estudar JavaScript","is_project":true},'
+        '{"title":"Estudar JavaScript","description":"Criar novo projeto para aprofundar estudos em JavaScript","is_project":true},'
+        '{"title":"Ligar para o contador","description":"Me lembra de ligar para o contador"}'
+        ']}'
+    )
+
+    assert response.tasks[0].description == ""
+    assert response.tasks[1].description == "Aprofundar estudos em JavaScript"
+    assert response.tasks[2].description == ""

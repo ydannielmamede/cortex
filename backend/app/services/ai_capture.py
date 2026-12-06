@@ -140,6 +140,29 @@ _STATUS_ALIASES = {
 }
 
 
+_META_DESCRIPTION_PREFIX = re.compile(
+    r"^(?:"
+    r"criar\s+(?:um\s+)?(?:novo\s+)?projeto\s+(?:para|de|sobre)\s+"
+    r"|novo\s+projeto\s+(?:para|de|sobre)\s+"
+    r"|me\s+lembr(?:a|e|ar)\s+de\s+"
+    r"|lembrar\s+de\s+"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _clean_description(description: str, title: str) -> str:
+    cleaned = " ".join(description.strip().split())
+    if not cleaned:
+        return ""
+    stripped = _META_DESCRIPTION_PREFIX.sub("", cleaned).strip()
+    if stripped and stripped != cleaned:
+        cleaned = stripped[0].upper() + stripped[1:]
+    if cleaned.rstrip(".").casefold() == title.strip().rstrip(".").casefold():
+        return ""
+    return cleaned
+
+
 def _bounded_text(value, max_length: int) -> str:
     if not isinstance(value, str):
         return ""
@@ -255,6 +278,7 @@ def _normalize_task(value) -> TaskPreview:
     description = raw.get("description")
     if not isinstance(description, str):
         description = ""
+    description = _clean_description(description, title)
 
     return TaskPreview.model_validate({
         "title": title,
@@ -471,6 +495,15 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "expanda um substantivo genérico para profissão, especialidade, tipo de consulta, pessoa, "
         "local, motivo ou outro fato que não tenha sido informado (por exemplo, não transforme "
         "'consulta' em 'consulta médica' sem essa informação). "
+        "Escreva description de forma natural e limpa, sem copiar comandos do usuário "
+        "(nunca comece com 'Criar novo projeto para...', 'Me lembra de...', 'Preciso...' ou "
+        "'Quero...') e sem apenas repetir o title. Para projetos, resuma o objetivo em uma frase "
+        "curta e natural (sem copiar o comando original nem listar etapas que já viraram tarefas) "
+        "ou deixe vazio '' se o título já bastar. Para tarefas e lembretes, preserve sempre todo "
+        "contexto útil informado no texto (motivo, detalhe técnico, pessoa, período do dia, "
+        "expressões vagas como 'semana que vem', intervalo de datas, evento relacionado com seu "
+        "dia da semana, ou itens específicos), deixando '' apenas quando não houver nenhum "
+        "detalhe além do título. "
         "estimated_minutes deve preservar estimativas explícitas em minutos como número inteiro; "
         "use 0 quando não houver estimativa explícita. "
         "Para objetivos amplos de trabalho em projeto sem passos concretos (por exemplo, "

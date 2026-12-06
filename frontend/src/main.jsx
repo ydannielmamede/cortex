@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
@@ -248,7 +249,7 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, chi
 
   if (!mounted) return null
 
-  return <div
+  return createPortal(<div
     ref={backdropRef}
     className={`task-modal-backdrop${presentation === 'drawer' ? ' task-editor-backdrop' : ''} is-${phase}`}
     style={willChangeStyle ? { willChange: 'opacity' } : undefined}
@@ -272,7 +273,7 @@ function Dialog({ title, subtitle, onClose, onSaveShortcut, initialFocusRef, chi
       </div>
       {children}
     </section>
-  </div>
+  </div>, document.body)
 }
 
 function AnimatedCount({ value }) {

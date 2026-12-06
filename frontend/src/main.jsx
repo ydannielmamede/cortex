@@ -1630,11 +1630,11 @@ function ProjectTaskRow({ task, onError, staggerIndex = null }) {
         onClick={() => openTask(task.id)}
         aria-label={`Opções da tarefa: ${task.title}${taskDueLabel ? `, prazo ${taskDueLabel}` : ''}, prioridade ${task.priority}`}
       >
+        <span className="project-task-priority-dot" style={{ '--priority-color': priorityColor }} role="img" aria-label={`Prioridade ${task.priority}`} title={`Prioridade ${task.priority}`} />
         <span className="project-task-title">{task.title}</span>
-        <span className="project-task-row-meta">
-          {taskDueLabel && <small className={`project-task-due-chip${taskOverdue ? ' overdue' : ''}`}>{taskDueLabel}</small>}
-          <span className="project-task-priority-dot" style={{ '--priority-color': priorityColor }} role="img" aria-label={`Prioridade ${task.priority}`} title={`Prioridade ${task.priority}`} />
-        </span>
+        {taskDueLabel && <span className="project-task-row-meta">
+          <small className={`project-task-due-chip${taskOverdue ? ' overdue' : ''}`}>{taskDueLabel}</small>
+        </span>}
       </button>
       {task.status === 'A fazer' && <button
         type="button"

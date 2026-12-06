@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskStatus
-from backend.app.schemas.schemas import TaskCreate, TaskMove, TaskOut, TaskUpdate
+from backend.app.schemas.schemas import DaySummaryOut, TaskCreate, TaskMove, TaskOut, TaskUpdate
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_ordering import append_task_to_column, move_task
 from backend.app.services.task_scheduling import (
@@ -153,7 +153,7 @@ def move_task_endpoint(task_id: int, payload: TaskMove, db: Session = Depends(ge
     return {"ids": ordered_ids}
 
 
-@router.get("/summary/day", dependencies=[Depends(require_auth)])
+@router.get("/summary/day", response_model=DaySummaryOut, dependencies=[Depends(require_auth)])
 def summary_day(db: Session = Depends(get_db)):
     return build_day_summary(db)
 

@@ -211,3 +211,58 @@ class ProjectOut(BaseModel):
 
 class LoginRequest(BaseModel):
     password: str = Field(min_length=1)
+
+
+class SummaryDayPoint(BaseModel):
+    date: str
+    label: str
+    completed: int
+
+
+class SummaryStatusCount(BaseModel):
+    status: str
+    count: int
+
+
+class SummaryCategoryCount(BaseModel):
+    name: str
+    color: str
+    count: int
+
+
+class SummaryProjectItem(BaseModel):
+    id: int
+    title: str
+    project_color: str
+    total_tasks: int
+    completed_tasks: int
+    in_progress_tasks: int
+    overdue_tasks: int
+    progress_percent: int
+
+
+class SummaryWeeklyRhythm(BaseModel):
+    total_last_7_days: int = 0
+    previous_7_days_total: int = 0
+    delta_vs_previous: int = 0
+    daily_average: float = 0.0
+    current_streak: int = 0
+    best_day: SummaryDayPoint | None = None
+
+
+class DaySummaryOut(BaseModel):
+    today: int
+    due_today_open: int = 0
+    overdue: int
+    upcoming: int
+    high_priority: int
+    estimated_minutes_today: int
+    estimated_minutes_remaining_today: int = 0
+    completed_today: int
+    reminders_today: int
+    in_progress: int
+    last_7_days: list[SummaryDayPoint] = Field(default_factory=list)
+    weekly_rhythm: SummaryWeeklyRhythm = Field(default_factory=SummaryWeeklyRhythm)
+    by_status: list[SummaryStatusCount] = Field(default_factory=list)
+    by_category: list[SummaryCategoryCount] = Field(default_factory=list)
+    projects: list[SummaryProjectItem] = Field(default_factory=list)

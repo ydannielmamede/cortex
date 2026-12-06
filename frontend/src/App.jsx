@@ -1,21 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Brain,
-  CalendarDays,
   ChartColumn,
-  Clock3,
-  Flame,
   FolderKanban,
   House,
   LayoutDashboard,
   Menu,
-  Timer,
-  TriangleAlert,
   X,
 } from 'lucide-react'
 import { applyTaskUpdateInOrder } from './boardDropActions.js'
 import TaskEditorProvider from './components/TaskEditor/TaskEditorProvider.jsx'
-import { AnimatedCount } from './components/ui/AnimatedCount.jsx'
 import { Dialog } from './components/ui/Dialog.jsx'
 import { IconText } from './components/ui/IconText.jsx'
 import { Login } from './features/auth/Login.jsx'
@@ -25,6 +19,7 @@ import { Capture } from './features/capture/Capture.jsx'
 import { HomeProjectCarousel } from './features/home/HomeProjectCarousel.jsx'
 import { HomeToday } from './features/home/HomeToday.jsx'
 import { ProjectDetailPage, ProjectsView } from './features/projects/ProjectsView.jsx'
+import { SummaryView } from './features/summary/SummaryView.jsx'
 import { useIsMobileViewport } from './hooks/useIsMobileViewport.js'
 import { useTaskActionsController } from './hooks/useTaskActions.js'
 import { prefersReducedMotion, usePresence, useTemporaryWillChange } from './motion.js'
@@ -32,6 +27,7 @@ import { api } from './services/api.js'
 
 function routeFromPathname(pathname) {
   if (pathname === '/quadro') return { page: 'board', projectId: null }
+  if (pathname === '/resumo' || pathname === '/resumo/') return { page: 'summary', projectId: null }
   if (pathname === '/projetos' || pathname === '/projetos/') return { page: 'projects', projectId: null }
   const projectMatch = pathname.match(/^\/projetos\/(\d+)\/?$/)
   if (projectMatch) return { page: 'project', projectId: Number(projectMatch[1]) }
@@ -51,8 +47,6 @@ export default function App() {
   const [showArchivedProjects, setShowArchivedProjects] = useState(false)
   const [newlyCreatedBoardTaskIds, setNewlyCreatedBoardTaskIds] = useState(() => new Set())
   const [completedCheckTaskId, setCompletedCheckTaskId] = useState(null)
-  const [summary, setSummary] = useState(null)
-  const [summaryError, setSummaryError] = useState('')
   const [route, setRoute] = useState(() => routeFromPathname(window.location.pathname))
   const { page, projectId } = route
   const [boardProjectId, setBoardProjectId] = useState('')
@@ -61,14 +55,8 @@ export default function App() {
   const [captureSaveBarVisible, setCaptureSaveBarVisible] = useState(false)
   const headerRef = useRef(null)
   const mobileMenuTriggerRef = useRef(null)
-  const summaryRef = useRef(null)
-  const summaryTriggerRef = useRef(null)
   const pageWillChange = useTemporaryWillChange(`${page}-${projectId ?? ''}`, '--duracao-media', 250)
   const { mounted: mobileMenuMounted, phase: mobileMenuPhase, willChangeStyle: mobileMenuWillChange } = usePresence(mobileMenuOpen && isMobileViewport)
-  const lastSummaryRef = useRef(null)
-  if (summary) lastSummaryRef.current = summary
-  const { mounted: summaryMounted, phase: summaryPhase, willChangeStyle: summaryWillChange } = usePresence(Boolean(summary))
-  const renderedSummary = summary || (summaryMounted ? lastSummaryRef.current : null)
   const lastUndoRef = useRef(null)
   if (taskStatusUndo) lastUndoRef.current = taskStatusUndo
   const { mounted: undoMounted, phase: undoPhase, willChangeStyle: undoWillChange } = usePresence(Boolean(taskStatusUndo))
@@ -114,29 +102,6 @@ export default function App() {
       document.removeEventListener('keydown', handleMobileMenuClose)
     }
   }, [mobileMenuOpen])
-
-  useEffect(() => {
-    if (!summary) return undefined
-    function handleSummaryClose(event) {
-      if (event.type === 'keydown' && event.key === 'Escape') {
-        if (document.querySelector('.task-modal-backdrop')) return
-        setSummary(null)
-        summaryTriggerRef.current?.focus()
-      } else if (
-        event.type === 'pointerdown'
-        && !summaryRef.current?.contains(event.target)
-        && !event.target.closest?.('.nav-summary-trigger')
-      ) {
-        setSummary(null)
-      }
-    }
-    document.addEventListener('pointerdown', handleSummaryClose)
-    document.addEventListener('keydown', handleSummaryClose)
-    return () => {
-      document.removeEventListener('pointerdown', handleSummaryClose)
-      document.removeEventListener('keydown', handleSummaryClose)
-    }
-  }, [summary])
 
   useEffect(() => {
     function syncRouteWithHistory() {
@@ -271,17 +236,6 @@ export default function App() {
     }
   }
 
-  async function showSummary(event) {
-    summaryTriggerRef.current = event?.currentTarget || null
-    setMobileMenuOpen(false)
-    setSummaryError('')
-    try {
-      setSummary(await api('/api/v1/tasks/summary/day'))
-    } catch (requestError) {
-      setSummaryError(requestError.message || 'Não foi possível carregar o resumo do dia.')
-    }
-  }
-
   function openProject(targetProjectId) {
     navigateTo(`/projetos/${targetProjectId}`)
   }
@@ -317,7 +271,9 @@ export default function App() {
     ? 'Início'
     : page === 'board'
       ? 'Quadro'
-      : 'Projetos'
+      : page === 'summary'
+        ? 'Resumo'
+        : 'Projetos'
 
   return <TaskEditorProvider
     tasks={tasks}
@@ -372,7 +328,10 @@ export default function App() {
               {(page === 'projects' || page === 'project') && <span className="nav-active-indicator" aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={FolderKanban}> Projetos</IconText></span>
             </button>
-            <button type="button" className="nav-summary-trigger" onClick={showSummary}><span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span></button>
+            <button type="button" className={page === 'summary' ? 'active' : ''} aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigateTo('/resumo')}>
+              {page === 'summary' && <span className="nav-active-indicator" aria-hidden="true" />}
+              <span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span>
+            </button>
           </nav>
         </div>
         {mobileMenuMounted && <>
@@ -396,61 +355,63 @@ export default function App() {
             <button type="button" className={page === 'projects' || page === 'project' ? 'active' : ''} aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => navigateTo('/projetos')}>
               <IconText icon={FolderKanban}> Projetos</IconText>
             </button>
-            <button type="button" className="nav-summary-trigger" onClick={showSummary}>
-              <IconText icon={ChartColumn}> Resumo do dia</IconText>
+            <button type="button" className={page === 'summary' ? 'active' : ''} aria-current={page === 'summary' ? 'page' : undefined} onClick={() => navigateTo('/resumo')}>
+              <IconText icon={ChartColumn}> Resumo</IconText>
             </button>
           </nav>
         </>}
       </header>
-      {(loadError || summaryError) && <div className="page-container app-error-banner" role="alert">
-        <span>{loadError || summaryError}</span>
+      {loadError && <div className="page-container app-error-banner" role="alert">
+        <span>{loadError}</span>
         <div className="app-error-banner-actions">
-          {loadError && <button type="button" onClick={() => void load()}>Recarregar</button>}
-          <button type="button" onClick={() => { setLoadError(''); setSummaryError('') }} aria-label="Fechar aviso">Fechar</button>
+          <button type="button" onClick={() => void load()}>Recarregar</button>
+          <button type="button" onClick={() => setLoadError('')} aria-label="Fechar aviso">Fechar</button>
         </div>
       </div>}
-      {renderedSummary && <aside ref={summaryRef} className={`summary is-${summaryPhase}`} style={summaryWillChange} aria-label="Resumo do dia">
-        <button type="button" className="summary-close" onClick={() => { setSummary(null); summaryTriggerRef.current?.focus() }}><IconText icon={X}> Fechar</IconText></button>
-        <h2><IconText icon={ChartColumn}> Resumo do dia</IconText></h2>
-        <p><IconText icon={CalendarDays}> Hoje:</IconText> <AnimatedCount value={renderedSummary.today} /></p>
-        <p><IconText icon={TriangleAlert}> Atrasadas:</IconText> <AnimatedCount value={renderedSummary.overdue} /></p>
-        <p><IconText icon={Clock3}> Próximas:</IconText> <AnimatedCount value={renderedSummary.upcoming} /></p>
-        <p><IconText icon={Flame}> Alta prioridade:</IconText> <AnimatedCount value={renderedSummary.high_priority} /></p>
-        <p><IconText icon={Timer}> Tempo hoje:</IconText> <AnimatedCount value={renderedSummary.estimated_minutes_today} /> min</p>
-      </aside>}
       {page === 'project'
         ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
-        : page === 'capture'
-          ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}>
-            <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
-            <Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} />
-            <HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} onCreateProject={() => navigateTo('/projetos')} />
-            <CalendarView tasks={tasks} />
-          </main>
-          : page === 'projects'
-            ? <ProjectsView key="projects" projects={projectContexts} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
-            : <BoardView
-              tasks={tasks}
-              setTasks={setTasks}
-              projects={projects}
-              projectContexts={projectContexts}
-              boardProjectId={boardProjectId}
-              onBoardProjectIdChange={setBoardProjectId}
-              newlyCreatedBoardTaskIds={newlyCreatedBoardTaskIds}
-              completedCheckTaskId={completedCheckTaskId}
-              onRefresh={load}
-              pageWillChange={pageWillChange}
-              onMoveError={(task, message) => {
-                setTaskStatusUndo({
-                  id: task.id,
-                  title: task.title,
-                  action: 'error',
-                  error: `Não foi possível mover "${task.title}": ${message}`,
-                  expiresAt: Date.now() + 5000,
-                  undoing: false,
-                })
-              }}
-            />}
+        : page === 'summary'
+          ? <SummaryView
+            key="summary"
+            tasks={tasks}
+            projects={projectContexts}
+            completedCheckTaskId={completedCheckTaskId}
+            onNavigate={navigateTo}
+            onOpenProject={openProject}
+            onRefreshAll={load}
+            pageWillChange={pageWillChange}
+          />
+          : page === 'capture'
+            ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}>
+              <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
+              <Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} />
+              <HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} onCreateProject={() => navigateTo('/projetos')} />
+              <CalendarView tasks={tasks} />
+            </main>
+            : page === 'projects'
+              ? <ProjectsView key="projects" projects={projectContexts} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
+              : <BoardView
+                tasks={tasks}
+                setTasks={setTasks}
+                projects={projects}
+                projectContexts={projectContexts}
+                boardProjectId={boardProjectId}
+                onBoardProjectIdChange={setBoardProjectId}
+                newlyCreatedBoardTaskIds={newlyCreatedBoardTaskIds}
+                completedCheckTaskId={completedCheckTaskId}
+                onRefresh={load}
+                pageWillChange={pageWillChange}
+                onMoveError={(task, message) => {
+                  setTaskStatusUndo({
+                    id: task.id,
+                    title: task.title,
+                    action: 'error',
+                    error: `Não foi possível mover "${task.title}": ${message}`,
+                    expiresAt: Date.now() + 5000,
+                    undoing: false,
+                  })
+                }}
+              />}
       {renderedUndo && <div
         className={`home-today-toast is-${undoPhase}${captureSaveBarVisible ? ' above-capture-bar' : ''}`}
         style={undoWillChange}

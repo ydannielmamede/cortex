@@ -194,3 +194,60 @@ def test_edit_rule_updates_future_occurrences_atomically():
             db.close()
     finally:
         client.delete(f"/api/v1/tasks/{reminder['id']}")
+
+
+def test_day_summary_returns_last_7_days_categories_and_project_progress():
+    client = _auth_client()
+    today = date.today()
+    project = client.post(
+        "/api/v1/projects",
+        json={"title": "Projeto Resumo", "project_color": "#0d9488"},
+    ).json()
+    updated = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        json={"title": "Tarefa 1"},
+    ).json()
+    task1_id = updated["tasks"][0]["id"]
+    updated2 = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        json={"title": "Tarefa 2"},
+    ).json()
+    task2_id = [t["id"] for t in updated2["tasks"] if t["id"] != task1_id][0]
+    reminder = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Lembrete Resumo",
+            "is_reminder": True,
+            "due_at": f"{today.isoformat()}T09:00:00",
+            "category_name": "ResumoCat",
+            "category_color": "#2563eb",
+        },
+    ).json()
+    try:
+        client.patch(f"/api/v1/tasks/{task1_id}", json={"status": "Concluído"})
+        client.patch(f"/api/v1/tasks/{task2_id}", json={"status": "Em andamento"})
+
+        resp = client.get("/api/v1/tasks/summary/day")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert len(body["last_7_days"]) == 7
+        assert body["last_7_days"][-1]["label"] == "Hoje"
+        assert body["completed_today"] >= 1
+        assert body["in_progress"] >= 1
+        assert body["due_today_open"] >= 1
+        assert "estimated_minutes_remaining_today" in body
+        assert body["weekly_rhythm"]["total_last_7_days"] >= 1
+        assert body["weekly_rhythm"]["current_streak"] >= 1
+        assert body["weekly_rhythm"]["best_day"] is not None
+        assert "delta_vs_previous" in body["weekly_rhythm"]
+        assert any(cat["name"] == "ResumoCat" and cat["count"] >= 1 for cat in body["by_category"])
+        proj_entry = next(item for item in body["projects"] if item["id"] == project["id"])
+        assert proj_entry["total_tasks"] == 2
+        assert proj_entry["completed_tasks"] == 1
+        assert proj_entry["in_progress_tasks"] == 1
+        assert proj_entry["progress_percent"] == 50
+    finally:
+        client.delete(f"/api/v1/tasks/{reminder['id']}")
+        client.delete(f"/api/v1/tasks/{task1_id}")
+        client.delete(f"/api/v1/tasks/{task2_id}")
+        client.delete(f"/api/v1/projects/{project['id']}")

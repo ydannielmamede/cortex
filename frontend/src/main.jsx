@@ -1632,18 +1632,11 @@ function ProjectTaskRow({ task, onError, staggerIndex = null }) {
       >
         <span className="project-task-priority-dot" style={{ '--priority-color': priorityColor }} role="img" aria-label={`Prioridade ${task.priority}`} title={`Prioridade ${task.priority}`} />
         <span className="project-task-title">{task.title}</span>
-        {taskDueLabel && <span className="project-task-row-meta">
-          <small className={`project-task-due-chip${taskOverdue ? ' overdue' : ''}`}>{taskDueLabel}</small>
+        {(taskDueLabel || task.status === 'Em andamento') && <span className="project-task-row-meta">
+          {taskDueLabel && <small className={`project-task-due-chip${taskOverdue ? ' overdue' : ''}`}>{taskDueLabel}</small>}
+          {task.status === 'Em andamento' && <span className="project-task-in-progress-badge"><span className="project-task-in-progress-dot" aria-hidden="true" /><span>Em andamento</span></span>}
         </span>}
       </button>
-      {task.status === 'A fazer' && <button
-        type="button"
-        className="project-task-start-button"
-        onClick={() => setTaskStatus('Em andamento')}
-        disabled={savingStatus}
-        aria-label={`Iniciar ${task.title} (levar para o Quadro)`}
-        title="Iniciar e levar para o Quadro"
-      ><Play className="ui-icon" aria-hidden="true" /><span>Iniciar</span></button>}
     </li>
   </>
 }

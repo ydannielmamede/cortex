@@ -425,9 +425,8 @@ textarea { min-height: 180px; resize: vertical; }
 .project-completed-toggle .disclosure-arrow { width: 12px; height: 12px; transition: transform var(--duracao-rapida) var(--easing-padrao); }
 .project-completed-toggle .disclosure-arrow.expanded { transform: rotate(180deg); }
 .project-task-name { display: flex; flex: 1; min-width: 0; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.project-task-start-button { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; min-height: 32px; padding: 4px 10px; border: 1px solid #c7d2fe; border-radius: 8px; background: #eef2ff; color: #3730a3; font-size: 12px; font-weight: 650; }
-.project-task-start-button:hover:not(:disabled) { border-color: #818cf8; background: #e0e7ff; }
-.project-task-start-button:disabled { cursor: wait; opacity: .65; }
+.project-task-in-progress-badge { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; padding: 3px 8px; border: 1px solid #c7d2fe; border-radius: 999px; background: #eef2ff; color: #3730a3; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.project-task-in-progress-dot { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 999px; background: #6366f1; }
 .capture-preview-reminder { display: inline-flex; align-items: center; min-height: 22px; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 700; }
 .home-today-heading-actions { display: flex; align-items: center; gap: 10px; }
 .home-new-reminder-button { min-height: 36px; padding: 6px 12px; border: 1px solid #c7d2fe; border-radius: 8px; background: #eef2ff; color: #3730a3; font-size: 13px; font-weight: 650; }
@@ -843,8 +842,7 @@ textarea { min-height: 180px; resize: vertical; }
   .project-task-editor-actions .project-task-save-button.mobile-save-appear { animation: cortex-list-item-enter var(--duracao-rapida) var(--easing-entrada); }
   .project-task-editor-spacer { display: none; }
   .home-today-heading-actions { gap: 8px; }
-  .project-task-start-button span { display: none; }
-  .project-task-start-button { width: 36px; min-height: 36px; justify-content: center; padding: 0; }
+  .project-task-in-progress-badge { padding: 2px 7px; font-size: 10px; }
   .summary { top: 64px; right: 12px; left: 12px; width: auto; max-width: 420px; margin-inline: auto; }
   .home-calendar .board-toolbar h1 { align-self: flex-start; }
   .home-calendar .board-toolbar label, .home-calendar .board-toolbar > button { width: auto; min-width: 0; }
@@ -1353,8 +1351,8 @@ textarea { min-height: 180px; resize: vertical; }
   .project-completed-toggle:hover { background: #273449; color: #f1f5f9; }
   .project-task-list li.completed .project-task-name .project-task-title { color: #94a3b8; }
   .project-task-name .project-task-due-chip { background: #334155; color: #cbd5e1; }
-  .project-task-start-button { border-color: #6366f1; background: #312e81; color: #e0e7ff; }
-  .project-task-start-button:hover:not(:disabled) { background: #3730a3; }
+  .project-task-in-progress-badge { border-color: #4f46e566; background: #312e8155; color: #c7d2fe; }
+  .project-task-in-progress-dot { background: #818cf8; }
   .capture-preview-reminder { background: #78350f; color: #fde68a; }
   .home-new-reminder-button { border-color: #6366f1; background: #312e81; color: #e0e7ff; }
   .home-new-reminder-button:hover { background: #3730a3; }

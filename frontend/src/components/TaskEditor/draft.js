@@ -174,6 +174,7 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   if (project || projectName) suggestedFields.push('project')
   if (directory || directoryName) suggestedFields.push('section')
   if (recurrence) suggestedFields.push('recurrence')
+  if (isProject && task.project_color) suggestedFields.push('projectColor')
 
   return {
     isProject,
@@ -181,6 +182,7 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     itemType: isProject ? 'project' : isReminder ? 'reminder' : 'task',
     title: task.title,
     description,
+    projectColor: isProject ? (task.project_color || '#6366f1') : '#6366f1',
     category: !categoryName
       ? null
       : category

@@ -302,6 +302,22 @@ describe('editorDraftToCaptureTask', () => {
     })
   })
 
+  it('preserves AI-chosen project_color through preview draft round-trip', () => {
+    const draft = captureTaskToEditorDraft({
+      title: 'Estudar JavaScript',
+      description: 'Aprofundar conhecimentos em JavaScript',
+      item_type: 'project',
+      is_project: true,
+      project_color: '#F7DF1E',
+      priority: 'média',
+      status: 'A fazer',
+    }, [], [])
+
+    expect(draft.projectColor).toBe('#F7DF1E')
+    expect(draft.aiSuggestedFields).toContain('projectColor')
+    expect(editorDraftToCaptureTask(draft, []).project_color).toBe('#F7DF1E')
+  })
+
   it('omits task-only properties for a project suggestion', () => {
     expect(editorDraftToCaptureTask({
       title: 'Projeto da casa',

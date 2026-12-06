@@ -134,6 +134,8 @@ def reconcile_project_hierarchy(
             task.directory_name = None
             task.is_reminder = False
             task.item_type = "project"
+            if not task.project_color:
+                task.project_color = pick_category_color(task.title)
             matched_existing = match_project_name(task.title, existing_names)
             if matched_existing:
                 task.title = matched_existing
@@ -207,6 +209,7 @@ def reconcile_project_hierarchy(
             description="",
             category=cat_name,
             category_color=cat_color,
+            project_color=pick_category_color(clean_title),
             item_type="project",
             is_project=True,
             is_reminder=False,

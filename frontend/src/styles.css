@@ -89,6 +89,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .capture-preview-project { display: inline-flex; min-height: 22px; align-items: center; padding: 2px 7px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 12px; line-height: 1.2; }
 .capture-preview-priority { color: var(--priority-color, #475569); font-weight: 650; }
 .capture-preview-project { gap: 4px; background: #eef2ff; color: #3730a3; }
+.capture-preview-color-dot { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.2); }
 .capture-preview-project small { padding: 1px 5px; border-radius: 999px; background: #c7d2fe; color: #312e81; font-size: 10px; font-weight: 700; }
 .capture-preview-remove { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; padding: 0 !important; border: 0 !important; background: transparent !important; color: #64748b !important; }
 .capture-preview-remove:hover:not(:disabled) { background: #f1f5f9 !important; color: #dc2626 !important; }

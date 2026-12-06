@@ -889,7 +889,7 @@ function Capture({ categories, projects, onSaved, inputRef }) {
                 <span>› {draft.sectionName}</span>
                 {isNewSection && <small>nova</small>}
               </span>}
-              {draft.isProject && <span className="capture-preview-project is-new"><span>Projeto</span><small>novo</small></span>}
+              {draft.isProject && <span className="capture-preview-project is-new"><span className="capture-preview-color-dot" style={{ background: draft.projectColor || '#6366f1' }} aria-hidden="true" /><span>Projeto</span><small>novo</small></span>}
             </span>
             {draft.invalidDateWarning && <span className="capture-preview-date-warning" role="status">{draft.invalidDateWarning}</span>}
           </button>

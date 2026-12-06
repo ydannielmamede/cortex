@@ -16,7 +16,7 @@ def _case_by_id(case_id: str):
 def test_all_quality_cases_have_unique_ids_and_dimensions():
     ids = [item.case_id for item in CASES]
     assert len(ids) == len(set(ids))
-    assert {"10", "11", "12", "13"}.issubset(set(ids))
+    assert {"10", "11", "12", "13", "14"}.issubset(set(ids))
     for item in CASES:
         assert item.case_id in CASE_DIMENSIONS
         assert len(item.criteria) > 0
@@ -94,6 +94,49 @@ def test_new_cases_criteria_validate_expected_outputs_offline():
         ]
     }
     assert all(c.check(output13, {}, case13.text) for c in case13.criteria)
+
+    case14 = _case_by_id("14")
+    output14 = {
+        "tasks": [
+            {
+                "title": "Estudar JavaScript",
+                "description": "Aprofundar conhecimentos na linguagem JavaScript.",
+                "is_project": True,
+                "is_reminder": False,
+                "project_color": "#F7DF1E",
+                "due_at": None,
+                "subtasks": [],
+            },
+            {
+                "title": "Estudar funções assíncronas",
+                "description": "",
+                "is_project": False,
+                "is_reminder": False,
+                "project_name": "Estudar JavaScript",
+                "project_color": None,
+                "due_at": None,
+            },
+            {
+                "title": "Aprender TypeScript",
+                "description": "Estudar tipagem estática em TypeScript.",
+                "is_project": True,
+                "is_reminder": False,
+                "project_color": "#3178C6",
+                "due_at": None,
+                "subtasks": [],
+            },
+            {
+                "title": "Horta orgânica",
+                "description": "Montar e cuidar de uma horta orgânica.",
+                "is_project": True,
+                "is_reminder": False,
+                "project_color": "#16A34A",
+                "due_at": None,
+                "subtasks": [],
+            },
+        ]
+    }
+    assert all(c.check(output14, {}, case14.text) for c in case14.criteria)
 
 
 def test_scores_markdown_panel_and_jsonl_history(tmp_path):

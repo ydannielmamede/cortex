@@ -180,6 +180,9 @@ def _normalize_task(value) -> TaskPreview:
     category_color = raw.get("category_color")
     if not isinstance(category_color, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", category_color):
         category_color = None
+    project_color = raw.get("project_color")
+    if not isinstance(project_color, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", project_color):
+        project_color = None
 
     raw_reference = raw.get("date_reference")
     if not isinstance(raw_reference, dict):
@@ -285,6 +288,7 @@ def _normalize_task(value) -> TaskPreview:
         "description": description,
         "category": category,
         "category_color": category_color,
+        "project_color": project_color if is_project else None,
         "item_type": item_type,
         "is_project": is_project,
         "is_reminder": is_reminder,
@@ -443,7 +447,7 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "Categorias existentes: " + json.dumps(categories, ensure_ascii=False) + ". "
         "Projetos e diretórios existentes: " + json.dumps(projects or [], ensure_ascii=False) + ". "
         "Devolva exclusivamente JSON no formato {\"tasks\":[{\"title\",\"description\",\"category\","
-        "\"category_color\",\"item_type\",\"is_project\",\"project_name\",\"directory_name\",\"priority\","
+        "\"category_color\",\"project_color\",\"item_type\",\"is_project\",\"project_name\",\"directory_name\",\"priority\","
         "\"date_reference\",\"invalid_date\",\"recurrence\",\"estimated_minutes\",\"status\",\"subtasks\"}],"
         "\"directories\":[{\"project_name\",\"name\"}]}. "
         "item_type deve ser \"reminder\", \"task\" ou \"project\": "
@@ -453,7 +457,11 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "outro dia (por exemplo, 'lembrar de ligar pro contador'), use date_reference com expression='hoje' "
         "e type='future'. "
         "(2) \"project\" (Projeto): contêiner principal de trabalho sem prazo e sem recorrência "
-        "(is_project=true, date_reference.type='none'). "
+        "(is_project=true, date_reference.type='none'). Sempre escolha para project_color uma cor "
+        "hexadecimal (#RRGGBB) representativa do tema ou da identidade visual do projeto "
+        "(por exemplo, '#F7DF1E' para JavaScript, '#3776AB' para Python, '#61DAFB' para React, "
+        "'#16A34A' para horta/finanças, '#0284C7' para viagens/estudos); para itens que não são "
+        "projeto, use project_color=null. "
         "(3) \"task\" (Tarefa de projeto): etapa de trabalho, desenvolvimento, estudo ou execução que "
         "pertence a um projeto e não exige data nem hora (fica aguardando no projeto até o usuário iniciar). "
         "Toda task deve preencher project_name (vinculando a um projeto existente compatível ou a um novo "

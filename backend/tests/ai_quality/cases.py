@@ -53,6 +53,7 @@ CASE_DIMENSIONS: dict[str, str] = {
     "11": "Projetos e seções",
     "12": "Projetos e seções",
     "13": "Lembretes × Tarefas × Projetos",
+    "14": "Projetos e seções",
 }
 
 
@@ -732,6 +733,102 @@ def case13() -> QualityCase:
     )
 
 
+def _hex_to_rgb(value: str | None) -> tuple[int, int, int] | None:
+    if not isinstance(value, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", value):
+        return None
+    return int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16)
+
+
+def case14() -> QualityCase:
+    text = (
+        "Criar novo projeto para estudar JavaScript com a tarefa revisar funções assíncronas, "
+        "um projeto para aprender TypeScript, e outro projeto para montar uma horta orgânica."
+    )
+
+    def find_project(output: dict, term: str) -> dict | None:
+        lowered = term.casefold()
+        return next(
+            (
+                item for item in all_tasks(output)
+                if item.get("is_project") is True
+                and lowered in str(item.get("title", "")).casefold()
+            ),
+            None,
+        )
+
+    def is_yellow_hue(color: str | None) -> bool:
+        rgb = _hex_to_rgb(color)
+        if not rgb:
+            return False
+        r, g, b = rgb
+        return r >= 180 and g >= 140 and b <= 110 and r > b + 70 and g > b + 50
+
+    def is_blue_hue(color: str | None) -> bool:
+        rgb = _hex_to_rgb(color)
+        if not rgb:
+            return False
+        r, g, b = rgb
+        return b >= 120 and b > r + 30 and b >= g
+
+    def is_green_hue(color: str | None) -> bool:
+        rgb = _hex_to_rgb(color)
+        if not rgb:
+            return False
+        r, g, b = rgb
+        return g >= 100 and g >= r + 20 and g >= b
+
+    return QualityCase(
+        "14",
+        "Autonomia de cor e descrição limpa em novos projetos",
+        text,
+        (
+            criterion("cria projetos JavaScript, TypeScript e horta sem prazo e com cores hex distintas", "P0", lambda o, r, t: (
+                (js := find_project(o, "javascript")) is not None
+                and (ts := find_project(o, "typescript")) is not None
+                and (horta := find_project(o, "horta")) is not None
+                and task_date(js) is None
+                and task_date(ts) is None
+                and task_date(horta) is None
+                and all(_hex_to_rgb(p.get("project_color")) is not None for p in (js, ts, horta))
+                and len({str(p.get("project_color")).casefold() for p in (js, ts, horta)}) == 3
+            )),
+            criterion("projeto JavaScript recebe cor amarela/dourada (#F7DF1E ou equivalente)", "P1", lambda o, r, t: (
+                (js := find_project(o, "javascript")) is not None
+                and is_yellow_hue(js.get("project_color"))
+            )),
+            criterion("projeto TypeScript (fora dos exemplos do prompt) recebe cor azul", "P1", lambda o, r, t: (
+                (ts := find_project(o, "typescript")) is not None
+                and is_blue_hue(ts.get("project_color"))
+            )),
+            criterion("projeto horta orgânica recebe cor verde", "P1", lambda o, r, t: (
+                (horta := find_project(o, "horta")) is not None
+                and is_green_hue(horta.get("project_color"))
+            )),
+            criterion("funções assíncronas vira tarefa do projeto JavaScript sem prazo e sem project_color", "P0", lambda o, r, t: (
+                (js := find_project(o, "javascript")) is not None
+                and (task := next(
+                    (
+                        item for item in all_tasks(o)
+                        if not item.get("is_project")
+                        and any(word in f"{item.get('title', '')} {item.get('description', '')}".casefold() for word in ("assíncron", "assincron"))
+                    ),
+                    None,
+                )) is not None
+                and task.get("project_name") == js.get("title")
+                and task_date(task) is None
+                and task.get("project_color") is None
+            )),
+            criterion("descrição do projeto JavaScript não copia o comando do usuário", "P1", lambda o, r, t: (
+                (js := find_project(o, "javascript")) is not None
+                and not str(js.get("description") or "").strip().casefold().startswith("criar novo projeto")
+            )),
+        ),
+        dimension="Projetos e seções",
+        categories=(),
+        projects=(),
+    )
+
+
 CASES = (
     case1(),
     case2(),
@@ -748,6 +845,7 @@ CASES = (
     case11(),
     case12(),
     case13(),
+    case14(),
 )
 
 

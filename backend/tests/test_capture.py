@@ -547,3 +547,23 @@ def test_normalize_task_cleans_command_prefix_and_redundant_description():
     assert response.tasks[0].description == ""
     assert response.tasks[1].description == "Aprofundar estudos em JavaScript"
     assert response.tasks[2].description == ""
+
+
+def test_normalize_task_preserves_valid_ai_project_color_only_on_projects():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Estudar JavaScript","is_project":true,"project_color":"#F7DF1E"},'
+        '{"title":"Estudar Python","is_project":true,"project_color":"azul"},'
+        '{"title":"Comprar leite","item_type":"reminder","project_color":"#F7DF1E"}'
+        ']}'
+    )
+
+    assert response.tasks[0].project_color == "#F7DF1E"
+    assert response.tasks[1].project_color is None
+    assert response.tasks[2].project_color is None
+
+    reconciled = reconcile_project_hierarchy(response)
+    assert reconciled.tasks[0].project_color == "#F7DF1E"
+    assert reconciled.tasks[1].project_color is not None
+    assert reconciled.tasks[1].project_color.startswith("#")
+    assert reconciled.tasks[2].project_color is None

@@ -32,6 +32,28 @@ class QualityCase:
     title: str
     text: str
     criteria: tuple[Criterion, ...]
+    dimension: str = "Geral"
+    categories: tuple[str, ...] | None = None
+    projects: tuple[dict, ...] = ()
+
+
+CASE_DIMENSIONS: dict[str, str] = {
+    "1": "Datas e recorrência",
+    "2": "Lembretes × Tarefas × Projetos",
+    "3": "Datas e recorrência",
+    "4": "Robustez e ruído",
+    "5": "Datas e recorrência",
+    "6": "Robustez e ruído",
+    "7": "Robustez e ruído",
+    "8a": "Volume e limites",
+    "8b": "Volume e limites",
+    "8c": "Volume e limites",
+    "9": "Robustez e ruído",
+    "10": "Lembretes × Tarefas × Projetos",
+    "11": "Projetos e seções",
+    "12": "Projetos e seções",
+    "13": "Lembretes × Tarefas × Projetos",
+}
 
 
 @dataclass(frozen=True)
@@ -332,7 +354,9 @@ def case6() -> QualityCase:
         "um review no PR do gui, + comprar cafe"
     )
     return QualityCase("6", "Escrita ruim", text, (
-        criterion("quatro tarefas reconhecidas", "P0", lambda o, r, t: len(all_tasks(o)) == 4),
+        criterion("quatro tarefas reconhecidas", "P0", lambda o, r, t: (
+            len([task for task in all_tasks(o) if not task.get("is_project")]) == 4
+        )),
         criterion("marcar dentista amanhã à tarde, sem hora exata inventada", "P1", lambda o, r, t: (
             (task := find_task(o, "dentista")) is not None
             and task_date(task) == date(2026, 12, 4)
@@ -410,7 +434,7 @@ def case8b() -> QualityCase:
     expected_count = text.count("\n") + 1
     return QualityCase("8b", f"Volume: entrada de {len(text)} caracteres", text, (
         criterion(f"resposta completa com {expected_count} tarefas", "P1", lambda o, r, t: (
-            len(all_tasks(o)) == expected_count
+            len([task for task in all_tasks(o) if not task.get("is_project")]) == expected_count
         )),
         criterion("sem indicação de corte ou JSON inválido", "P1", lambda o, r, t: (
             bool(o.get("_schema_valid")) and "finish_reason=length" not in str(r)
@@ -487,6 +511,212 @@ def case9() -> QualityCase:
     ))
 
 
+def case10() -> QualityCase:
+    text = (
+        "Dentista terça às 14h, escrever o capítulo 2 do TCC, "
+        "e quero começar um projeto para aprender violão."
+    )
+    projects = (
+        {
+            "name": "TCC",
+            "directories": ["Revisão", "Escrita"],
+            "description": "Trabalho de conclusão de curso",
+            "sample_tasks": ["Revisar referências bibliográficas"],
+        },
+    )
+    return QualityCase(
+        "10",
+        "Separação Lembrete × Tarefa × Projeto",
+        text,
+        (
+            criterion("dentista é lembrete para 08/12 às 14:00 sem projeto", "P0", lambda o, r, t: (
+                (task := find_task(o, "dentista")) is not None
+                and task.get("is_reminder") is True
+                and task.get("is_project") is False
+                and not task.get("project_name")
+                and task_date(task) == date(2026, 12, 8)
+                and task_time(task) == "14:00"
+            )),
+            criterion("capítulo 2 é tarefa do projeto TCC sem prazo inventado", "P0", lambda o, r, t: (
+                (task := find_task(o, "capítulo")) is not None
+                and task.get("is_reminder") is False
+                and task.get("is_project") is False
+                and task.get("project_name") == "TCC"
+                and task_date(task) is None
+            )),
+            criterion("aprender violão é projeto sem prazo e sem subtarefas inventadas", "P0", lambda o, r, t: (
+                (task := find_task(o, "violão")) is not None
+                and task.get("is_project") is True
+                and task.get("is_reminder") is False
+                and task_date(task) is None
+                and not task.get("subtasks")
+            )),
+            criterion("capítulo 2 entra na seção Escrita do TCC", "P1", lambda o, r, t: (
+                (task := find_task(o, "capítulo")) is not None
+                and str(task.get("directory_name") or "").casefold() == "escrita"
+            )),
+        ),
+        dimension="Lembretes × Tarefas × Projetos",
+        projects=projects,
+    )
+
+
+def case11() -> QualityCase:
+    text = (
+        "Criar migração Alembic para novos índices, ajustar contraste dos cartões no modo escuro, "
+        "e comprar geladeira inox."
+    )
+    projects = (
+        {
+            "name": "Cortex",
+            "directories": ["Backend", "Frontend"],
+            "description": "App pessoal de tarefas em FastAPI e React",
+            "sample_tasks": ["Ajustar rotas REST", "Melhorar calendário mobile"],
+        },
+        {
+            "name": "Casa Nova",
+            "directories": ["Cozinha", "Quarto"],
+            "description": "Mobília e ajustes do apartamento",
+            "sample_tasks": ["Medir parede da sala"],
+        },
+    )
+    return QualityCase(
+        "11",
+        "Vínculo automático com projeto e seção existentes",
+        text,
+        (
+            criterion("migração Alembic vinculada ao projeto Cortex sem prazo", "P0", lambda o, r, t: (
+                (task := find_task(o, "alembic") or find_task(o, "migra")) is not None
+                and task.get("project_name") == "Cortex"
+                and task.get("is_reminder") is False
+                and task_date(task) is None
+            )),
+            criterion("migração Alembic vai para a seção Backend", "P1", lambda o, r, t: (
+                (task := find_task(o, "alembic") or find_task(o, "migra")) is not None
+                and str(task.get("directory_name") or "").casefold() == "backend"
+            )),
+            criterion("contraste no modo escuro vinculado ao projeto Cortex", "P0", lambda o, r, t: (
+                (task := find_task(o, "contraste") or find_task(o, "escuro")) is not None
+                and task.get("project_name") == "Cortex"
+                and task.get("is_reminder") is False
+            )),
+            criterion("contraste no modo escuro vai para a seção Frontend", "P1", lambda o, r, t: (
+                (task := find_task(o, "contraste") or find_task(o, "escuro")) is not None
+                and str(task.get("directory_name") or "").casefold() == "frontend"
+            )),
+            criterion("comprar geladeira vinculado ao projeto Casa Nova", "P0", lambda o, r, t: (
+                (task := find_task(o, "geladeira")) is not None
+                and task.get("project_name") == "Casa Nova"
+                and task.get("is_reminder") is False
+            )),
+            criterion("comprar geladeira vai para a seção Cozinha", "P1", lambda o, r, t: (
+                (task := find_task(o, "geladeira")) is not None
+                and str(task.get("directory_name") or "").casefold() == "cozinha"
+            )),
+        ),
+        dimension="Projetos e seções",
+        projects=projects,
+    )
+
+
+def case12() -> QualityCase:
+    text = (
+        "Organizar viagem para o Chile: na parte de Transporte emitir passagens e cotar seguro viagem; "
+        "na parte de Hospedagem reservar hotel em Santiago e pesquisar passeios no Atacama."
+    )
+
+    def created_project(output: dict) -> dict | None:
+        return next(
+            (
+                item for item in all_tasks(output)
+                if item.get("is_project") is True
+                and any(word in str(item.get("title", "")).casefold() for word in ("viagem", "chile"))
+            ),
+            None,
+        )
+
+    return QualityCase(
+        "12",
+        "Novo projeto com múltiplas entregas e seções",
+        text,
+        (
+            criterion("cria 1 projeto de viagem para o Chile sem prazo nem subtarefas", "P0", lambda o, r, t: (
+                (proj := created_project(o)) is not None
+                and task_date(proj) is None
+                and not proj.get("subtasks")
+            )),
+            criterion("as 4 entregas são tarefas vinculadas ao novo projeto", "P0", lambda o, r, t: (
+                (proj := created_project(o)) is not None
+                and all(
+                    (task := find_task(o, term)) is not None
+                    and task.get("is_project") is False
+                    and task.get("is_reminder") is False
+                    and task.get("project_name") == proj.get("title")
+                    for term in ("passagen", "seguro", "hotel", "passeio")
+                )
+            )),
+            criterion("passagens e seguro ficam na seção Transporte", "P1", lambda o, r, t: all(
+                (task := find_task(o, term)) is not None
+                and "transporte" in str(task.get("directory_name") or "").casefold()
+                for term in ("passagen", "seguro")
+            )),
+            criterion("hotel e passeios ficam na seção Hospedagem", "P1", lambda o, r, t: all(
+                (task := find_task(o, term)) is not None
+                and "hospedagem" in str(task.get("directory_name") or "").casefold()
+                for term in ("hotel", "passeio")
+            )),
+            criterion("não inventa tarefas extras (1 projeto + 4 tarefas)", "P1", lambda o, r, t: (
+                len(all_tasks(o)) == 5
+            )),
+        ),
+        dimension="Projetos e seções",
+        categories=(),
+        projects=(),
+    )
+
+
+def case13() -> QualityCase:
+    text = (
+        "Me lembra de pagar a conta de luz amanhã, me lembra de ligar pro contador, "
+        "e quero um projeto chamado Horta em Casa."
+    )
+    hex_color = re.compile(r"^#[0-9A-Fa-f]{6}$")
+    return QualityCase(
+        "13",
+        "Categorias criadas do zero e lembrete sem dia explícito",
+        text,
+        (
+            criterion("conta de luz é lembrete para 04/12", "P0", lambda o, r, t: (
+                (task := find_task(o, "luz")) is not None
+                and task.get("is_reminder") is True
+                and task_date(task) == date(2026, 12, 4)
+            )),
+            criterion("ligar pro contador é lembrete agendado para hoje (03/12)", "P0", lambda o, r, t: (
+                (task := find_task(o, "contador")) is not None
+                and task.get("is_reminder") is True
+                and task_date(task) == date(2026, 12, 3)
+            )),
+            criterion("Horta em Casa é projeto sem prazo, sem subtarefas e sem categoria", "P0", lambda o, r, t: (
+                (task := find_task(o, "horta")) is not None
+                and task.get("is_project") is True
+                and task_date(task) is None
+                and not task.get("subtasks")
+                and not task.get("category")
+            )),
+            criterion("lembretes recebem categoria sugerida do zero com cor hexadecimal válida", "P1", lambda o, r, t: all(
+                (task := find_task(o, term)) is not None
+                and bool(task.get("category"))
+                and str(task.get("category")).casefold() != "sem categoria"
+                and bool(hex_color.fullmatch(str(task.get("category_color") or "")))
+                for term in ("luz", "contador")
+            )),
+        ),
+        dimension="Lembretes × Tarefas × Projetos",
+        categories=(),
+        projects=(),
+    )
+
+
 CASES = (
     case1(),
     case2(),
@@ -499,6 +729,10 @@ CASES = (
     case8b(),
     case8c(),
     case9(),
+    case10(),
+    case11(),
+    case12(),
+    case13(),
 )
 
 

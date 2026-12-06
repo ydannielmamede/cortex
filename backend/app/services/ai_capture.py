@@ -59,6 +59,10 @@ _SOURCE_EXPLICIT_TIME = re.compile(
     r"\b(?:às?\s*)?\d{1,2}(?:h\d{2}?|h|:\d{2})\b",
     re.IGNORECASE,
 )
+_DEADLINE_UNTIL_EXPRESSION = re.compile(
+    r"\baté\s+(?:o\s+dia\s+)?(" + _SOURCE_DATE_EXPRESSION.pattern + r")",
+    re.IGNORECASE,
+)
 _CONTEXT_STOP_WORDS = {
     "a", "ao", "aos", "as", "com", "da", "das", "de", "do", "dos", "e",
     "em", "na", "nas", "no", "nos", "o", "os", "para", "por", "que", "tem",
@@ -277,18 +281,27 @@ def _reconcile_source_context(tasks: list[TaskPreview], source_text: str) -> Non
     for task in tasks:
         if task.recurrence or task.invalid_date:
             continue
+        desc_until = _DEADLINE_UNTIL_EXPRESSION.search(task.description or "")
+        if desc_until:
+            reference_type = task.date_reference.type
+            if reference_type == "none":
+                reference_type = "future"
+            task.date_reference = DateReference(expression=desc_until.group(1), type=reference_type)
+            task.is_project = False
+            continue
         title_terms = set(re.findall(r"[^\W_]+", task.title.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
         best_match: tuple[int, str] | None = None
         for segment in source_segments:
-            expression_match = _SOURCE_DATE_EXPRESSION.search(segment)
+            until_match = _DEADLINE_UNTIL_EXPRESSION.search(segment)
+            expression_match = until_match or _SOURCE_DATE_EXPRESSION.search(segment)
             if not expression_match:
                 continue
-            if len(list(_WEEKDAY_CONTEXT.finditer(segment))) > 1:
+            if not until_match and len(list(_WEEKDAY_CONTEXT.finditer(segment))) > 1:
                 continue
             segment_terms = set(re.findall(r"[^\W_]+", segment.casefold(), flags=re.UNICODE)) - _CONTEXT_STOP_WORDS
             overlap = len(title_terms & segment_terms)
             if overlap and (best_match is None or overlap > best_match[0]):
-                expression = expression_match.group()
+                expression = until_match.group(1) if until_match else expression_match.group()
                 time_match = _SOURCE_EXPLICIT_TIME.search(segment, expression_match.end())
                 if time_match:
                     expression = f"{expression} {time_match.group().strip()}"
@@ -373,12 +386,15 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "\"interval\": inteiro, \"weekdays\": dias ISO 1=segunda a 7=domingo, "
         "\"day_of_month\": inteiro 1-31 ou null, \"end_date\": data ISO ou null}. "
         "Use recurrence para toda repetição explícita, sem gerar tarefas duplicadas por ocorrência. "
-        "Se o texto pedir tarefas dentro de um projeto/diretório ou se uma tarefa tiver relação "
-        "temática clara com um projeto existente (usando name, category, description, directories "
-        "e sample_tasks como pistas, mesmo sem citar a palavra 'projeto'), preencha project_name "
-        "e, quando aplicável, directory_name em cada tarefa. Se pedir para criar um diretório sem "
-        "detalhar tarefas, devolva-o em directories. Sugestões são apenas prévias e serão salvas "
-        "após confirmação. Use o nome exato de projetos e diretórios existentes quando possível. "
+        "Se o texto pedir tarefas dentro de um projeto/diretório ou se uma ação sem data/hora "
+        "explícita tiver relação temática clara com um projeto existente (usando name, description, "
+        "directories e sample_tasks como pistas, mesmo sem citar a palavra 'projeto' — por exemplo, "
+        "'comprar geladeira' sem data quando existe um projeto 'Casa Nova' com seção 'Cozinha'), "
+        "classifique-a como item_type='task' (não como reminder) e preencha project_name e, quando "
+        "aplicável, directory_name com os nomes exatos existentes. Projetos existentes têm prioridade "
+        "sobre a classificação padrão de compra/lembrete quando não há data explícita. Se pedir para "
+        "criar um diretório sem detalhar tarefas, devolva-o em directories. Sugestões são apenas prévias "
+        "e serão salvas após confirmação. Use o nome exato de projetos e diretórios existentes quando possível. "
         "priority: baixa, média ou alta. Use média como padrão. Use alta somente quando o texto "
         "indicar urgência explicitamente ou um prazo muito curto de forma explícita (por exemplo, "
         "para hoje, agora ou até amanhã). Não deduza urgência apenas do tipo de tarefa ou da existência "
@@ -409,8 +425,10 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "subtarefas do projeto. "
         "Só use is_project=true para objetivo amplo, iniciativa com múltiplas entregas independentes "
         "ou quando o texto pedir explicitamente um projeto; uma ação pontual ou evento com prazo e "
-        "checklist rápido (por exemplo, lista de compras ou passos curtos de um mesmo envio) é "
-        "tarefa normal com subtasks, não projeto. "
+        "checklist rápido (por exemplo, organizar uma festa em um dia específico com itens de preparo, "
+        "lista de compras ou passos curtos de um mesmo envio) é um único lembrete (item_type='reminder') "
+        "com subtasks, não um projeto nem project_name. Nunca use o nome de um evento com data (como "
+        "uma prova ou uma festa) como project_name. "
         "Mantenha horários exatos informados dentro de date_reference.expression. Manhã, tarde e "
         "noite não indicam hora exata; preserve o período na descrição, sem inventar horário. "
         "Interprete datas relativas usando a data e o dia da semana informados acima. Um dia da "
@@ -439,7 +457,9 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "término explícito. Em recorrências, mantenha o horário exato em date_reference.expression "
         "e preserve na descrição a frequência e os dias da semana informados. Na primeira ocorrência "
         "da regra, inclua hoje quando o horário ainda não passou. "
-        "Una menções repetidas à mesma ação em uma única tarefa. "
+        "Una menções repetidas à mesma ação em uma única tarefa. Quando a categoria 'Treino' existir "
+        "em Categorias existentes, prefira-a para exercícios, academia ou esportes como natação; "
+        "quando 'Saúde' existir, prefira-a para consultas e exames. "
         "Não crie tarefas para ações já concluídas, fatos passados, desabafos ou perguntas de "
         "informação/previsão do tempo; por exemplo, 'comprei pão' não é 'comprar pão' e "
         "'vai chover amanhã?' não é uma tarefa. "

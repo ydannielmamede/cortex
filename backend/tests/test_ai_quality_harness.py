@@ -1,0 +1,158 @@
+from backend.tests.ai_quality.cases import CASE_DIMENSIONS, CASES
+from backend.tests.ai_quality.test_quality import (
+    append_history_entry,
+    build_history_entry,
+    compute_quality_scores,
+    load_last_history_entry,
+    markdown_report,
+    rounds_for,
+)
+
+
+def _case_by_id(case_id: str):
+    return next(item for item in CASES if item.case_id == case_id)
+
+
+def test_all_quality_cases_have_unique_ids_and_dimensions():
+    ids = [item.case_id for item in CASES]
+    assert len(ids) == len(set(ids))
+    assert {"10", "11", "12", "13"}.issubset(set(ids))
+    for item in CASES:
+        assert item.case_id in CASE_DIMENSIONS
+        assert len(item.criteria) > 0
+
+
+def test_rounds_for_supports_quick_override_and_defaults(monkeypatch):
+    monkeypatch.delenv("AI_QUALITY_ROUNDS", raising=False)
+    assert rounds_for("5") == 10
+    assert rounds_for("9") == 10
+    assert rounds_for("10") == 5
+
+    monkeypatch.setenv("AI_QUALITY_ROUNDS", "1")
+    assert rounds_for("5") == 1
+    assert rounds_for("10") == 1
+
+
+def test_new_cases_criteria_validate_expected_outputs_offline():
+    case10 = _case_by_id("10")
+    output10 = {
+        "tasks": [
+            {
+                "title": "Dentista",
+                "is_reminder": True,
+                "is_project": False,
+                "project_name": None,
+                "due_at": "2026-12-08T14:00:00-03:00",
+            },
+            {
+                "title": "Escrever capítulo 2",
+                "is_reminder": False,
+                "is_project": False,
+                "project_name": "TCC",
+                "directory_name": "Escrita",
+                "due_at": None,
+            },
+            {
+                "title": "Aprender violão",
+                "is_reminder": False,
+                "is_project": True,
+                "due_at": None,
+                "subtasks": [],
+            },
+        ]
+    }
+    assert all(c.check(output10, {}, case10.text) for c in case10.criteria)
+
+    case11 = _case_by_id("11")
+    output11 = {
+        "tasks": [
+            {"title": "Criar migração Alembic", "is_reminder": False, "project_name": "Cortex", "directory_name": "Backend", "due_at": None},
+            {"title": "Ajustar contraste no modo escuro", "is_reminder": False, "project_name": "Cortex", "directory_name": "Frontend", "due_at": None},
+            {"title": "Comprar geladeira inox", "is_reminder": False, "project_name": "Casa Nova", "directory_name": "Cozinha", "due_at": None},
+        ]
+    }
+    assert all(c.check(output11, {}, case11.text) for c in case11.criteria)
+
+    case12 = _case_by_id("12")
+    output12 = {
+        "tasks": [
+            {"title": "Viagem para o Chile", "is_project": True, "is_reminder": False, "due_at": None, "subtasks": []},
+            {"title": "Emitir passagens", "is_project": False, "is_reminder": False, "project_name": "Viagem para o Chile", "directory_name": "Transporte"},
+            {"title": "Cotar seguro viagem", "is_project": False, "is_reminder": False, "project_name": "Viagem para o Chile", "directory_name": "Transporte"},
+            {"title": "Reservar hotel em Santiago", "is_project": False, "is_reminder": False, "project_name": "Viagem para o Chile", "directory_name": "Hospedagem"},
+            {"title": "Pesquisar passeios no Atacama", "is_project": False, "is_reminder": False, "project_name": "Viagem para o Chile", "directory_name": "Hospedagem"},
+        ]
+    }
+    assert all(c.check(output12, {}, case12.text) for c in case12.criteria)
+
+    case13 = _case_by_id("13")
+    output13 = {
+        "tasks": [
+            {"title": "Pagar conta de luz", "is_reminder": True, "is_project": False, "due_at": "2026-12-04T00:00:00-03:00", "category": "Finanças", "category_color": "#CA8A04"},
+            {"title": "Ligar pro contador", "is_reminder": True, "is_project": False, "due_at": "2026-12-03T00:00:00-03:00", "category": "Finanças", "category_color": "#CA8A04"},
+            {"title": "Horta em Casa", "is_reminder": False, "is_project": True, "due_at": None, "subtasks": [], "category": None},
+        ]
+    }
+    assert all(c.check(output13, {}, case13.text) for c in case13.criteria)
+
+
+def test_scores_markdown_panel_and_jsonl_history(tmp_path):
+    results = [
+        {
+            "case_id": "10",
+            "title": "Separação",
+            "dimension": "Lembretes × Tarefas × Projetos",
+            "rounds": 2,
+            "criteria": [
+                {"name": "critério P0", "severity": "P0", "passed": 2},
+                {"name": "critério P1", "severity": "P1", "passed": 1},
+            ],
+            "known_limitations": [],
+            "trials": [
+                {"round": 1, "elapsed_seconds": 1.2, "schema_valid": True, "rejected": False, "provider_calls": 1, "error": "", "raw": [], "output": {}},
+                {"round": 2, "elapsed_seconds": 1.8, "schema_valid": True, "rejected": False, "provider_calls": 1, "error": "", "raw": [], "output": {}},
+            ],
+        },
+        {
+            "case_id": "11",
+            "title": "Projetos e seções",
+            "dimension": "Projetos e seções",
+            "rounds": 2,
+            "criteria": [
+                {"name": "vínculo P0", "severity": "P0", "passed": 2},
+            ],
+            "known_limitations": [],
+            "trials": [
+                {"round": 1, "elapsed_seconds": 2.0, "schema_valid": True, "rejected": False, "provider_calls": 1, "error": "", "raw": [], "output": {}},
+                {"round": 2, "elapsed_seconds": 3.0, "schema_valid": True, "rejected": False, "provider_calls": 1, "error": "", "raw": [], "output": {}},
+            ],
+        },
+    ]
+
+    scores = compute_quality_scores(results)
+    assert scores["overall_score"] == 83.3
+    assert scores["p0_score"] == 100.0
+    assert scores["p1_score"] == 50.0
+    assert scores["dimensions"]["Lembretes × Tarefas × Projetos"]["score"] == 75.0
+    assert scores["dimensions"]["Projetos e seções"]["score"] == 100.0
+    assert scores["avg_latency_seconds"] == 2.0
+    assert scores["p95_latency_seconds"] == 3.0
+
+    history_file = tmp_path / "history.jsonl"
+    previous = {
+        "timestamp": "2026-12-01T10:00:00-03:00",
+        "overall_score": 73.3,
+        "dimensions": {"Lembretes × Tarefas × Projetos": 80.0, "Projetos e seções": 90.0},
+    }
+    append_history_entry(history_file, previous)
+    assert load_last_history_entry(history_file) == previous
+
+    report = markdown_report(results, previous_entry=load_last_history_entry(history_file))
+    assert "## Painel de Qualidade" in report
+    assert "**83.3%**" in report
+    assert "+10.0 pp" in report
+    assert "-5.0 pp" in report
+
+    current_entry = build_history_entry(results, timestamp="2026-12-05T20:00:00-03:00", git_commit="abc1234")
+    append_history_entry(history_file, current_entry)
+    assert load_last_history_entry(history_file)["git_commit"] == "abc1234"

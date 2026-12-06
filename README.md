@@ -335,14 +335,20 @@ docker compose config
 
 ### Avaliação de qualidade com chamadas reais à IA (opcional)
 
-Os testes que avaliam o comportamento real do modelo configurado ficam marcados com `-m ia` (excluídos da suíte padrão para evitar lentidão e custos acidentais). Para executá-los — rodando dez vezes os casos 5 e 9 e cinco vezes os demais:
+Os testes que avaliam o comportamento real do modelo configurado ficam marcados com `-m ia` (excluídos da suíte padrão para evitar lentidão e custos acidentais) e cobrem **15 cenários** agrupados em 5 dimensões: *Datas e recorrência*, *Lembretes × Tarefas × Projetos*, *Projetos e seções*, *Robustez e ruído* e *Volume e limites*.
 
 ```bash
+# Modo rápido (1 rodada por caso — ideal para checar mudanças no prompt ou no modelo)
+AI_QUALITY_ROUNDS=1 AI_QUALITY_REPORT=backend/tests/ai_quality/report.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
+
+# Modo completo (10 rodadas nos casos 5 e 9; 5 nos demais — mede estabilidade estatística)
 AI_QUALITY_REPORT=backend/tests/ai_quality/report.md .venv/bin/python -m pytest -m ia backend/tests/ai_quality
 ```
 
-**Como funciona o relatório de qualidade:**
+**Como funciona o monitoramento de qualidade:**
 - Envia exemplos sintéticos ao provedor configurado no ambiente (pode gerar consumo de tokens/custos).
-- Registra tempos de resposta, saídas brutas e saídas validadas apenas para casos com critérios instáveis ou reprovados, além de listar limitações conhecidas sem quebrar a suíte por variações esperadas.
+- Gera um **Painel de Qualidade** em Markdown com **nota geral (0–100%)**, nota de critérios críticos (`P0`) e de qualidade (`P1`), **nota por dimensão**, taxa de rejeição e latência média/p95.
+- Registra cada execução em `backend/tests/ai_quality/history.jsonl` (timestamp, commit Git, notas e latência) e mostra a **variação em pontos percentuais (`+pp` / `-pp`)** em relação à execução anterior. Use `AI_QUALITY_SKIP_HISTORY=1` se quiser rodar sem gravar no histórico.
+- Registra saídas brutas e validadas apenas para casos com critérios instáveis ou reprovados, além de listar limitações conhecidas sem quebrar a suíte por variações esperadas.
 - Erros HTTP são contabilizados como chamadas rejeitadas sem repetição; a única nova tentativa automática ocorre quando o JSON retornado é ilegível.
-- Por segurança, o relatório **nunca grava URL, cabeçalhos nem credenciais**. Altere o caminho em `AI_QUALITY_REPORT` sempre que quiser preservar relatórios anteriores para comparação.
+- Por segurança, tanto o relatório quanto o `history.jsonl` **nunca gravam URL, cabeçalhos nem credenciais**. Altere o caminho em `AI_QUALITY_REPORT` sempre que quiser preservar relatórios anteriores para comparação.

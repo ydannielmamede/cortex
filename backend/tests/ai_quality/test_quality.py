@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import math
 import os
+import subprocess
 import time
 from datetime import datetime
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import ValidationError
@@ -15,7 +16,13 @@ from backend.app.schemas.capture import CaptureRequest
 from backend.app.services import ai_capture
 from backend.app.services.ai_capture import AICaptureError
 from backend.app.services.category_matcher import match_category
-from backend.tests.ai_quality.cases import CASES, EXISTING_CATEGORIES, FIXED_NOW, KNOWN_LIMITATIONS
+from backend.tests.ai_quality.cases import (
+    CASE_DIMENSIONS,
+    CASES,
+    EXISTING_CATEGORIES,
+    FIXED_NOW,
+    KNOWN_LIMITATIONS,
+)
 
 
 pytestmark = pytest.mark.ia
@@ -24,6 +31,10 @@ DEFAULT_ROUNDS = 5
 REPORT_PATH = Path(os.environ.get(
     "AI_QUALITY_REPORT",
     Path(__file__).with_name("report.md"),
+))
+HISTORY_PATH = Path(os.environ.get(
+    "AI_QUALITY_HISTORY",
+    Path(__file__).with_name("history.jsonl"),
 ))
 RESULTS: list[dict] = []
 
@@ -44,32 +55,210 @@ def parse_raw_object(content: str) -> dict:
         return {}
 
 
-def rounds_for(case_id: str) -> int:
+def configured_rounds_override() -> int | None:
+    raw_value = os.environ.get("AI_QUALITY_ROUNDS", "").strip()
+    if not raw_value:
+        return None
+    try:
+        parsed = int(raw_value)
+    except ValueError:
+        return None
+    return parsed if parsed >= 1 else None
+
+
+def rounds_for(case_id: str, override: int | None = None) -> int:
+    effective_override = configured_rounds_override() if override is None else override
+    if effective_override is not None:
+        return effective_override
     return ROUNDS_BY_CASE.get(case_id, DEFAULT_ROUNDS)
 
 
 def minimum_passes(case_id: str, severity: str, rounds: int) -> int:
+    if rounds <= 1:
+        return rounds
     if case_id in {"5", "9"} and severity == "P1":
         return rounds - 1
     return rounds
 
 
-def markdown_report(results: list[dict]) -> str:
+def _current_git_commit() -> str:
+    try:
+        completed = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=3,
+        )
+        return completed.stdout.strip() or "desconhecido"
+    except (OSError, subprocess.SubprocessError):
+        return "desconhecido"
+
+
+def compute_quality_scores(results: list[dict]) -> dict:
+    total_checks = 0
+    total_passed = 0
+    p0_checks = 0
+    p0_passed = 0
+    p1_checks = 0
+    p1_passed = 0
+    dim_buckets: dict[str, dict] = {}
+
+    for result in results:
+        rounds = result["rounds"]
+        dimension = result.get("dimension") or CASE_DIMENSIONS.get(result["case_id"], "Geral")
+        bucket = dim_buckets.setdefault(
+            dimension,
+            {"passed_checks": 0, "total_checks": 0, "cases": []},
+        )
+        if result["case_id"] not in bucket["cases"]:
+            bucket["cases"].append(result["case_id"])
+        for criterion in result["criteria"]:
+            passed = criterion["passed"]
+            total_checks += rounds
+            total_passed += passed
+            bucket["total_checks"] += rounds
+            bucket["passed_checks"] += passed
+            if criterion["severity"] == "P0":
+                p0_checks += rounds
+                p0_passed += passed
+            else:
+                p1_checks += rounds
+                p1_passed += passed
+
+    dimensions = {}
+    for name, bucket in dim_buckets.items():
+        score = round((bucket["passed_checks"] / bucket["total_checks"]) * 100, 1) if bucket["total_checks"] else 0.0
+        dimensions[name] = {
+            "score": score,
+            "passed_checks": bucket["passed_checks"],
+            "total_checks": bucket["total_checks"],
+            "cases": bucket["cases"],
+        }
+
+    called_cases = [result for result in results if result["case_id"] != "8c"]
+    latencies = sorted(
+        trial["elapsed_seconds"]
+        for result in called_cases
+        for trial in result["trials"]
+    )
+    total_rounds = sum(len(result["trials"]) for result in called_cases)
+    rejected_total = sum(trial["rejected"] for result in called_cases for trial in result["trials"])
+    provider_calls = sum(trial["provider_calls"] for result in called_cases for trial in result["trials"])
+    avg_latency = round(sum(latencies) / len(latencies), 2) if latencies else 0.0
+    p95_index = max(0, math.ceil(len(latencies) * 0.95) - 1) if latencies else 0
+    p95_latency = round(latencies[p95_index], 2) if latencies else 0.0
+
+    return {
+        "overall_score": round((total_passed / total_checks) * 100, 1) if total_checks else 0.0,
+        "p0_score": round((p0_passed / p0_checks) * 100, 1) if p0_checks else 0.0,
+        "p1_score": round((p1_passed / p1_checks) * 100, 1) if p1_checks else 0.0,
+        "dimensions": dimensions,
+        "rejection_rate": round(rejected_total / total_rounds, 4) if total_rounds else 0.0,
+        "avg_latency_seconds": avg_latency,
+        "p95_latency_seconds": p95_latency,
+        "total_rounds": total_rounds,
+        "total_provider_calls": provider_calls,
+    }
+
+
+def load_last_history_entry(history_path: Path) -> dict | None:
+    if not history_path.exists():
+        return None
+    last_entry: dict | None = None
+    for raw_line in history_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            last_entry = parsed
+    return last_entry
+
+
+def build_history_entry(results: list[dict], *, timestamp: str | None = None, git_commit: str | None = None) -> dict:
+    scores = compute_quality_scores(results)
+    override = configured_rounds_override()
+    return {
+        "timestamp": timestamp or datetime.now().astimezone().isoformat(timespec="seconds"),
+        "git_commit": git_commit or _current_git_commit(),
+        "rounds_mode": f"custom({override})" if override is not None else "full",
+        "cases_evaluated": len(results),
+        "overall_score": scores["overall_score"],
+        "p0_score": scores["p0_score"],
+        "p1_score": scores["p1_score"],
+        "dimensions": {name: data["score"] for name, data in scores["dimensions"].items()},
+        "rejection_rate": scores["rejection_rate"],
+        "avg_latency_seconds": scores["avg_latency_seconds"],
+        "p95_latency_seconds": scores["p95_latency_seconds"],
+        "total_rounds": scores["total_rounds"],
+        "total_provider_calls": scores["total_provider_calls"],
+    }
+
+
+def append_history_entry(history_path: Path, entry: dict) -> None:
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    with history_path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+
+def _format_delta(current: float, previous: float | None) -> str:
+    if previous is None:
+        return "—"
+    diff = round(current - previous, 1)
+    if diff > 0:
+        return f"+{diff:.1f} pp"
+    if diff < 0:
+        return f"{diff:.1f} pp"
+    return "0.0 pp"
+
+
+def markdown_report(results: list[dict], previous_entry: dict | None = None) -> str:
     generated_at = datetime.now().astimezone().isoformat(timespec="seconds")
+    scores = compute_quality_scores(results)
+    override = configured_rounds_override()
+    rounds_desc = (
+        f"{override} rodada(s) por caso (`AI_QUALITY_ROUNDS={override}`)."
+        if override is not None
+        else "10 nos casos 5 e 9; 5 nos demais."
+    )
+    prev_overall = previous_entry.get("overall_score") if previous_entry else None
+    prev_dims = previous_entry.get("dimensions", {}) if previous_entry else {}
     lines = [
         "# Relatório da bateria de qualidade do organizador",
         "",
         f"- Gerado em: `{generated_at}`",
         f"- Data/hora congelada: `{FIXED_NOW.isoformat()}` (`America/Belem`)",
-        "- Rodadas por caso: 10 nos casos 5 e 9; 5 nos demais.",
+        f"- Rodadas por caso: {rounds_desc}",
         "- Chamadas realizadas exclusivamente à função `capture_tasks`; nenhum endpoint de gravação é chamado.",
         "- A URL do gateway, cabeçalhos, credenciais e valores de configuração não são registrados.",
+        "",
+        "## Painel de Qualidade",
+        "",
+        f"- **Nota geral:** **{scores['overall_score']:.1f}%** (variação: {_format_delta(scores['overall_score'], prev_overall)})",
+        f"- **Critérios críticos (P0):** {scores['p0_score']:.1f}%",
+        f"- **Critérios de qualidade (P1):** {scores['p1_score']:.1f}%",
+        f"- **Taxa de rejeição:** {scores['rejection_rate']:.1%} ({scores['total_provider_calls']} requisições em {scores['total_rounds']} rodadas)",
+        f"- **Latência:** média {scores['avg_latency_seconds']:.2f}s · p95 {scores['p95_latency_seconds']:.2f}s",
+        "",
+        "| Dimensão | Casos | Nota | Variação |",
+        "|---|---|---:|---:|",
+    ]
+    for dim_name, dim_data in scores["dimensions"].items():
+        delta = _format_delta(dim_data["score"], prev_dims.get(dim_name))
+        lines.append(
+            f"| {dim_name} | {', '.join(dim_data['cases'])} | {dim_data['score']:.1f}% | {delta} |"
+        )
+    lines.extend([
         "",
         "## Resultado por critério",
         "",
         "| Caso | Critério | Severidade | Resultado | Classificação |",
         "|---|---|---:|---:|---|",
-    ]
+    ])
     for result in results:
         for criterion_result in result["criteria"]:
             passed = criterion_result["passed"]
@@ -119,7 +308,7 @@ def markdown_report(results: list[dict]) -> str:
         )
     lines.append(
         f"| **Total** | **{round_total}** | **{rejected_total}** | "
-        f"**{rejected_total / round_total:.1%}** | **{provider_request_total}** |"
+        f"**{(rejected_total / round_total) if round_total else 0.0:.1%}** | **{provider_request_total}** |"
     )
 
     lines.extend(["", "## Tempo de resposta", "", "| Caso | Rodada | Segundos | Resultado da chamada |", "|---|---:|---:|---|"])
@@ -210,16 +399,26 @@ def markdown_report(results: list[dict]) -> str:
 @pytest.fixture(scope="session", autouse=True)
 def write_quality_report():
     yield
+    if not RESULTS:
+        return
+    previous_entry = load_last_history_entry(HISTORY_PATH)
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    REPORT_PATH.write_text(markdown_report(RESULTS), encoding="utf-8")
+    REPORT_PATH.write_text(markdown_report(RESULTS, previous_entry=previous_entry), encoding="utf-8")
+    if os.environ.get("AI_QUALITY_SKIP_HISTORY", "").strip() != "1":
+        append_history_entry(HISTORY_PATH, build_history_entry(RESULTS))
 
 
 @pytest.mark.parametrize("quality_case", CASES, ids=lambda item: item.case_id)
 def test_organizer_quality_rounds(quality_case, monkeypatch):
     rounds = rounds_for(quality_case.case_id)
+    case_categories = list(
+        EXISTING_CATEGORIES if quality_case.categories is None else quality_case.categories
+    )
+    case_projects = [dict(item) for item in quality_case.projects]
     case_result = {
         "case_id": quality_case.case_id,
         "title": quality_case.title,
+        "dimension": CASE_DIMENSIONS.get(quality_case.case_id, quality_case.dimension),
         "rounds": rounds,
         "criteria": [
             {
@@ -290,13 +489,14 @@ def test_organizer_quality_rounds(quality_case, monkeypatch):
             try:
                 response = asyncio.run(ai_capture.capture_tasks(
                     quality_case.text,
-                    EXISTING_CATEGORIES,
-                    projects=[],
+                    case_categories,
+                    projects=case_projects,
                 ))
                 output = response.model_dump(mode="json")
                 output["_schema_valid"] = True
                 for task in output["tasks"]:
-                    task["category"] = match_category(task["category"], EXISTING_CATEGORIES)
+                    if task.get("category") and case_categories:
+                        task["category"] = match_category(task["category"], case_categories)
                 raw = next((parse_raw_object(item) for item in reversed(raw_attempts) if item), {})
                 schema_valid = True
                 error = ""

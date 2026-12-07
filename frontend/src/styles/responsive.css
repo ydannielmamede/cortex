@@ -86,6 +86,7 @@
     flex-wrap: wrap;
     justify-content: flex-start;
   }
+  .home-today-task .task-card-project { max-width: 100%; }
 
   /* Calendário mobile */
   .calendar-workspace { grid-template-columns: minmax(0, 1fr); }

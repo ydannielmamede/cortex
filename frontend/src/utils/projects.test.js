@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { findProjectForTask, getNextProjectTask, getProjectSummary, sortProjectSummaries } from './projects.js'
+import {
+  findProjectForTask,
+  getNextProjectTask,
+  getProjectSummary,
+  getTaskOrigin,
+  sortProjectSummaries,
+} from './projects.js'
 
 const sampleProjects = [
   {
@@ -55,5 +61,43 @@ describe('projects utils', () => {
   it('ordena projetos priorizando os que têm tarefas atrasadas', () => {
     const ordered = sortProjectSummaries([sampleProjects[1], sampleProjects[0]], 'priority')
     expect(ordered[0].id).toBe(1)
+  })
+
+  it('retorna o nome do projeto quando a tarefa pertence a um projeto', () => {
+    const fromDirectory = getTaskOrigin(sampleProjects, { id: 12 })
+    expect(fromDirectory).toEqual({
+      label: 'Estudos',
+      title: 'Projeto: Estudos',
+      isProject: true,
+      project: sampleProjects[0],
+    })
+
+    const fromParent = getTaskOrigin(sampleProjects, { id: 99, parent_task_id: 2 })
+    expect(fromParent).toEqual({
+      label: 'Casa',
+      title: 'Projeto: Casa',
+      isProject: true,
+      project: sampleProjects[1],
+    })
+  })
+
+  it('retorna Lembrete quando a tarefa não pertence a nenhum projeto', () => {
+    expect(getTaskOrigin(sampleProjects, { id: 999, is_reminder: true })).toEqual({
+      label: 'Lembrete',
+      title: 'Lembrete',
+      isProject: false,
+      project: null,
+    })
+
+    expect(getTaskOrigin(sampleProjects, { id: 998, is_reminder: false })).toEqual({
+      label: 'Lembrete',
+      title: 'Lembrete',
+      isProject: false,
+      project: null,
+    })
+  })
+
+  it('retorna null em getTaskOrigin quando nenhuma tarefa é informada', () => {
+    expect(getTaskOrigin(sampleProjects, null)).toBeNull()
   })
 })

@@ -22,7 +22,7 @@ import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getStaggerStyle } from '../../motion.js'
 import { api } from '../../services/api.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
-import { findProjectForTask } from '../../utils/projects.js'
+import { getTaskOrigin } from '../../utils/projects.js'
 import { TaskCard } from '../board/TaskCard.jsx'
 import {
   buildOrientationMessage,
@@ -177,7 +177,8 @@ export function SummaryView({
 
   const primary = focusPlan.primary
   const primaryTask = primary?.task || null
-  const primaryProject = primaryTask ? findProjectForTask(projects, primaryTask) : null
+  const primaryOrigin = getTaskOrigin(projects, primaryTask)
+  const primaryProject = primaryOrigin?.project || null
   const primaryPriority = primaryTask ? PRIORITIES.find((item) => item.value === primaryTask.priority) : null
   const primaryDueLabel = primaryTask?.due_at
     ? formatProjectTaskDueDate(primaryTask.due_at.slice(0, 10), primaryTask.due_at.slice(11, 16))
@@ -286,13 +287,20 @@ export function SummaryView({
                       <Flame className="ui-icon" aria-hidden="true" /> Prioridade {primaryPriority.label.toLowerCase()}
                     </span>}
                   </div>
-                  <h3 className="summary-focus-title">{primaryTask.title}</h3>
+                  <h3 className="summary-focus-title">
+                    {primaryPriority && <span
+                      className="task-card-priority"
+                      style={{ '--priority-color': primaryPriority.color }}
+                      aria-hidden="true"
+                    />}
+                    <span>{primaryTask.title}</span>
+                  </h3>
                   {primaryTask.description && <p className="summary-focus-description">{primaryTask.description}</p>}
 
                   <div className="summary-focus-meta">
-                    {primaryProject && <span className="summary-meta-chip">
-                      <span className="summary-color-dot" style={{ background: primaryProject.project_color || '#6366f1' }} aria-hidden="true" />
-                      {primaryProject.title}
+                    {primaryOrigin && <span className="summary-meta-chip">
+                      {primaryOrigin.isProject && <span className="summary-color-dot" style={{ background: primaryOrigin.project.project_color || '#6366f1' }} aria-hidden="true" />}
+                      {primaryOrigin.label}
                     </span>}
                     {primaryTask.is_reminder && <CategoryBadge category={primaryTask.category} />}
                     {primaryDueLabel && <span className={`summary-meta-chip${primary.tone === 'danger' ? ' is-overdue' : ''}`}>
@@ -343,7 +351,7 @@ export function SummaryView({
                   <span className="summary-alternatives-label">Alternativas</span>
                   <div className="summary-alternatives-list">
                     {focusPlan.alternatives.map((alt) => {
-                      const altProject = findProjectForTask(projects, alt.task)
+                      const altOrigin = getTaskOrigin(projects, alt.task)
                       return <div key={alt.task.id} className="summary-alternative-row">
                         <button
                           type="button"
@@ -356,7 +364,7 @@ export function SummaryView({
                             <small>
                               {[
                                 alt.shortReason,
-                                altProject?.title,
+                                altOrigin?.label,
                                 alt.task.estimated_minutes > 0 ? formatEstimatedMinutes(alt.task.estimated_minutes) : null,
                               ].filter(Boolean).join(' · ')}
                             </small>

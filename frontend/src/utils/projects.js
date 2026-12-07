@@ -7,6 +7,25 @@ export function findProjectForTask(projects = [], task) {
     || project.directories.some((directory) => directory.tasks.some((projectTask) => projectTask.id === task.id))) || null
 }
 
+export function getTaskOrigin(projects = [], task) {
+  if (!task) return null
+  const project = findProjectForTask(projects, task)
+  if (project) {
+    return {
+      label: project.title,
+      title: `Projeto: ${project.title}`,
+      isProject: true,
+      project,
+    }
+  }
+  return {
+    label: 'Lembrete',
+    title: 'Lembrete',
+    isProject: false,
+    project: null,
+  }
+}
+
 export function getProjectTasks(project) {
   return [
     ...project.tasks,

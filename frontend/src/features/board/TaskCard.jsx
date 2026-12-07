@@ -4,10 +4,11 @@ import { Check } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
+import { TaskOriginBadge } from '../../components/ui/TaskOriginBadge.jsx'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { usePrefersReducedMotion } from '../../motion.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
-import { findProjectForTask } from '../../utils/projects.js'
+import { getTaskOrigin } from '../../utils/projects.js'
 
 function TaskCardContent({
   task,
@@ -37,7 +38,8 @@ function TaskCardContent({
 
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
-  const project = findProjectForTask(projects, task)
+  const origin = getTaskOrigin(projects, task)
+  const project = origin?.project || null
   const taskPriority = PRIORITIES.find((priority) => priority.value === task.priority)
   const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
   const taskDueLabel = dueDate
@@ -104,8 +106,17 @@ function TaskCardContent({
           onClick={toggleTodayCompletion}
           disabled={completionPending}
         ><span><Check className="ui-icon" aria-hidden="true" /></span></button>
-        <h3>{task.title}</h3>
-        {project && <span className="task-card-project completed-task-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+        <h3>
+          {taskPriority && <span
+            className="task-card-priority"
+            style={{ '--priority-color': taskPriority.color }}
+            role="img"
+            aria-label={`Prioridade ${taskPriority.label}`}
+            title={`Prioridade ${taskPriority.label}`}
+          />}
+          <span className="task-card-title-text">{task.title}</span>
+        </h3>
+        <TaskOriginBadge origin={origin} className="completed-task-project" />
       </>
       : <>
         {compact
@@ -121,34 +132,38 @@ function TaskCardContent({
             className={justCompleted && !shouldReduceMotion ? 'check-pop-animate' : undefined}
           ><Check className="ui-icon" aria-hidden="true" /></span></button>
           : <span className="drag-handle" aria-hidden="true">⠿</span>}
-        <h3>{task.title}{task.status === 'Concluído' && <span
-          key="completed-check"
-          className={`task-card-completed-check${justCompleted && !shouldReduceMotion ? ' check-pop-animate' : ''}`}
-          aria-hidden="true"
-        ><Check className="ui-icon" /></span>}</h3>
+        <h3>
+          {taskPriority && <span
+            className="task-card-priority"
+            style={{ '--priority-color': taskPriority.color }}
+            role="img"
+            aria-label={`Prioridade ${taskPriority.label}`}
+            title={`Prioridade ${taskPriority.label}`}
+          />}
+          <span className="task-card-title-text">
+            {task.title}{task.status === 'Concluído' && <span
+              key="completed-check"
+              className={`task-card-completed-check${justCompleted && !shouldReduceMotion ? ' check-pop-animate' : ''}`}
+              aria-hidden="true"
+            ><Check className="ui-icon" /></span>}
+          </span>
+        </h3>
         {compact
           ? <div className="task-card-meta home-today-meta">
             {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
             {task.is_reminder && <CategoryBadge category={task.category} />}
-            {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
+            <TaskOriginBadge origin={origin} />
           </div>
           : <>
             {task.is_reminder && <CategoryBadge category={task.category} />}
             {task.description && <p className="task-card-description">{task.description}</p>}
-            {(taskDueLabel || taskPriority || task.subtasks?.length || project) && <div className="task-card-meta">
+            <div className="task-card-meta">
+              <TaskOriginBadge origin={origin} />
               {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
-              {taskPriority && <span
-                className="task-card-priority"
-                style={{ '--priority-color': taskPriority.color }}
-                role="img"
-                aria-label={`Prioridade ${taskPriority.label}`}
-                title={`Prioridade ${taskPriority.label}`}
-              />}
               {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
                 {completedSubtasks}/{task.subtasks.length}
               </span>}
-              {project && <span className="task-card-project" title={`Projeto: ${project.title}`}>{project.title}</span>}
-            </div>}
+            </div>
           </>}
         {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
       </>}

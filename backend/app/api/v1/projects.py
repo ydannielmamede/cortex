@@ -123,6 +123,7 @@ def create_project_task(
         is_project=False,
         is_reminder=False,
         priority=payload.priority,
+        eisenhower_quadrant=payload.eisenhower_quadrant,
         due_at=payload.due_at,
         estimated_minutes=payload.estimated_minutes,
         status=TaskStatus.TODO,

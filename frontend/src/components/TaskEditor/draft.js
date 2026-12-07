@@ -87,6 +87,9 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
       ? categoryObject?.color ?? draft.newCategoryColor ?? draft.new_category_color ?? '#4F46E5'
       : '',
     priority: draft.priority || 'média',
+    eisenhower_quadrant: isProject
+      ? null
+      : (draft.eisenhowerQuadrant ?? draft.eisenhower_quadrant ?? initialValues.eisenhowerQuadrant ?? null),
     due_at: dueDate ? `${dueDate}${dueTime ? `T${dueTime}:00` : ''}` : null,
     estimated_minutes: draft.estimatedMinutes ?? draft.estimated_minutes ?? 0,
     subtasks: (draft.subtasks || []).map((subtask, index) => ({
@@ -175,6 +178,7 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   if (directory || directoryName) suggestedFields.push('section')
   if (recurrence) suggestedFields.push('recurrence')
   if (isProject && task.project_color) suggestedFields.push('projectColor')
+  if (!isProject && task.eisenhower_quadrant) suggestedFields.push('eisenhowerQuadrant')
 
   return {
     isProject,
@@ -189,6 +193,7 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
         ? { id: category.id, name: category.name, color: category.color }
         : { type: 'new', name: categoryName, color: task.category_color || '#4F46E5' },
     priority: task.priority,
+    eisenhowerQuadrant: isProject ? null : (task.eisenhower_quadrant || null),
     status: task.status || 'A fazer',
     dueDate,
     dueTime,
@@ -273,6 +278,7 @@ export function editorDraftToCaptureTask(draft, projects = []) {
     project_name: resolvedProjectName,
     directory_name: isProject || isReminder ? null : (directory?.name || draft.sectionName || null),
     priority: draft.priority,
+    eisenhower_quadrant: isProject ? null : (draft.eisenhowerQuadrant || null),
     due_at: dueAt,
     estimated_minutes: isProject ? 0 : Number(draft.estimatedMinutes || 0),
     status: draft.status || 'A fazer',

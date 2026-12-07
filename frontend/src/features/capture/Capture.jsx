@@ -3,7 +3,7 @@ import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import { Sparkles, Trash2 } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
-import { PRIORITIES } from '../../components/TaskEditor/constants.js'
+import { EISENHOWER_OPTIONS, PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { captureTaskToEditorDraft, editorDraftToCaptureTask } from '../../components/TaskEditor/draft.js'
 import { IconText } from '../../components/ui/IconText.jsx'
 import { SpinnerIcon } from '../../components/ui/SpinnerIcon.jsx'
@@ -285,6 +285,9 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
             .replace(/^./, (letter) => letter.toLocaleUpperCase('pt-BR'))
           : ''
         const priority = PRIORITIES.find((candidate) => candidate.value === draft.priority)
+        const quadrantOption = !draft.isProject && draft.eisenhowerQuadrant
+          ? EISENHOWER_OPTIONS.find((candidate) => candidate.value === draft.eisenhowerQuadrant)
+          : null
         const isNewProject = Boolean(!draft.isProject && !selectedProject && draft.projectName)
         const isNewSection = Boolean(!draft.isProject && draft.sectionName && (!selectedProject || !selectedProject.directories?.some((dir) => dir.name.toLocaleLowerCase('pt-BR') === draft.sectionName.toLocaleLowerCase('pt-BR'))))
         return <article className="capture-preview-row stagger-item" style={getStaggerStyle(index)} key={item.id}>
@@ -297,6 +300,7 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
                 {category.type === 'new' && <small>nova</small>}
               </span>}
               {priority && <span className="capture-preview-priority" style={{ '--priority-color': priority.color }}>{priority.label}</span>}
+              {quadrantOption && <span className="capture-preview-quadrant" style={{ '--quadrant-color': quadrantOption.color }}>{quadrantOption.label}</span>}
               {dueDate && <span className="capture-preview-date">{dueDate}{draft.dueTime ? ` · ${draft.dueTime}` : ''}</span>}
               {!draft.isReminder && (selectedProject?.title || draft.projectName) && <span className={`capture-preview-project${isNewProject ? ' is-new' : ''}`}>
                 <span>{selectedProject?.title || draft.projectName}</span>

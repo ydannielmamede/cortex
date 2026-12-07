@@ -158,6 +158,81 @@
 .project-choice-dot { display: inline-block; width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--choice-color, #64748b); }
 .project-task-estimate { grid-column: 1 / -1; }
 
+.eisenhower-picker-grid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.eisenhower-picker-option {
+  display: grid;
+  min-width: 0;
+  justify-items: start;
+  align-content: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  text-align: left;
+}
+.eisenhower-picker-option.is-inbox {
+  grid-column: 1 / -1;
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  border-style: dashed;
+}
+.eisenhower-picker-option:hover { border-color: var(--accent-border-hover); background: var(--bg-subtle); }
+.eisenhower-picker-option.active {
+  border-style: solid;
+  border-color: var(--accent-focus);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-focus) 35%, transparent);
+}
+.eisenhower-picker-option:focus-visible { z-index: 1; }
+.eisenhower-picker-top {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: center;
+  gap: 7px;
+}
+.eisenhower-picker-top .eisenhower-code-badge {
+  min-width: 24px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 10px;
+}
+.eisenhower-picker-top strong {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eisenhower-picker-option small {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eisenhower-picker-option.active small { color: color-mix(in srgb, var(--accent-text) 78%, var(--text-muted)); }
+
 .task-status-segmented {
   display: grid;
   width: 100%;

@@ -1,12 +1,13 @@
 import { Check } from 'lucide-react'
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
+import { QuadrantBadge } from '../../components/ui/QuadrantBadge.jsx'
 import { TaskOriginBadge } from '../../components/ui/TaskOriginBadge.jsx'
 import { useTemporaryWillChange } from '../../motion.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
 
-export function TaskDragPreview({ drag, projects }) {
+export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
   const task = drag?.task
   const pickupWillChange = useTemporaryWillChange(task?.id ?? 'none', '--duracao-rapida', 150)
   if (!task) return null
@@ -26,7 +27,10 @@ export function TaskDragPreview({ drag, projects }) {
         {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
         <span className="task-card-title-text">{task.title}</span>
       </h3>
-      <TaskOriginBadge origin={origin} className="completed-task-project" />
+      <span className="completed-task-badges">
+        {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} className="completed-task-quadrant" />}
+        <TaskOriginBadge origin={origin} className="completed-task-project" />
+      </span>
     </article>
   }
 
@@ -42,6 +46,7 @@ export function TaskDragPreview({ drag, projects }) {
     {task.is_reminder && <CategoryBadge category={task.category} />}
     {task.description && <p className="task-card-description">{task.description}</p>}
     <div className="task-card-meta">
+      {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} />}
       <TaskOriginBadge origin={origin} />
       {dueDate && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
         {formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}{overdue ? ' · atrasada' : ''}

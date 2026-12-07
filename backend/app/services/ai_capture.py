@@ -138,6 +138,22 @@ _STATUS_ALIASES = {
     "done": "Concluído",
     "completed": "Concluído",
 }
+_EISENHOWER_ALIASES = {
+    "q1": "Q1",
+    "quadrante 1": "Q1",
+    "fazer agora": "Q1",
+    "urgente e importante": "Q1",
+    "q2": "Q2",
+    "quadrante 2": "Q2",
+    "agendar": "Q2",
+    "importante": "Q2",
+    "q3": "Q3",
+    "quadrante 3": "Q3",
+    "delegar": "Q3",
+    "q4": "Q4",
+    "quadrante 4": "Q4",
+    "eliminar": "Q4",
+}
 
 
 _META_DESCRIPTION_PREFIX = re.compile(
@@ -224,6 +240,11 @@ def _normalize_task(value) -> TaskPreview:
         raw_status.strip().casefold() if isinstance(raw_status, str) else "",
         "A fazer",
     )
+    raw_quadrant = raw.get("eisenhower_quadrant")
+    eisenhower_quadrant = _EISENHOWER_ALIASES.get(
+        raw_quadrant.strip().casefold() if isinstance(raw_quadrant, str) else "",
+        None,
+    )
 
     raw_recurrence = raw.get("recurrence")
     raw_item_type = raw.get("item_type")
@@ -295,6 +316,7 @@ def _normalize_task(value) -> TaskPreview:
         "project_name": project_name,
         "directory_name": directory_name,
         "priority": priority,
+        "eisenhower_quadrant": None if is_project else eisenhower_quadrant,
         "due_at": None,
         "date_reference": {"expression": expression, "type": reference_type},
         "invalid_date": invalid_date,
@@ -448,7 +470,7 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "Projetos e diretórios existentes: " + json.dumps(projects or [], ensure_ascii=False) + ". "
         "Devolva exclusivamente JSON no formato {\"tasks\":[{\"title\",\"description\",\"category\","
         "\"category_color\",\"project_color\",\"item_type\",\"is_project\",\"project_name\",\"directory_name\",\"priority\","
-        "\"date_reference\",\"invalid_date\",\"recurrence\",\"estimated_minutes\",\"status\",\"subtasks\"}],"
+        "\"eisenhower_quadrant\",\"date_reference\",\"invalid_date\",\"recurrence\",\"estimated_minutes\",\"status\",\"subtasks\"}],"
         "\"directories\":[{\"project_name\",\"name\"}]}. "
         "item_type deve ser \"reminder\", \"task\" ou \"project\": "
         "(1) \"reminder\" (Lembrete): compromissos, contas, consultas, ligações, compras pontuais, recados "
@@ -497,7 +519,15 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "para hoje, agora ou até amanhã). Não deduza urgência apenas do tipo de tarefa ou da existência "
         "de uma data; urgência mencionada para uma ação não se aplica automaticamente às outras. "
         "Use baixa somente quando o texto disser explicitamente que algo tem baixa prioridade, pode "
-        "esperar ou não tem pressa. status: A fazer, Em andamento ou Concluído. "
+        "esperar ou não tem pressa. "
+        "eisenhower_quadrant: null, \"Q1\", \"Q2\", \"Q3\" ou \"Q4\". Use null como padrão (Caixa de entrada) "
+        "para todos os projetos e para toda tarefa ou lembrete sem orientação explícita de urgência, importância "
+        "ou quadrante — o usuário prioriza manualmente depois. Só preencha \"Q1\" quando o texto pedir "
+        "explicitamente urgência, emergência, fazer agora ou Q1 (por exemplo, 'urgentemente', 'urgente', "
+        "'para já', 'urgente e importante'); \"Q2\" quando destacar explicitamente importância/estratégia sem "
+        "urgência ou Q2; \"Q3\" quando citar explicitamente delegar, urgente mas pouco importante ou Q3; e "
+        "\"Q4\" apenas se pedir explicitamente eliminar ou Q4. Nunca preencha quadrante por suposição ou apenas "
+        "por existir prazo. status: A fazer, Em andamento ou Concluído. "
         "Use somente os campos listados no formato; não crie campos adicionais. "
         "Crie títulos curtos usando apenas a ação e os substantivos efetivamente informados. Não "
         "expanda um substantivo genérico para profissão, especialidade, tipo de consulta, pessoa, "

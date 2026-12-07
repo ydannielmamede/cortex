@@ -2,7 +2,15 @@ import logging
 
 from sqlalchemy.orm import Session, selectinload
 
-from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskPriority, TaskStatus
+from backend.app.models.models import (
+    Category,
+    EisenhowerQuadrant,
+    ProjectDirectory,
+    Subtask,
+    Task,
+    TaskPriority,
+    TaskStatus,
+)
 from backend.app.schemas.capture import CapturePreviewOut
 from backend.app.schemas.recurrence import RecurrenceRuleIn
 from backend.app.services.project_completion import refresh_project_completion
@@ -179,6 +187,11 @@ def confirm_capture_preview(db: Session, payload: CapturePreviewOut) -> dict:
                     is_project=False,
                     is_reminder=is_reminder,
                     priority=TaskPriority(preview.priority),
+                    eisenhower_quadrant=(
+                        EisenhowerQuadrant(preview.eisenhower_quadrant)
+                        if preview.eisenhower_quadrant
+                        else None
+                    ),
                     due_at=effective_due_at,
                     estimated_minutes=preview.estimated_minutes,
                     status=TaskStatus(preview.status),

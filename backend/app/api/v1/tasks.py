@@ -115,6 +115,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
         parent_task_id=parent_task_id,
         directory_id=directory_id,
         priority=payload.priority,
+        eisenhower_quadrant=payload.eisenhower_quadrant,
         due_at=effective_due_at,
         estimated_minutes=payload.estimated_minutes,
         status=payload.status,
@@ -171,6 +172,8 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
         raise HTTPException(422, "A cor só pode ser alterada em projetos")
     if task.is_project and changes.get("due_at") is not None:
         raise HTTPException(422, "Projetos não podem ter prazo")
+    if task.is_project and changes.get("eisenhower_quadrant") is not None:
+        raise HTTPException(422, "Projetos não usam quadrante da Matriz de Eisenhower")
     target_directory_id = changes.get("directory_id", task.directory_id)
     target_parent_task_id = changes.get("parent_task_id", task.parent_task_id)
     if changes.get("is_reminder") is True and "parent_task_id" not in changes and "directory_id" not in changes:

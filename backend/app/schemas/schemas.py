@@ -2,7 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from backend.app.models.models import TaskPriority, TaskStatus
+from backend.app.models.models import EisenhowerQuadrant, TaskPriority, TaskStatus
 
 
 def _strip_required_text(value: str) -> str:
@@ -45,6 +45,7 @@ class TaskCreate(BaseModel):
     parent_task_id: int | None = None
     directory_id: int | None = None
     priority: TaskPriority = TaskPriority.MEDIUM
+    eisenhower_quadrant: EisenhowerQuadrant | None = None
     due_at: datetime | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
     status: TaskStatus = TaskStatus.TODO
@@ -77,6 +78,7 @@ class TaskUpdate(BaseModel):
     parent_task_id: int | None = None
     directory_id: int | None = None
     priority: TaskPriority | None = None
+    eisenhower_quadrant: EisenhowerQuadrant | None = None
     due_at: datetime | None = None
     estimated_minutes: int | None = Field(default=None, ge=0, le=10080)
     status: TaskStatus | None = None
@@ -115,6 +117,7 @@ class TaskOut(BaseModel):
     parent_task_id: int | None = None
     directory_id: int | None = None
     priority: TaskPriority
+    eisenhower_quadrant: EisenhowerQuadrant | None = None
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus
@@ -149,6 +152,7 @@ class ProjectTaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str | None = None
     priority: TaskPriority = TaskPriority.MEDIUM
+    eisenhower_quadrant: EisenhowerQuadrant | None = None
     due_at: datetime | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
 
@@ -169,6 +173,7 @@ class ProjectTaskOut(BaseModel):
     description: str | None
     is_reminder: bool = False
     priority: TaskPriority
+    eisenhower_quadrant: EisenhowerQuadrant | None = None
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus

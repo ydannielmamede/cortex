@@ -6,6 +6,54 @@ export const PRIORITIES = [
   { value: 'alta', label: 'Alta', color: '#ef4444' },
 ]
 
+export const EISENHOWER_OPTIONS = [
+  {
+    value: '',
+    code: 'INBOX',
+    label: 'Caixa de entrada',
+    shortTitle: 'Caixa de entrada',
+    subtitle: 'Priorizar depois na Matriz',
+    tone: 'inbox',
+    color: '#64748b',
+  },
+  {
+    value: 'Q1',
+    code: 'Q1',
+    label: 'Q1 · Fazer agora',
+    shortTitle: 'Fazer agora',
+    subtitle: 'Urgente e importante',
+    tone: 'q1',
+    color: '#ef4444',
+  },
+  {
+    value: 'Q2',
+    code: 'Q2',
+    label: 'Q2 · Agendar',
+    shortTitle: 'Agendar',
+    subtitle: 'Importante, não urgente',
+    tone: 'q2',
+    color: '#2563eb',
+  },
+  {
+    value: 'Q3',
+    code: 'Q3',
+    label: 'Q3 · Delegar',
+    shortTitle: 'Delegar',
+    subtitle: 'Urgente, pouco importante',
+    tone: 'q3',
+    color: '#d97706',
+  },
+  {
+    value: 'Q4',
+    code: 'Q4',
+    label: 'Q4 · Eliminar',
+    shortTitle: 'Eliminar',
+    subtitle: 'Nem urgente nem importante',
+    tone: 'q4',
+    color: '#64748b',
+  },
+]
+
 export const ESTIMATED_TIME_OPTIONS = [
   { value: '15', label: '15 min' },
   { value: '30', label: '30 min' },

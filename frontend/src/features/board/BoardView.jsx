@@ -22,6 +22,7 @@ import { api } from '../../services/api.js'
 import { findProjectForTask } from '../../utils/projects.js'
 import { Column } from './Column.jsx'
 import { CompletedHistoryDrawer } from './CompletedHistoryDrawer.jsx'
+import { EisenhowerMatrix } from './EisenhowerMatrix.jsx'
 import { TaskCard } from './TaskCard.jsx'
 import { TaskDragPreview } from './TaskDragPreview.jsx'
 
@@ -54,7 +55,9 @@ export function BoardView({
   pageWillChange,
 }) {
   const shouldReduceMotion = usePrefersReducedMotion()
-  const [boardSortMode, setBoardSortMode] = useState('manual')
+  const [boardViewMode, setBoardViewMode] = useState('kanban')
+  const [matrixTypeFilter, setMatrixTypeFilter] = useState('all')
+  const [boardSortMode, setBoardSortMode] = useState('priority')
   const [boardScope, setBoardScope] = useState('relevant')
   const [activeDraggedTask, setActiveDraggedTask] = useState(null)
   const [boardDropIndicator, setBoardDropIndicator] = useState(null)
@@ -247,38 +250,84 @@ export function BoardView({
         <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
         <div className="board-filters">
           <div className="board-scope-control">
-            <span className="board-filter-label">Mostrar</span>
-            <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas por prazo">
+            <span className="board-filter-label">Visão</span>
+            <div className="board-scope-segments" role="group" aria-label="Modo de visualização do Quadro">
               {[
-                { value: 'relevant', label: 'Hoje e atrasadas' },
-                { value: 'week', label: 'Semana' },
-                { value: 'all', label: 'Tudo' },
+                { value: 'kanban', label: 'Kanban' },
+                { value: 'matrix', label: 'Matriz' },
               ].map((option) => <button
                 key={option.value}
                 type="button"
-                aria-pressed={boardScope === option.value}
-                className={boardScope === option.value ? 'active' : ''}
-                onClick={() => setBoardScope(option.value)}
+                aria-pressed={boardViewMode === option.value}
+                className={boardViewMode === option.value ? 'active' : ''}
+                onClick={() => setBoardViewMode(option.value)}
               >{option.label}</button>)}
             </div>
           </div>
+          {boardViewMode === 'kanban'
+            ? <div className="board-scope-control">
+              <span className="board-filter-label">Mostrar</span>
+              <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas por prazo">
+                {[
+                  { value: 'relevant', label: 'Hoje e atrasadas' },
+                  { value: 'week', label: 'Semana' },
+                  { value: 'all', label: 'Tudo' },
+                ].map((option) => <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={boardScope === option.value}
+                  className={boardScope === option.value ? 'active' : ''}
+                  onClick={() => setBoardScope(option.value)}
+                >{option.label}</button>)}
+              </div>
+            </div>
+            : <div className="board-scope-control">
+              <span className="board-filter-label">Tipo</span>
+              <div className="board-scope-segments" role="group" aria-label="Filtrar matriz por tipo">
+                {[
+                  { value: 'all', label: 'Tudo' },
+                  { value: 'tasks', label: 'Tarefas' },
+                  { value: 'reminders', label: 'Lembretes' },
+                ].map((option) => <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={matrixTypeFilter === option.value}
+                  className={matrixTypeFilter === option.value ? 'active' : ''}
+                  onClick={() => setMatrixTypeFilter(option.value)}
+                >{option.label}</button>)}
+              </div>
+            </div>}
           <label className="board-project-filter">Projeto<select value={boardProjectId} onChange={(event) => onBoardProjectIdChange(event.target.value)}>
             <option value="">Todos os projetos</option>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
           </select></label>
-          <label className="board-order-filter">Ordenar<select
-            aria-label="Ordenar tarefas do Quadro"
-            value={boardSortMode}
-            onChange={(event) => setBoardSortMode(event.target.value)}
-          >
-            <option value="manual">Manual</option>
-            <option value="deadline">Prazo</option>
-            <option value="priority">Prioridade</option>
-          </select></label>
-          {boardSortMode !== 'manual' && <small className="board-order-hint">mude para Manual para reordenar</small>}
+          {boardViewMode === 'kanban' && <>
+            <label className="board-order-filter">Ordenar<select
+              aria-label="Ordenar tarefas do Quadro"
+              value={boardSortMode}
+              onChange={(event) => setBoardSortMode(event.target.value)}
+            >
+              <option value="priority">Prioridade (Q1–Q4)</option>
+              <option value="deadline">Prazo</option>
+              <option value="manual">Manual</option>
+            </select></label>
+            {boardSortMode !== 'manual' && <small className="board-order-hint">mude para Manual para reordenar</small>}
+          </>}
         </div>
       </div>
-      <DndContext
+      {boardViewMode === 'matrix'
+        ? <EisenhowerMatrix
+          key={`matrix-${matrixTypeFilter}-${boardProjectId}`}
+          tasks={tasks}
+          setTasks={setTasks}
+          projectContexts={projectContexts}
+          selectedBoardProject={selectedBoardProject}
+          selectedProjectTaskIds={selectedProjectTaskIds}
+          typeFilter={matrixTypeFilter}
+          completedCheckTaskId={completedCheckTaskId}
+          onMoveError={onMoveError}
+        />
+        : <DndContext
         sensors={sensors}
         collisionDetection={boardCollisionDetection}
         onDragStart={(event) => {
@@ -336,6 +385,7 @@ export function BoardView({
                 <TaskCard
                   task={task}
                   projects={projectContexts}
+                  showQuadrant
                   compactCompleted={task.status === 'Concluído'}
                   animateCompletedCheck={task.id === completedCheckTaskId}
                 />
@@ -346,9 +396,9 @@ export function BoardView({
           </Column>)}
         </div>
         <DragOverlay dropAnimation={getDropAnimationConfig(shouldReduceMotion)}>
-          {activeDraggedTask && <TaskDragPreview drag={activeDraggedTask} projects={projectContexts} />}
+          {activeDraggedTask && <TaskDragPreview drag={activeDraggedTask} projects={projectContexts} showQuadrant />}
         </DragOverlay>
-      </DndContext>
+      </DndContext>}
     </main>
     <CompletedHistoryDrawer
       open={Boolean(activeHistoryColumn)}

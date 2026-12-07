@@ -83,6 +83,19 @@ describe('boardDropActions', () => {
     expect(tasks.map((task) => task.id)).toEqual([1, 2, 3])
   })
 
+  it('orders Kanban tasks automatically by Eisenhower quadrant (Q1 to Q4, then inbox) and priority', () => {
+    const tasks = [
+      { id: 1, priority: 'alta', eisenhower_quadrant: null, due_at: '2026-12-01T09:00:00' },
+      { id: 2, priority: 'média', eisenhower_quadrant: 'Q4', due_at: null },
+      { id: 3, priority: 'alta', eisenhower_quadrant: 'Q2', due_at: '2026-12-03T09:00:00' },
+      { id: 4, priority: 'baixa', eisenhower_quadrant: 'Q1', due_at: '2026-12-05T09:00:00' },
+      { id: 5, priority: 'alta', eisenhower_quadrant: 'Q1', due_at: '2026-12-06T09:00:00' },
+      { id: 6, priority: 'média', eisenhower_quadrant: 'Q3', due_at: null },
+    ]
+
+    expect(sortBoardTasks(tasks, 'priority').map((task) => task.id)).toEqual([5, 4, 3, 6, 2, 1])
+  })
+
   it('reorders optimistically and applies the server column id order', () => {
     const tasks = [
       { id: 1, status: 'A fazer' },

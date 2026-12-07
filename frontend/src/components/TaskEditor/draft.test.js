@@ -277,6 +277,7 @@ describe('editorDraftToCaptureTask', () => {
       project_name: 'Lançamento',
       directory_name: 'Preparação',
       priority: 'alta',
+      eisenhower_quadrant: null,
       due_at: '2026-12-04T00:00:00',
       estimated_minutes: 45,
       status: 'Em andamento',
@@ -316,6 +317,31 @@ describe('editorDraftToCaptureTask', () => {
     expect(draft.projectColor).toBe('#F7DF1E')
     expect(draft.aiSuggestedFields).toContain('projectColor')
     expect(editorDraftToCaptureTask(draft, []).project_color).toBe('#F7DF1E')
+  })
+
+  it('defaults eisenhowerQuadrant to null (inbox) and preserves explicit quadrant', () => {
+    const inboxDraft = captureTaskToEditorDraft({
+      title: 'Ler artigo',
+      item_type: 'reminder',
+      is_reminder: true,
+      priority: 'média',
+      status: 'A fazer',
+    }, [], [])
+    expect(inboxDraft.eisenhowerQuadrant).toBeNull()
+    expect(inboxDraft.aiSuggestedFields).not.toContain('eisenhowerQuadrant')
+    expect(editorDraftToCaptureTask(inboxDraft, []).eisenhower_quadrant).toBeNull()
+
+    const urgentDraft = captureTaskToEditorDraft({
+      title: 'Consertar bicicleta',
+      item_type: 'reminder',
+      is_reminder: true,
+      priority: 'alta',
+      eisenhower_quadrant: 'Q1',
+      status: 'A fazer',
+    }, [], [])
+    expect(urgentDraft.eisenhowerQuadrant).toBe('Q1')
+    expect(urgentDraft.aiSuggestedFields).toContain('eisenhowerQuadrant')
+    expect(editorDraftToCaptureTask(urgentDraft, []).eisenhower_quadrant).toBe('Q1')
   })
 
   it('omits task-only properties for a project suggestion', () => {

@@ -284,6 +284,22 @@
   background: var(--bg-muted);
   color: var(--text-muted);
 }
+.task-card-quadrant {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+.task-card-quadrant.tone-q1 { background: var(--danger-bg-hover); color: var(--danger-text-strong); }
+.task-card-quadrant.tone-q2 { background: var(--accent-badge-bg); color: var(--accent-text); }
+.task-card-quadrant.tone-q3 { background: var(--warning-bg); color: var(--warning-text); }
+.task-card-quadrant.tone-q4 { background: var(--bg-muted); color: var(--text-subtle); }
 .task-card .rescheduled-badge {
   display: inline-block;
   border-radius: 999px;
@@ -411,6 +427,17 @@
   background: var(--success);
   color: #fff;
 }
+.task-card.completed-compact .completed-task-badges {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 5px;
+  min-width: 0;
+}
+.task-card.completed-compact .completed-task-quadrant {
+  padding: 1px 5px;
+  font-size: 10px;
+}
 .task-card.completed-compact .completed-task-project {
   justify-self: end;
   min-width: 0;
@@ -427,3 +454,130 @@
   height: 6px;
   flex-basis: 6px;
 }
+
+/* Matriz de Eisenhower (com Caixa de entrada) */
+.eisenhower-workspace {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.eisenhower-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  min-width: 0;
+}
+.eisenhower-zone {
+  display: flex;
+  min-width: 0;
+  min-height: 220px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-column);
+  transition: outline-color var(--duracao-rapida) var(--easing-padrao),
+    background-color var(--duracao-rapida) var(--easing-padrao),
+    box-shadow var(--duracao-rapida) var(--easing-padrao);
+}
+.eisenhower-zone.is-inbox {
+  min-height: 112px;
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: color-mix(in srgb, var(--bg-surface) 70%, var(--bg-column));
+}
+.eisenhower-zone.tone-q1 { border-top: 3px solid var(--danger); }
+.eisenhower-zone.tone-q2 { border-top: 3px solid var(--tone-blue); }
+.eisenhower-zone.tone-q3 { border-top: 3px solid var(--tone-amber); }
+.eisenhower-zone.tone-q4 { border-top: 3px solid var(--tone-slate); }
+.eisenhower-zone.over {
+  outline: 2px solid var(--accent-focus);
+  outline-offset: -2px;
+  background: var(--bg-column-hover);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-focus) 18%, transparent);
+}
+.eisenhower-zone-header {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.eisenhower-zone-title-block { display: grid; min-width: 0; gap: 2px; }
+.eisenhower-zone-title-row { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.eisenhower-zone-title-row h2 { margin: 0; font-size: 15px; line-height: 1.25; }
+.eisenhower-zone-subtitle { margin: 0; color: var(--text-muted); font-size: 12px; }
+.eisenhower-zone-count {
+  display: inline-flex;
+  min-width: 22px;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-subtle);
+  font-size: 12px;
+  font-weight: 700;
+}
+.eisenhower-code-badge {
+  display: inline-flex;
+  min-width: 28px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.eisenhower-code-badge.tone-inbox { background: var(--accent-soft); color: var(--accent-text); }
+.eisenhower-code-badge.tone-q1 { background: var(--danger-bg-hover); color: var(--danger-text-strong); }
+.eisenhower-code-badge.tone-q2 { background: var(--accent-badge-bg); color: var(--accent-text); }
+.eisenhower-code-badge.tone-q3 { background: var(--warning-bg); color: var(--warning-text); }
+.eisenhower-code-badge.tone-q4 { background: var(--bg-muted); color: var(--text-subtle); }
+.eisenhower-inbox-add {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 10px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+.eisenhower-inbox-add:hover { border-color: var(--accent-border-hover); background: var(--accent-soft-hover); }
+.eisenhower-inbox-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.eisenhower-inbox-cards .task-card { margin-bottom: 0; }
+.eisenhower-inbox-cards .task-card-layout.dragging-placeholder::after { inset: 0; }
+.eisenhower-zone-cards {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.eisenhower-empty-hint {
+  display: grid;
+  min-height: 76px;
+  flex: 1;
+  grid-column: 1 / -1;
+  place-items: center;
+  padding: 12px;
+  border: 1px dashed var(--border-input-hover);
+  border-radius: 9px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+.eisenhower-zone.over .eisenhower-empty-hint { border-color: var(--accent-focus); color: var(--accent-text); }

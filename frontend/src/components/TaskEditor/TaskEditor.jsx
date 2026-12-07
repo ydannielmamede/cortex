@@ -6,7 +6,7 @@ import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { localDateToday } from '../../utils/dates.js'
 import { ConfirmDialog } from '../ui/ConfirmDialog.jsx'
 import { SpinnerIcon } from '../ui/SpinnerIcon.jsx'
-import { ChoiceChips, ChoicePicker, SectionPicker, SuggestedMarker, TaskStatusPicker } from './Pickers.jsx'
+import { ChoiceChips, ChoicePicker, EisenhowerPicker, SectionPicker, SuggestedMarker, TaskStatusPicker } from './Pickers.jsx'
 import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, WEEKDAYS } from './constants.js'
 import { getCaptureConfirmedTaskId, getCategoryOptions, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
 
@@ -66,6 +66,7 @@ export default function TaskEditor({
   const [newCategoryName, setNewCategoryName] = useState(initialTask.new_category_name || '')
   const [newCategoryColor, setNewCategoryColor] = useState(initialTask.new_category_color || '')
   const [priority, setPriority] = useState(initialTask.priority)
+  const [eisenhowerQuadrant, setEisenhowerQuadrant] = useState(initialTask.eisenhower_quadrant || '')
   const [dueDate, setDueDate] = useState(() => (
     initialTask.due_at?.slice(0, 10)
       || (isCreating && initialItemKind === 'reminder' && !draft ? localDateToday() : '')
@@ -261,6 +262,7 @@ export default function TaskEditor({
     || directoryId !== (originalTask.directory_id ? String(originalTask.directory_id) : '')
     || categoryId !== originalCategoryId
     || priority !== originalTask.priority
+    || (!isProjectDraft && eisenhowerQuadrant !== (originalTask.eisenhower_quadrant || ''))
     || dueDate !== (originalTask.due_at?.slice(0, 10) || '')
     || dueTime !== (originalTask.due_at?.slice(11, 16) || '')
     || Number(estimatedMinutes || 0) !== originalTask.estimated_minutes
@@ -364,6 +366,7 @@ export default function TaskEditor({
         status: isReminder ? (status === 'Concluído' ? 'Concluído' : 'A fazer') : status,
         ...(isReminder ? { category_id: resolvedCategoryId } : {}),
         priority,
+        eisenhower_quadrant: isProjectDraft ? null : (eisenhowerQuadrant || null),
         due_at: !isProjectDraft && dueDate ? `${dueDate}T${dueTime ? `${dueTime}:00` : '00:00:00'}` : null,
         estimated_minutes: isReminder || isProjectDraft ? 0 : Number(estimatedMinutes || 0),
         subtasks: isProjectDraft ? [] : subtasksToSave
@@ -391,6 +394,7 @@ export default function TaskEditor({
             : null,
         projectColor,
         priority,
+        eisenhowerQuadrant: isProjectDraft ? null : (eisenhowerQuadrant || null),
         dueDate,
         dueTime: dueTime || '',
         estimatedMinutes: isProjectDraft || isReminder ? 0 : taskFields.estimated_minutes,
@@ -448,6 +452,7 @@ export default function TaskEditor({
                   || draft?.sectionName
                   || null,
               priority: taskFields.priority,
+              eisenhower_quadrant: taskFields.eisenhower_quadrant,
               due_at: taskFields.due_at,
               estimated_minutes: taskFields.estimated_minutes,
               status: taskFields.status,
@@ -709,6 +714,12 @@ export default function TaskEditor({
         suggestedField="priority"
         onEdit={markFieldEdited}
       />
+      {!isProjectDraft && <EisenhowerPicker
+        value={eisenhowerQuadrant}
+        onChange={setEisenhowerQuadrant}
+        suggestedFields={suggestedFields}
+        onEdit={markFieldEdited}
+      />}
       {isProjectDraft && <label>Cor do projeto<input
         type="color"
         value={projectColor}

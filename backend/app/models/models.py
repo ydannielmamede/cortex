@@ -23,6 +23,13 @@ class TaskPriority(str, Enum):
     HIGH = "alta"
 
 
+class EisenhowerQuadrant(str, Enum):
+    Q1 = "Q1"
+    Q2 = "Q2"
+    Q3 = "Q3"
+    Q4 = "Q4"
+
+
 class Category(Base):
     __tablename__ = "categories"
 
@@ -61,6 +68,11 @@ class Task(Base):
         foreign_keys=[directory_id],
     )
     priority: Mapped[TaskPriority] = mapped_column(SQLEnum(TaskPriority), default=TaskPriority.MEDIUM, nullable=False)
+    eisenhower_quadrant: Mapped[EisenhowerQuadrant | None] = mapped_column(
+        SQLEnum(EisenhowerQuadrant, native_enum=False, length=2),
+        nullable=True,
+        default=None,
+    )
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     estimated_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     status: Mapped[TaskStatus] = mapped_column(SQLEnum(TaskStatus), default=TaskStatus.TODO, nullable=False)

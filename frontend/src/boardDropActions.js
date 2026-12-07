@@ -37,6 +37,7 @@ export function getBoardTaskNeighbors(tasks, taskId) {
 
 export function sortBoardTasks(tasks, sortMode) {
   if (sortMode === 'manual') return tasks
+  const quadrantOrder = { Q1: 0, Q2: 1, Q3: 2, Q4: 3 }
   const priorityOrder = { alta: 0, média: 1, baixa: 2 }
   return [...tasks].sort((left, right) => {
     if (sortMode === 'deadline') {
@@ -45,7 +46,18 @@ export function sortBoardTasks(tasks, sortMode) {
       if (right.due_at) return 1
       return 0
     }
-    return priorityOrder[left.priority] - priorityOrder[right.priority]
+    const leftQuadrant = quadrantOrder[left.eisenhower_quadrant] ?? 4
+    const rightQuadrant = quadrantOrder[right.eisenhower_quadrant] ?? 4
+    if (leftQuadrant !== rightQuadrant) return leftQuadrant - rightQuadrant
+
+    const leftPriority = priorityOrder[left.priority] ?? 1
+    const rightPriority = priorityOrder[right.priority] ?? 1
+    if (leftPriority !== rightPriority) return leftPriority - rightPriority
+
+    if (left.due_at && right.due_at) return left.due_at.localeCompare(right.due_at)
+    if (left.due_at) return -1
+    if (right.due_at) return 1
+    return 0
   })
 }
 

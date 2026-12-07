@@ -69,6 +69,7 @@ class TaskPreview(BaseModel):
     project_name: str | None = Field(default=None, max_length=200)
     directory_name: str | None = Field(default=None, max_length=100)
     priority: str = Field(pattern=r"^(baixa|média|alta)$")
+    eisenhower_quadrant: Literal["Q1", "Q2", "Q3", "Q4"] | None = None
     due_at: datetime | None = None
     date_reference: DateReference = Field(default_factory=DateReference)
     invalid_date: InvalidDatePreview | None = None
@@ -87,6 +88,7 @@ class TaskPreview(BaseModel):
             self.item_type = "project"
             self.project_name = None
             self.directory_name = None
+            self.eisenhower_quadrant = None
         elif self.project_name or self.directory_name or self.item_type == "task":
             self.is_project = False
             self.is_reminder = False

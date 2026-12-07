@@ -69,8 +69,10 @@ Escreva de uma só vez frases naturais de até **4.000 caracteres** — desde um
 - **Revisão individual ou em lote**: uma sugestão única abre direto no editor de tarefa; várias sugestões abrem uma lista revisável até clicar em **Salvar N tarefas**.
 - **Tolerância a falhas**: cancelar a chamada de IA ou fechar o painel preserva o texto digitado. Em criações em lote, se algum item falhar na validação, os itens válidos são salvos e removidos da prévia enquanto apenas os pendentes permanecem com o respectivo erro para ajuste e nova tentativa.
 
-### 3. Quadro Kanban e Automação de Prioridades
-- **Só o que está em andamento**: o Quadro mostra **tarefas de projeto** (nunca lembretes). Tarefas sem prazo ficam dentro do projeto até você clicar em **Iniciar** nelas (aba Projetos), o que as leva para **Em andamento**. Escolher um projeto no filtro mostra todas as suas tarefas, agrupadas por status.
+### 3. Quadro Kanban, Matriz de Eisenhower e Automação de Prioridades
+- **Duas visões no Quadro (`Kanban | Matriz`)**: alterne na barra superior entre o **Kanban** (por status) e a **Matriz de Eisenhower** (grade 2×2 com **Q1 · Fazer agora**, **Q2 · Agendar**, **Q3 · Delegar / Reduzir** e **Q4 · Eliminar / Adiar**).
+- **Caixa de entrada antes da priorização**: toda tarefa ou lembrete novo entra automaticamente na **Caixa de entrada** (`eisenhower_quadrant = null`), exceto quando você escolhe um quadrante no editor ou orienta explicitamente a IA na captura (por exemplo, *"consertar minha bicicleta urgentemente"* vai para **Q1**). Na visão **Matriz**, você pode filtrar por **Tipo** (**Tudo**, **Tarefas** ou **Lembretes**) e por **Projeto**, e arrastar cards da Caixa de entrada para qualquer quadrante (ou de volta para retriar).
+- **Kanban focado no que está em andamento**: no modo Kanban, o Quadro mostra **tarefas de projeto** (nunca lembretes). Tarefas sem prazo ficam dentro do projeto até você clicar em **Iniciar** nelas (aba Projetos), o que as leva para **Em andamento**. Escolher um projeto no filtro mostra todas as suas tarefas, agrupadas por status.
 - **Visualizações sob medida**: inicia focado em **Hoje e atrasadas**, com seletor **Mostrar** para alternar entre **Hoje e atrasadas**, **Semana** e **Tudo**, organizado por **Status** e com filtro dedicado por **Projeto**.
 - **Arrastar e soltar fluido**: mova cartões entre **A fazer**, **Em andamento** e **Concluído** com `@dnd-kit` sem precisar abrir o editor.
 - **Ordenação persistente**: no modo **Ordenar: Manual**, solte o cartão no ponto desejado para manter essa posição após recarregar e em outros dispositivos. Também é possível ordenar temporariamente por **Prazo** ou **Prioridade**; nesses modos, reordenar dentro da coluna fica desativado. No celular, o arrasto começa após um toque longo de aproximadamente 250 ms.
@@ -194,7 +196,7 @@ uvicorn backend.app.main:app --reload --port 8000
 
 **O que esse bloco faz:**
 - `alembic upgrade head` cria ou atualiza todas as tabelas do SQLite até a revisão mais recente das migrações.
-- As migrações `20261205_10` e `20261205_11` adicionam cores próprias aos projetos e removem vínculos de categoria de projetos e tarefas de projeto. Categorias e lembretes existentes são preservados; faça um backup antes de atualizar um banco com dados importantes.
+- As migrações `20261205_10` e `20261205_11` adicionam cores próprias aos projetos e removem vínculos de categoria de projetos e tarefas de projeto. A migração `20261207_12` adiciona a coluna opcional `eisenhower_quadrant` na tabela `tasks` (`NULL` representa a **Caixa de entrada**). Categorias, tarefas e lembretes existentes são preservados; faça um backup antes de atualizar um banco com dados importantes.
 - `uvicorn ... --reload` sobe o servidor FastAPI na porta `8000` recarregando automaticamente ao salvar alterações no Python e inicia a rotina de manutenção de prazos e ocorrências. O banco começa **sem categorias**: crie as suas no editor de lembretes, pela API ou deixe a IA sugeri-las.
 
 ### 3. Iniciar o frontend em modo de desenvolvimento

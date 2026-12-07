@@ -4,6 +4,7 @@ import { Check } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
+import { QuadrantBadge } from '../../components/ui/QuadrantBadge.jsx'
 import { TaskOriginBadge } from '../../components/ui/TaskOriginBadge.jsx'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { usePrefersReducedMotion } from '../../motion.js'
@@ -16,6 +17,7 @@ function TaskCardContent({
   compact = false,
   compactCompleted = false,
   disableDrag = false,
+  showQuadrant = false,
   animateCompletedCheck = false,
   overdueHighlight = false,
   dragProps = null,
@@ -116,7 +118,10 @@ function TaskCardContent({
           />}
           <span className="task-card-title-text">{task.title}</span>
         </h3>
-        <TaskOriginBadge origin={origin} className="completed-task-project" />
+        <span className="completed-task-badges">
+          {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} className="completed-task-quadrant" />}
+          <TaskOriginBadge origin={origin} className="completed-task-project" />
+        </span>
       </>
       : <>
         {compact
@@ -158,6 +163,7 @@ function TaskCardContent({
             {task.is_reminder && <CategoryBadge category={task.category} />}
             {task.description && <p className="task-card-description">{task.description}</p>}
             <div className="task-card-meta">
+              {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} />}
               <TaskOriginBadge origin={origin} />
               {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
               {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ChevronDown, Sparkles } from 'lucide-react'
+import { ChevronDown, Inbox, Sparkles } from 'lucide-react'
 import { usePresence } from '../../motion.js'
-import { STATUSES } from './constants.js'
+import { EISENHOWER_OPTIONS, STATUSES } from './constants.js'
 
 export function SuggestedMarker({ suggested }) {
   return suggested
@@ -85,6 +85,57 @@ export function ChoiceChips({ label, value, options, onChange, allowEmpty = fals
         >
           {option.color && <span className="project-choice-dot" style={{ '--choice-color': option.color }} aria-hidden="true" />}
           {option.label}
+        </button>
+      })}
+    </div>
+  </div>
+}
+
+export function EisenhowerPicker({ value, onChange, suggestedFields, onEdit }) {
+  const optionRefs = useRef([])
+
+  function handleKeyDown(event, index) {
+    let nextIndex = index
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % EISENHOWER_OPTIONS.length
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + EISENHOWER_OPTIONS.length) % EISENHOWER_OPTIONS.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = EISENHOWER_OPTIONS.length - 1
+    else return
+    event.preventDefault()
+    onEdit?.('eisenhowerQuadrant')
+    onChange(EISENHOWER_OPTIONS[nextIndex].value)
+    optionRefs.current[nextIndex]?.focus()
+  }
+
+  return <div className="project-task-editor-control">
+    <span className="project-task-editor-label">
+      Matriz de Eisenhower<SuggestedMarker suggested={suggestedFields?.has('eisenhowerQuadrant')} />
+    </span>
+    <div className="eisenhower-picker-grid" role="radiogroup" aria-label="Matriz de Eisenhower">
+      {EISENHOWER_OPTIONS.map((option, index) => {
+        const selected = value === option.value
+        const isInbox = option.value === ''
+        return <button
+          key={option.code}
+          ref={(element) => { optionRefs.current[index] = element }}
+          type="button"
+          role="radio"
+          aria-checked={selected}
+          tabIndex={selected || (!value && index === 0) ? 0 : -1}
+          className={`eisenhower-picker-option tone-${option.tone}${isInbox ? ' is-inbox' : ''}${selected ? ' active' : ''}`}
+          onClick={() => {
+            onEdit?.('eisenhowerQuadrant')
+            onChange(option.value)
+          }}
+          onKeyDown={(event) => handleKeyDown(event, index)}
+        >
+          <span className="eisenhower-picker-top">
+            {isInbox
+              ? <span className="eisenhower-code-badge tone-inbox"><Inbox className="ui-icon" aria-hidden="true" /></span>
+              : <span className={`eisenhower-code-badge tone-${option.tone}`}>{option.code}</span>}
+            <strong>{option.shortTitle}</strong>
+          </span>
+          <small>{option.subtitle}</small>
         </button>
       })}
     </div>

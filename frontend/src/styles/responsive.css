@@ -124,6 +124,9 @@
 
   /* Quadro em 1 coluna sem scroll trapping */
   .board { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: auto; }
+  .eisenhower-grid { grid-template-columns: 1fr; }
+  .eisenhower-inbox-cards { grid-template-columns: 1fr; }
+  .eisenhower-zone { min-height: 140px; }
   .column { min-height: 150px; max-height: none; height: auto; overflow-y: visible; }
   .column-tasks { flex: 1; }
   .board-page { flex: initial; }

@@ -2,7 +2,7 @@
 @media (max-width: 1024px) {
   .board { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .project-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .home-project-card { flex-basis: calc((100% - 24px) / 2.5); }
+  .home-project-card { flex-basis: calc((100% - 28px) / 2.5); }
 }
 
 @media (pointer: coarse), (max-width: 760px) {
@@ -120,7 +120,9 @@
   .home-calendar .calendar.calendar-mobile-agenda .calendar-day h3 { margin: 0; }
   .home-calendar .calendar.calendar-mobile-agenda .calendar-day article { margin-top: 8px; margin-bottom: 0; padding: 8px 10px; font-size: 13px; }
 
-  .home-project-card { flex-basis: calc((100% - 12px) / 1.5); }
+  .home-project-card { flex-basis: calc((100% - 14px) / 1.5); }
+  .home-project-carousel-wrap::before,
+  .home-project-carousel-wrap::after { width: 20px; }
 
   /* Quadro em 1 coluna sem scroll trapping */
   .board { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: auto; }
@@ -207,7 +209,9 @@
   .capture-meta button { width: auto; }
   .capture-save-bar { justify-content: space-between; padding-right: 16px; padding-left: 16px; }
   .capture-save-bar button { width: auto; }
-  .home-project-card { flex-basis: 82%; }
+  .home-project-card { flex-basis: 84%; }
+  .home-project-carousel-wrap::before,
+  .home-project-carousel-wrap::after { width: 16px; }
   .home-today-toast { right: 12px; bottom: 12px; left: 12px; max-width: none; justify-content: space-between; }
   .home-today-toast.above-capture-bar { bottom: 82px; }
   .project-directory { padding: 9px; }

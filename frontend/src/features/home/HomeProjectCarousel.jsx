@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Folder, Plus } from 'lucide-react'
+import { ArrowRight, ChevronLeft, ChevronRight, Folder, Plus } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
 import { prefersReducedMotion } from '../../motion.js'
+import { localDateToday } from '../../utils/dates.js'
+import { getProjectSummary } from '../../utils/projects.js'
 import { ProjectNextTask } from '../projects/ProjectTaskList.jsx'
 
 export function HomeProjectCarousel({ projects, onOpenProject, onCreateProject }) {
@@ -108,15 +110,17 @@ export function HomeProjectCarousel({ projects, onOpenProject, onCreateProject }
     })
   }
 
+  const today = localDateToday()
   const projectCards = activeProjects.map((project) => {
     const projectTasks = [
       ...project.tasks,
       ...project.directories.flatMap((directory) => directory.tasks),
     ]
-    const taskCount = projectTasks.length
-    const completedCount = projectTasks.filter((task) => task.status === 'Concluído').length
-    const progress = taskCount ? Math.round((completedCount / taskCount) * 100) : 0
-    const projectComplete = taskCount > 0 && completedCount === taskCount
+    const summary = getProjectSummary(project, today)
+    const taskCount = summary.taskCount
+    const completedCount = summary.completedTasks
+    const progress = taskCount ? Math.round(summary.progress * 100) : 0
+    const projectComplete = summary.completed
 
     return <article
       key={project.id}
@@ -130,14 +134,26 @@ export function HomeProjectCarousel({ projects, onOpenProject, onCreateProject }
         type="button"
         className="home-project-card-open"
         onClick={() => onOpenProject(project.id)}
-        aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas`}
+        aria-label={`Abrir projeto ${project.title}, ${completedCount} de ${taskCount} tarefas concluídas (${progress}%)`}
       >
-        <Folder className="ui-icon project-category-icon" aria-hidden="true" />
-        <strong>{project.title}</strong>
+        <span className="home-project-card-header">
+          <span className="home-project-icon-badge" aria-hidden="true">
+            <Folder className="ui-icon" />
+          </span>
+          <strong className="home-project-card-title">{project.title}</strong>
+          <span className={`home-project-card-percent${projectComplete ? ' is-complete' : ''}`}>{progress}%</span>
+        </span>
         {project.description && <span className="home-project-card-description">{project.description}</span>}
-        {taskCount > 0 && <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />}
+        {taskCount > 0 && <span className="home-project-card-next-box">
+          <ProjectNextTask tasks={projectTasks} className="home-project-card-next-task" />
+        </span>}
         <span className="home-project-card-footer">
-          <span className="home-project-progress-label">{completedCount} de {taskCount} concluídas</span>
+          <span className="home-project-progress-meta">
+            <span className="home-project-progress-label">{completedCount} de {taskCount} concluídas</span>
+            {summary.overdueCount > 0
+              ? <span className="home-project-stat is-overdue">{summary.overdueCount} {summary.overdueCount === 1 ? 'atrasada' : 'atrasadas'}</span>
+              : summary.inProgressCount > 0 && <span className="home-project-stat is-active">{summary.inProgressCount} em andamento</span>}
+          </span>
           <span
             className="home-project-progress-track"
             role="progressbar"
@@ -162,13 +178,22 @@ export function HomeProjectCarousel({ projects, onOpenProject, onCreateProject }
   return <section className="home-projects" aria-labelledby="home-projects-title">
     <div className="home-projects-heading">
       <div>
-        <h2 id="home-projects-title" className="section-heading-title"><IconText icon={Folder}> Projetos</IconText></h2>
+        <div className="home-projects-title-row">
+          <h2 id="home-projects-title" className="section-heading-title"><IconText icon={Folder}> Projetos</IconText></h2>
+          {activeProjects.length > 0 && <span className="home-projects-count">{activeProjects.length}</span>}
+        </div>
         <p>Acompanhe seus projetos e acesse suas tarefas.</p>
       </div>
-      {activeProjects.length > 1 && carouselPosition.canScroll && <div className="home-projects-controls">
-        {!carouselPosition.atStart && <button type="button" onClick={() => scrollProjects(-1)} aria-label="Ver projetos anteriores"><ChevronLeft className="ui-icon icon-tone-violet" aria-hidden="true" /></button>}
-        {!carouselPosition.atEnd && <button type="button" onClick={() => scrollProjects(1)} aria-label="Ver próximos projetos"><ChevronRight className="ui-icon icon-tone-violet" aria-hidden="true" /></button>}
-      </div>}
+      <div className="home-projects-actions">
+        {onCreateProject && activeProjects.length > 0 && <button type="button" className="home-projects-all-link" onClick={onCreateProject}>
+          <span>Ver todos</span>
+          <ArrowRight className="ui-icon" aria-hidden="true" />
+        </button>}
+        {activeProjects.length > 1 && carouselPosition.canScroll && <div className="home-projects-controls">
+          <button type="button" onClick={() => scrollProjects(-1)} disabled={carouselPosition.atStart} aria-label="Ver projetos anteriores"><ChevronLeft className="ui-icon" aria-hidden="true" /></button>
+          <button type="button" onClick={() => scrollProjects(1)} disabled={carouselPosition.atEnd} aria-label="Ver próximos projetos"><ChevronRight className="ui-icon" aria-hidden="true" /></button>
+        </div>}
+      </div>
     </div>
     {activeProjects.length === 0
       ? <div className="home-projects-empty">
@@ -179,18 +204,20 @@ export function HomeProjectCarousel({ projects, onOpenProject, onCreateProject }
       </div>
       : activeProjects.length === 1
         ? <div className="home-project-grid" aria-label="Projetos ativos">{projectCards}</div>
-        : <div
-          className={`home-project-carousel${dragging ? ' dragging' : ''}`}
-          ref={carouselRef}
-          aria-label="Carrossel de projetos"
-          onPointerDown={startDragging}
-          onPointerMove={dragProjects}
-          onPointerUp={stopDragging}
-          onPointerCancel={stopDragging}
-          onClickCapture={preventClickAfterDrag}
-          onDragStart={(event) => event.preventDefault()}
-        >
-          {projectCards}
+        : <div className={`home-project-carousel-wrap${carouselPosition.canScroll && !carouselPosition.atStart ? ' has-left-fade' : ''}${carouselPosition.canScroll && !carouselPosition.atEnd ? ' has-right-fade' : ''}`}>
+          <div
+            className={`home-project-carousel${dragging ? ' dragging' : ''}`}
+            ref={carouselRef}
+            aria-label="Carrossel de projetos"
+            onPointerDown={startDragging}
+            onPointerMove={dragProjects}
+            onPointerUp={stopDragging}
+            onPointerCancel={stopDragging}
+            onClickCapture={preventClickAfterDrag}
+            onDragStart={(event) => event.preventDefault()}
+          >
+            {projectCards}
+          </div>
         </div>}
   </section>
 }

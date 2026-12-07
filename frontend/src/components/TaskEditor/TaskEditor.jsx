@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
-import { Check, ChevronDown, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react'
 import { getPriorityForQuadrant } from '../../features/board/eisenhower.js'
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
@@ -608,7 +608,7 @@ export default function TaskEditor({
   return <Dialog
     open={open}
     initialFocusRef={isCreating ? titleRef : undefined}
-    title={<span className="project-task-title-with-suggestion">
+    title={<span className="project-task-title-with-suggestion" onClick={() => titleRef.current?.focus()}>
       <input
         ref={titleRef}
         className="project-task-title-input"
@@ -616,6 +616,7 @@ export default function TaskEditor({
         form={formId}
         maxLength={200}
         aria-label="Título da tarefa"
+        title="Clique para editar o título"
         value={title}
         onChange={(event) => {
           markFieldEdited('title')
@@ -624,6 +625,7 @@ export default function TaskEditor({
         placeholder={isCreating ? `Digite o nome d${isProjectDraft ? 'o projeto' : isReminder ? 'o lembrete' : 'a tarefa'}` : ''}
       />
       <SuggestedMarker suggested={suggestedFields.has('title')} />
+      <Pencil className="ui-icon project-task-title-edit-icon" aria-hidden="true" />
     </span>}
     subtitle={<span aria-label={isProjectDraft ? 'Novo projeto' : 'Localização'}>
       <span>{isProjectDraft ? 'Novo projeto' : isReminder ? 'Lembrete' : (activeProject?.title || draft?.projectName || 'Tarefa de projeto')}</span>
@@ -635,6 +637,17 @@ export default function TaskEditor({
     mobile={isMobile}
   >
     <form id={formId} ref={formRef} className="project-task-editor-form" onSubmit={save}>
+      <label><span>Descrição ou notas<SuggestedMarker suggested={suggestedFields.has('description')} /></span><textarea
+        ref={descriptionRef}
+        className="project-task-description"
+        rows="2"
+        placeholder="Adicione detalhes ou notas (opcional)"
+        value={description}
+        onChange={(event) => {
+          markFieldEdited('description')
+          setDescription(event.target.value)
+        }}
+      /></label>
       {!isProjectDraft && <ChoiceChips
         label="Tipo"
         value={itemKind}
@@ -845,16 +858,6 @@ export default function TaskEditor({
         suggestedField="estimate"
         onEdit={markFieldEdited}
       />}
-      <label><span>Descrição ou notas<SuggestedMarker suggested={suggestedFields.has('description')} /></span><textarea
-        ref={descriptionRef}
-        className="project-task-description"
-        rows="3"
-        value={description}
-        onChange={(event) => {
-          markFieldEdited('description')
-          setDescription(event.target.value)
-        }}
-      /></label>
       {!isProjectDraft && <section className="project-task-editor-section" aria-labelledby={`${formId}-checklist-heading`}>
         <div className="project-task-checklist-heading">
           <h3 id={`${formId}-checklist-heading`} className="project-task-editor-section-title">

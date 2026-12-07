@@ -62,8 +62,49 @@
 }
 .task-modal .error { margin-bottom: 0; }
 
-.project-task-title-with-suggestion { display: flex; min-width: 0; align-items: flex-start; gap: 8px; }
+.project-task-title-with-suggestion {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  margin: -4px -8px 2px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-bottom-color: var(--border-strong);
+  border-bottom-style: dashed;
+  border-radius: 8px;
+  cursor: text;
+  transition: background-color var(--duracao-rapida) var(--easing-padrao),
+    border-color var(--duracao-rapida) var(--easing-padrao);
+}
+@media (hover: hover) {
+  .project-task-title-with-suggestion:hover {
+    border-style: solid;
+    border-color: var(--accent-border-hover);
+    background: var(--bg-subtle);
+  }
+}
+.project-task-title-with-suggestion:focus-within {
+  border-style: solid;
+  border-color: var(--accent-focus);
+  background: var(--bg-input);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent-focus) 20%, transparent);
+}
 .project-task-title-with-suggestion .project-task-title-input { min-width: 0; flex: 1; }
+.project-task-title-edit-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  color: var(--text-muted);
+  opacity: 0.65;
+  pointer-events: none;
+  transition: opacity var(--duracao-rapida) var(--easing-padrao), color var(--duracao-rapida) var(--easing-padrao);
+}
+.project-task-title-with-suggestion:hover .project-task-title-edit-icon {
+  color: var(--accent-text);
+  opacity: 1;
+}
+.project-task-title-with-suggestion:focus-within .project-task-title-edit-icon { opacity: 0; }
 .project-task-ai-suggestion {
   display: inline-flex;
   width: 14px;
@@ -88,7 +129,7 @@
   font-weight: 700;
   line-height: 1.25;
 }
-.project-task-title-input:focus-visible { outline-offset: 3px; }
+.project-task-title-input:focus-visible { outline: 0; }
 
 .project-task-editor-form {
   display: flex;

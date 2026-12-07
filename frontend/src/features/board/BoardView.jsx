@@ -92,7 +92,7 @@ export function BoardView({
     : null
   const boardTasks = selectedProjectTaskIds
     ? tasks.filter((task) => selectedProjectTaskIds.has(task.id))
-    : tasks.filter((task) => !task.is_project && !task.is_reminder)
+    : tasks.filter((task) => !task.is_project)
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
   const matrixInboxCount = filterMatrixTasks(tasks, { typeFilter: 'all', selectedProjectTaskIds })
     .filter((task) => !task.eisenhower_quadrant)
@@ -284,7 +284,7 @@ export function BoardView({
                 {[
                   { value: 'relevant', label: 'Foco', title: 'Em andamento, Q1 e prazos de hoje ou atrasados' },
                   { value: 'week', label: 'Semana', title: 'Em andamento, Q1 e prazos da semana' },
-                  { value: 'all', label: 'Tudo', title: 'Todas as tarefas de projeto' },
+                  { value: 'all', label: 'Tudo', title: 'Todas as tarefas e lembretes' },
                 ].map((option) => <button
                   key={option.value}
                   type="button"

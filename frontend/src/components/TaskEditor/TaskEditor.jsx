@@ -368,7 +368,7 @@ export default function TaskEditor({
       const taskFields = {
         title: title.trim(),
         description: description.trim() || null,
-        status: isReminder ? (status === 'Concluído' ? 'Concluído' : 'A fazer') : status,
+        status,
         ...(isReminder ? { category_id: resolvedCategoryId } : {}),
         priority,
         eisenhower_quadrant: isProjectDraft ? null : (eisenhowerQuadrant || null),
@@ -676,7 +676,7 @@ export default function TaskEditor({
         suggestedFields={suggestedFields}
         onEdit={markFieldEdited}
       />}
-      {!isProjectDraft && !isReminder && <TaskStatusPicker value={status} onChange={setStatus} suggestedFields={suggestedFields} onEdit={markFieldEdited} />}
+      {!isProjectDraft && <TaskStatusPicker value={status} onChange={setStatus} suggestedFields={suggestedFields} onEdit={markFieldEdited} />}
       {!isProjectDraft && <section className="project-task-editor-section" aria-labelledby={`${formId}-due-heading`}>
         <h3 id={`${formId}-due-heading`} className="project-task-editor-section-title">
           {isReminder ? 'Data e hora' : 'Prazo (opcional)'}<SuggestedMarker suggested={suggestedFields.has('dueDate') || suggestedFields.has('dueTime') || suggestedFields.has('due_at')} />

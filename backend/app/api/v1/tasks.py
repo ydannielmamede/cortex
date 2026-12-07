@@ -4,9 +4,14 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskStatus
+from backend.app.models.models import Category, EisenhowerQuadrant, ProjectDirectory, Subtask, Task, TaskStatus
 from backend.app.schemas.schemas import DaySummaryOut, TaskCreate, TaskMove, TaskOut, TaskUpdate
-from backend.app.services.eisenhower import priority_for_quadrant
+from backend.app.services.eisenhower import (
+    MANUAL_Q2_PROMOTION,
+    attach_effective_quadrants,
+    priority_for_quadrant,
+    promote_due_q2_tasks,
+)
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_ordering import append_task_to_column, move_task
 from backend.app.services.task_scheduling import (
@@ -56,12 +61,14 @@ def _resolve_or_create_category(
 @router.get("", response_model=list[TaskOut], dependencies=[Depends(require_auth)])
 def list_tasks(db: Session = Depends(get_db)):
     reschedule_overdue_high_priority_tasks(db)
-    return (
+    promote_due_q2_tasks(db)
+    tasks = (
         db.query(Task)
         .options(selectinload(Task.category), selectinload(Task.subtasks))
         .order_by(Task.ordem.asc(), Task.id.asc())
         .all()
     )
+    return attach_effective_quadrants(db, tasks)
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
@@ -118,6 +125,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
         directory_id=directory_id,
         priority=effective_priority,
         eisenhower_quadrant=payload.eisenhower_quadrant,
+        q2_promote_days_before=payload.q2_promote_days_before,
         due_at=effective_due_at,
         estimated_minutes=payload.estimated_minutes,
         status=payload.status,
@@ -130,6 +138,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
         refresh_project_completion(db, linked_project_id)
     db.commit()
     db.refresh(task)
+    attach_effective_quadrants(db, [task])
     return task
 
 
@@ -176,6 +185,8 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
         raise HTTPException(422, "Projetos não podem ter prazo")
     if task.is_project and changes.get("eisenhower_quadrant") is not None:
         raise HTTPException(422, "Projetos não usam quadrante da Matriz de Eisenhower")
+    if task.is_project and changes.get("q2_promote_days_before") is not None:
+        raise HTTPException(422, "Projetos não usam promoção da Matriz de Eisenhower")
     target_directory_id = changes.get("directory_id", task.directory_id)
     target_parent_task_id = changes.get("parent_task_id", task.parent_task_id)
     if changes.get("is_reminder") is True and "parent_task_id" not in changes and "directory_id" not in changes:
@@ -243,11 +254,19 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
 
     if "due_at" in changes:
         task.auto_rescheduled_at = None
+        task.auto_promoted_at = None
     if (
         not task.is_project
         and "eisenhower_quadrant" in changes
         and changes["eisenhower_quadrant"] != task.eisenhower_quadrant
     ):
+        if (
+            task.auto_promoted_at is not None
+            and changes["eisenhower_quadrant"] == EisenhowerQuadrant.Q2
+            and "q2_promote_days_before" not in changes
+        ):
+            changes["q2_promote_days_before"] = MANUAL_Q2_PROMOTION
+        task.auto_promoted_at = None
         mapped_priority = priority_for_quadrant(changes["eisenhower_quadrant"])
         if mapped_priority is not None:
             changes["priority"] = mapped_priority
@@ -297,6 +316,7 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
             refresh_project_completion(db, pid)
     db.commit()
     db.refresh(task)
+    attach_effective_quadrants(db, [task])
     return task
 
 

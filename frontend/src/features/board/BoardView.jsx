@@ -23,7 +23,7 @@ import { findProjectForTask } from '../../utils/projects.js'
 import { Column } from './Column.jsx'
 import { CompletedHistoryDrawer } from './CompletedHistoryDrawer.jsx'
 import { EisenhowerMatrix } from './EisenhowerMatrix.jsx'
-import { filterMatrixTasks } from './eisenhower.js'
+import { filterMatrixTasks, getEffectiveQuadrant } from './eisenhower.js'
 import { TaskCard } from './TaskCard.jsx'
 import { TaskDragPreview } from './TaskDragPreview.jsx'
 
@@ -95,7 +95,7 @@ export function BoardView({
     : tasks.filter((task) => !task.is_project)
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
   const matrixInboxCount = filterMatrixTasks(tasks, { typeFilter: 'all', selectedProjectTaskIds })
-    .filter((task) => !task.eisenhower_quadrant)
+    .filter((task) => !getEffectiveQuadrant(task))
     .length
 
   function isTaskVisible(task) {

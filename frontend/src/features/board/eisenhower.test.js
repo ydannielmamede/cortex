@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   EISENHOWER_INBOX_ID,
   filterMatrixTasks,
+  getEffectiveQuadrant,
   getMatrixDropId,
   getPriorityForQuadrant,
   getQuadrantMeta,
@@ -95,5 +96,23 @@ describe('eisenhower matrix helpers', () => {
 
     const backToInbox = resolveMatrixDrop(movedQ4.optimisticTask, getMatrixDropId(EISENHOWER_INBOX_ID))
     expect(backToInbox?.optimisticTask.priority).toBe('baixa')
+  })
+
+  it('usa effective_eisenhower_quadrant para exibir recorrentes Q2 em Q1 apenas nos dias ativos', () => {
+    const recurringToday = {
+      id: 77,
+      title: 'Estudar BD',
+      is_project: false,
+      is_reminder: true,
+      status: 'A fazer',
+      priority: 'média',
+      eisenhower_quadrant: 'Q2',
+      effective_eisenhower_quadrant: 'Q1',
+      promoted_for_today: true,
+    }
+    expect(getEffectiveQuadrant(recurringToday)).toBe('Q1')
+    const grouped = groupMatrixTasks([recurringToday])
+    expect(grouped.Q1.map((item) => item.id)).toEqual([77])
+    expect(grouped.Q2).toEqual([])
   })
 })

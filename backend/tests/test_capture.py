@@ -567,3 +567,177 @@ def test_normalize_task_preserves_valid_ai_project_color_only_on_projects():
     assert reconciled.tasks[1].project_color is not None
     assert reconciled.tasks[1].project_color.startswith("#")
     assert reconciled.tasks[2].project_color is None
+
+
+def test_capture_recurring_study_is_forced_to_reminder_and_reconciles_weekdays(monkeypatch):
+    sent = {}
+    response_body = {
+        "choices": [{
+            "message": {
+                "content": (
+                    '{"tasks":[{'
+                    '"title":"Estudar Python Django",'
+                    '"description":"Estudar Python Django toda segunda, quarta e sexta",'
+                    '"category":"Estudos",'
+                    '"item_type":"task",'
+                    '"is_project":false,'
+                    '"project_name":"Aprender Python",'
+                    '"directory_name":"django",'
+                    '"priority":"média",'
+                    '"eisenhower_quadrant":null,'
+                    '"date_reference":{"expression":null,"type":"none"},'
+                    '"recurrence":{"frequency":"weekly","interval":1,"weekdays":[2,4]}'
+                    '}]}'
+                )
+            },
+            "finish_reason": "stop",
+        }]
+    }
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return response_body
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, *, headers, json):
+            sent.update(payload=json)
+            return FakeResponse()
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+    result = asyncio.run(
+        ai_capture.capture_tasks(
+            "estudar python djando toda segunda quarta e sexta",
+            ["Estudos"],
+            projects=[{
+                "name": "Aprender Python",
+                "description": "Trilha de estudos em Python",
+                "directories": ["django"],
+            }],
+        )
+    )
+
+    prompt = sent["payload"]["messages"][0]["content"]
+    assert "Toda ação com recurrence preenchida deve ser classificada como item_type='reminder'" in prompt
+
+    assert len(result.tasks) == 1
+    task = result.tasks[0]
+    assert task.title == "Estudar Python Django"
+    assert task.item_type == "reminder"
+    assert task.is_reminder is True
+    assert task.is_project is False
+    assert task.project_name is None
+    assert task.directory_name is None
+    assert task.eisenhower_quadrant is None
+    assert task.priority == "média"
+    assert task.recurrence is not None
+    assert task.recurrence.frequency == "weekly"
+    assert task.recurrence.interval == 1
+    assert task.recurrence.weekdays == [1, 3, 5]
+    assert task.due_at is not None
+    assert (task.due_at.hour, task.due_at.minute) == (0, 0)
+    assert task.due_at.isoweekday() in {1, 3, 5}
+
+
+def test_reconcile_strips_project_link_from_recurring_item_even_with_matching_project():
+    response = validate_ai_response(
+        '{"tasks":[{'
+        '"title":"Estudar Python Django",'
+        '"item_type":"project",'
+        '"is_project":true,'
+        '"project_name":"Aprender Python",'
+        '"directory_name":"django",'
+        '"priority":"média",'
+        '"recurrence":{"frequency":"weekly","interval":1,"weekdays":[1,3,5]}'
+        '}]}'
+    )
+
+    reconciled = reconcile_project_hierarchy(
+        response,
+        existing_projects=[{"name": "Aprender Python", "directories": ["django"]}],
+    )
+
+    assert len(reconciled.tasks) == 1
+    task = reconciled.tasks[0]
+    assert task.item_type == "reminder"
+    assert task.is_reminder is True
+    assert task.is_project is False
+    assert task.project_name is None
+    assert task.directory_name is None
+    assert task.recurrence is not None
+    assert task.recurrence.weekdays == [1, 3, 5]
+
+
+def test_capture_recovers_plural_weekly_recurrence_even_when_ai_omits_recurrence(monkeypatch):
+    response_body = {
+        "choices": [{
+            "message": {
+                "content": (
+                    '{"tasks":[{'
+                    '"title":"Estudar Python Django",'
+                    '"description":"",'
+                    '"category":"Estudos",'
+                    '"item_type":"task",'
+                    '"project_name":"Aprender Python",'
+                    '"directory_name":"django",'
+                    '"priority":"média",'
+                    '"date_reference":{"expression":null,"type":"none"},'
+                    '"recurrence":null'
+                    '}]}'
+                )
+            },
+            "finish_reason": "stop",
+        }]
+    }
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return response_body
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, *, headers, json):
+            return FakeResponse()
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+    result = asyncio.run(
+        ai_capture.capture_tasks(
+            "estudar python django todas as segundas quartas e sextas",
+            ["Estudos"],
+            projects=[{"name": "Aprender Python", "directories": ["django"]}],
+        )
+    )
+
+    assert len(result.tasks) == 1
+    task = result.tasks[0]
+    assert task.item_type == "reminder"
+    assert task.is_reminder is True
+    assert task.is_project is False
+    assert task.project_name is None
+    assert task.directory_name is None
+    assert task.recurrence is not None
+    assert task.recurrence.frequency == "weekly"
+    assert task.recurrence.weekdays == [1, 3, 5]
+    assert task.due_at is not None
+    assert (task.due_at.hour, task.due_at.minute) == (0, 0)
+    assert task.due_at.isoweekday() in {1, 3, 5}

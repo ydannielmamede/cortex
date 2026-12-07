@@ -64,6 +64,12 @@ export function getPriorityForQuadrant(quadrant) {
   return QUADRANT_PRIORITY_MAP[quadrant] ?? null
 }
 
+export function getEffectiveQuadrant(task) {
+  if (!task) return null
+  const quadrant = task.effective_eisenhower_quadrant ?? task.eisenhower_quadrant ?? null
+  return quadrant && VALID_QUADRANT_IDS.has(quadrant) ? quadrant : null
+}
+
 export function getMatrixDropId(quadrant) {
   return `matrix:${quadrant && VALID_QUADRANT_IDS.has(quadrant) ? quadrant : EISENHOWER_INBOX_ID}`
 }
@@ -123,8 +129,8 @@ export function groupMatrixTasks(tasks = []) {
     Q4: [],
   }
   for (const task of tasks) {
-    const quadrant = task.eisenhower_quadrant
-    if (quadrant && VALID_QUADRANT_IDS.has(quadrant)) {
+    const quadrant = getEffectiveQuadrant(task)
+    if (quadrant) {
       buckets[quadrant].push(task)
     } else {
       buckets.inbox.push(task)
@@ -143,9 +149,7 @@ export function resolveMatrixDrop(task, targetId) {
   if (!task) return null
   const nextQuadrant = parseMatrixDropId(targetId)
   if (nextQuadrant === undefined) return null
-  const currentQuadrant = task.eisenhower_quadrant && VALID_QUADRANT_IDS.has(task.eisenhower_quadrant)
-    ? task.eisenhower_quadrant
-    : null
+  const currentQuadrant = getEffectiveQuadrant(task)
   if (currentQuadrant === nextQuadrant) return null
   const nextPriority = getPriorityForQuadrant(nextQuadrant)
   return {
@@ -153,6 +157,9 @@ export function resolveMatrixDrop(task, targetId) {
     optimisticTask: {
       ...task,
       eisenhower_quadrant: nextQuadrant,
+      effective_eisenhower_quadrant: nextQuadrant,
+      promoted_for_today: false,
+      auto_promoted_at: null,
       ...(nextPriority ? { priority: nextPriority } : {}),
     },
   }

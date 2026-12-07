@@ -46,8 +46,8 @@ export function sortBoardTasks(tasks, sortMode) {
       if (right.due_at) return 1
       return 0
     }
-    const leftQuadrant = quadrantOrder[left.eisenhower_quadrant] ?? 4
-    const rightQuadrant = quadrantOrder[right.eisenhower_quadrant] ?? 4
+    const leftQuadrant = quadrantOrder[left.effective_eisenhower_quadrant ?? left.eisenhower_quadrant] ?? 4
+    const rightQuadrant = quadrantOrder[right.effective_eisenhower_quadrant ?? right.eisenhower_quadrant] ?? 4
     if (leftQuadrant !== rightQuadrant) return leftQuadrant - rightQuadrant
 
     const leftPriority = priorityOrder[left.priority] ?? 1

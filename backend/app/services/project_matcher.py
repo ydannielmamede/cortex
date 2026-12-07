@@ -224,6 +224,12 @@ def reconcile_project_hierarchy(
         if task.is_project:
             continue
 
+        if task.recurrence is not None:
+            task.project_name = None
+            task.directory_name = None
+            task.is_reminder = True
+            task.item_type = "reminder"
+
         if not task.project_name and task.directory_name:
             matching_projects = [
                 proj_name

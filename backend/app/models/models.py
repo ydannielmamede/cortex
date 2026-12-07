@@ -73,6 +73,7 @@ class Task(Base):
         nullable=True,
         default=None,
     )
+    q2_promote_days_before: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     estimated_minutes: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     status: Mapped[TaskStatus] = mapped_column(SQLEnum(TaskStatus), default=TaskStatus.TODO, nullable=False)
@@ -80,6 +81,7 @@ class Task(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     auto_rescheduled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    auto_promoted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     subtasks: Mapped[list["Subtask"]] = relationship(back_populates="task", cascade="all, delete-orphan")
     directories: Mapped[list["ProjectDirectory"]] = relationship(
         back_populates="project",

@@ -233,3 +233,139 @@ def test_quadrant_updates_priority_automatically_and_preserves_manual_override(c
     assert direct_q4["priority"] == "baixa"
 
 
+def test_q2_auto_promotion_by_deadline_custom_lead_time_and_anti_fight(client):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from backend.app.db.session import SessionLocal
+    from backend.app.services.eisenhower import promote_due_q2_tasks
+
+    tz = ZoneInfo("America/Belem")
+    # 1. Q2 padrão (1 dia antes): prazo 2026-12-11 -> promove em 2026-12-10
+    default_q2 = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Pagar conta de internet",
+            "eisenhower_quadrant": "Q2",
+            "due_at": "2026-12-11T00:00:00",
+        },
+    ).json()
+
+    # 2. Q2 com antecedência de 15 dias: prazo 2026-12-25 -> promove em 2026-12-10
+    exam_q2 = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Estudar para prova de BD",
+            "eisenhower_quadrant": "Q2",
+            "q2_promote_days_before": 15,
+            "due_at": "2026-12-25T00:00:00",
+        },
+    ).json()
+
+    # 3. Q2 manual (-1): nunca sobe sozinho
+    manual_q2 = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Revisão opcional",
+            "eisenhower_quadrant": "Q2",
+            "q2_promote_days_before": -1,
+            "due_at": "2026-12-10T00:00:00",
+        },
+    ).json()
+
+    # 4. Q3 perto do prazo: nunca sobe para Q1
+    q3_task = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Responder grupo",
+            "eisenhower_quadrant": "Q3",
+            "due_at": "2026-12-10T00:00:00",
+        },
+    ).json()
+
+    with SessionLocal() as db:
+        # Em 09/12, nenhum está na janela ainda
+        assert promote_due_q2_tasks(db, datetime(2026, 12, 9, 10, 0, tzinfo=tz)) == 0
+        # Em 10/12, default_q2 (1 dia antes) e exam_q2 (15 dias antes) sobem
+        assert promote_due_q2_tasks(db, datetime(2026, 12, 10, 10, 0, tzinfo=tz)) == 2
+
+    tasks = {item["id"]: item for item in client.get("/api/v1/tasks").json()}
+    assert tasks[default_q2["id"]]["eisenhower_quadrant"] == "Q1"
+    assert tasks[default_q2["id"]]["priority"] == "alta"
+    assert tasks[default_q2["id"]]["auto_promoted_at"] is not None
+
+    assert tasks[exam_q2["id"]]["eisenhower_quadrant"] == "Q1"
+    assert tasks[exam_q2["id"]]["priority"] == "alta"
+    assert tasks[exam_q2["id"]]["auto_promoted_at"] is not None
+
+    assert tasks[manual_q2["id"]]["eisenhower_quadrant"] == "Q2"
+    assert tasks[q3_task["id"]]["eisenhower_quadrant"] == "Q3"
+
+    # Anti-briga: devolver manualmente para Q2 fixa modo manual (-1) e não sobe de novo
+    demoted = client.patch(
+        f"/api/v1/tasks/{default_q2['id']}",
+        json={"eisenhower_quadrant": "Q2"},
+    ).json()
+    assert demoted["eisenhower_quadrant"] == "Q2"
+    assert demoted["priority"] == "média"
+    assert demoted["auto_promoted_at"] is None
+    assert demoted["q2_promote_days_before"] == -1
+
+    with SessionLocal() as db:
+        assert promote_due_q2_tasks(db, datetime(2026, 12, 10, 14, 0, tzinfo=tz)) == 0
+
+
+def test_recurring_q2_is_effective_q1_only_on_occurrence_days(client):
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+
+    from backend.app.db.session import SessionLocal
+    from backend.app.models.models import Task
+    from backend.app.services.eisenhower import attach_effective_quadrants, promote_due_q2_tasks
+
+    tz = ZoneInfo("America/Belem")
+    reminder = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Estudar Banco de Dados",
+            "eisenhower_quadrant": "Q2",
+            "due_at": "2026-12-08T00:00:00",
+        },
+    ).json()
+
+    # Terça (2) e Quinta (4) começando em 2026-12-08 (terça)
+    rule_res = client.post(
+        f"/api/v1/recurrence/tasks/{reminder['id']}/rules",
+        json={
+            "kind": "weekdays",
+            "interval": 1,
+            "weekdays": [2, 4],
+            "start_date": "2026-12-08",
+        },
+    )
+    assert rule_res.status_code == 200
+
+    with SessionLocal() as db:
+        # Recorrente NÃO é sobrescrito no banco pela promoção de tarefa única
+        assert promote_due_q2_tasks(db, datetime(2026, 12, 8, 9, 0, tzinfo=tz)) == 0
+        task = db.get(Task, reminder["id"])
+        assert task.eisenhower_quadrant.value == "Q2"
+
+        # Terça (08/12): ocorrência pendente -> effective Q1 + promoted_for_today
+        attach_effective_quadrants(db, [task], today=date(2026, 12, 8))
+        assert task.eisenhower_quadrant.value == "Q2"
+        assert task.effective_eisenhower_quadrant.value == "Q1"
+        assert task.promoted_for_today is True
+
+        # Quarta (09/12): sem ocorrência -> volta a Q2
+        attach_effective_quadrants(db, [task], today=date(2026, 12, 9))
+        assert task.effective_eisenhower_quadrant.value == "Q2"
+        assert task.promoted_for_today is False
+
+        # Quinta (10/12): ocorrência pendente -> effective Q1 novamente
+        attach_effective_quadrants(db, [task], today=date(2026, 12, 10))
+        assert task.effective_eisenhower_quadrant.value == "Q1"
+        assert task.promoted_for_today is True
+
+
+

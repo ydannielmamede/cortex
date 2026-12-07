@@ -8,7 +8,7 @@ import { localDateToday } from '../../utils/dates.js'
 import { ConfirmDialog } from '../ui/ConfirmDialog.jsx'
 import { SpinnerIcon } from '../ui/SpinnerIcon.jsx'
 import { ChoiceChips, ChoicePicker, EisenhowerPicker, SectionPicker, SuggestedMarker, TaskStatusPicker } from './Pickers.jsx'
-import { ESTIMATED_TIME_OPTIONS, PRIORITIES, REPEAT_MODE_OPTIONS, WEEKDAYS } from './constants.js'
+import { ESTIMATED_TIME_OPTIONS, PRIORITIES, Q2_PROMOTION_OPTIONS, REPEAT_MODE_OPTIONS, WEEKDAYS } from './constants.js'
 import { getCaptureConfirmedTaskId, getCategoryOptions, getDraftSuggestedFields, NEW_CATEGORY_ID, taskDraftToInitialTask } from './draft.js'
 
 export default function TaskEditor({
@@ -69,6 +69,10 @@ export default function TaskEditor({
   const [newCategoryColor, setNewCategoryColor] = useState(initialTask.new_category_color || '')
   const [priority, setPriority] = useState(initialTask.priority)
   const [eisenhowerQuadrant, setEisenhowerQuadrant] = useState(initialTask.eisenhower_quadrant || '')
+  const initialQ2PromoteValue = initialTask.q2_promote_days_before == null || initialTask.q2_promote_days_before === 1
+    ? 'default'
+    : String(initialTask.q2_promote_days_before)
+  const [q2PromoteDays, setQ2PromoteDays] = useState(initialQ2PromoteValue)
   const [dueDate, setDueDate] = useState(() => (
     initialTask.due_at?.slice(0, 10)
       || (isCreating && initialItemKind === 'reminder' && !draft ? localDateToday() : '')
@@ -268,6 +272,7 @@ export default function TaskEditor({
     || categoryId !== originalCategoryId
     || priority !== originalTask.priority
     || (!isProjectDraft && eisenhowerQuadrant !== (originalTask.eisenhower_quadrant || ''))
+    || (!isProjectDraft && q2PromoteDays !== initialQ2PromoteValue)
     || dueDate !== (originalTask.due_at?.slice(0, 10) || '')
     || (allDay ? '' : dueTime) !== normalizedInitialTime
     || Number(estimatedMinutes || 0) !== originalTask.estimated_minutes
@@ -348,7 +353,7 @@ export default function TaskEditor({
       setError('A categoria selecionada não foi encontrada.')
       return
     }
-    if (['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && !repeatWeekdays.length) {
+    if (isReminder && ['selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && !repeatWeekdays.length) {
       setError('Selecione pelo menos um dia da semana.')
       return
     }
@@ -372,6 +377,9 @@ export default function TaskEditor({
         ...(isReminder ? { category_id: resolvedCategoryId } : {}),
         priority,
         eisenhower_quadrant: isProjectDraft ? null : (eisenhowerQuadrant || null),
+        ...(isProjectDraft ? {} : {
+          q2_promote_days_before: q2PromoteDays === 'default' ? null : Number(q2PromoteDays),
+        }),
         due_at: !isProjectDraft && dueDate
           ? `${dueDate}T${!allDay && dueTime ? `${dueTime}:00` : '00:00:00'}`
           : null,
@@ -422,13 +430,13 @@ export default function TaskEditor({
         invalidDateExpression: draft?.invalidDateExpression || '',
         invalidDateWarning: draft?.invalidDateWarning || '',
         aiSuggestedFields: [...suggestedFields],
-        recurrence: {
+        recurrence: isReminder ? {
           mode: repeatMode,
           interval: repeatInterval,
           weekdays: repeatWeekdays,
           startDate: repeatStartDate,
           endDate: repeatEndDate,
-        },
+        } : null,
       }
       if (saveBehavior === 'return') {
         onReturn?.(returnedDraft)
@@ -497,9 +505,9 @@ export default function TaskEditor({
         }
         await saveTask(task.id, updatePayload)
       }
-      if (!isProjectDraft && repeatMode === 'none') {
+      if (!isProjectDraft && (!isReminder || repeatMode === 'none')) {
         if (recurrenceRule) await api(`/api/v1/recurrence/rules/${recurrenceRule.id}`, { method: 'DELETE' })
-      } else if (!isProjectDraft) {
+      } else if (!isProjectDraft && isReminder) {
         if (['weekdays', 'selected_weekdays', 'selected_weekdays_interval'].includes(repeatMode) && recurrencePayload().weekdays.length === 0) {
           throw new Error('Selecione pelo menos um dia da semana.')
         }
@@ -657,13 +665,20 @@ export default function TaskEditor({
         ]}
         onChange={(nextKind) => {
           setItemKind(nextKind)
+          markFieldEdited('category')
           setCategoryId('')
           setNewCategoryName('')
           setNewCategoryColor('')
           if (nextKind === 'reminder' && !dueDate) {
             setDueDate(localDateToday())
-          } else if (nextKind === 'task' && !selectedProjectId && activeProjects[0]) {
-            setSelectedProjectId(String(activeProjects[0].id))
+          } else if (nextKind === 'task') {
+            markFieldEdited('recurrence')
+            setRepeatMode('none')
+            setRecurrenceExpanded(false)
+            setRepeatWeekdays([])
+            if (!selectedProjectId && activeProjects[0]) {
+              setSelectedProjectId(String(activeProjects[0].id))
+            }
           }
         }}
       />}
@@ -788,6 +803,20 @@ export default function TaskEditor({
         suggestedFields={suggestedFields}
         onEdit={markFieldEdited}
       />}
+      {!isProjectDraft && eisenhowerQuadrant === 'Q2' && (isReminder && repeatMode !== 'none'
+        ? <p className="project-q2-promotion-note">
+          Recorrente em Q2: sobe automaticamente para Q1 nos dias de repetição.
+        </p>
+        : dueDate && <label className="project-q2-promotion-field">
+          <span>Subir para Q1 automaticamente</span>
+          <select
+            aria-label="Subir para Q1 automaticamente"
+            value={q2PromoteDays}
+            onChange={(event) => setQ2PromoteDays(event.target.value)}
+          >
+            {Q2_PROMOTION_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>)}
       {isProjectDraft && <label>Cor do projeto<input
         type="color"
         value={projectColor}

@@ -7,6 +7,7 @@ import { isTaskOverdue } from '../../deadlineActions.js'
 import { useTemporaryWillChange } from '../../motion.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
+import { getEffectiveQuadrant } from './eisenhower.js'
 
 export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
   const task = drag?.task
@@ -14,6 +15,7 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
   if (!task) return null
   const origin = getTaskOrigin(projects, task)
   const project = origin?.project || null
+  const effectiveQuadrant = getEffectiveQuadrant(task)
   const priority = PRIORITIES.find((item) => item.value === task.priority)
   const previewStyle = {
     '--category-color': task.is_reminder ? task.category?.color || '#64748b' : project?.project_color || '#64748b',
@@ -29,7 +31,7 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
         <span className="task-card-title-text">{task.title}</span>
       </h3>
       <span className="completed-task-badges">
-        {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} className="completed-task-quadrant" />}
+        {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} className="completed-task-quadrant" />}
         <TaskOriginBadge origin={origin} className="completed-task-project" />
       </span>
     </article>
@@ -37,7 +39,7 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
 
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = isTaskOverdue(task)
-  const isQ1Highlight = task.status !== 'Concluído' && task.eisenhower_quadrant === 'Q1'
+  const isQ1Highlight = task.status !== 'Concluído' && effectiveQuadrant === 'Q1'
   const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
 
   return <article
@@ -52,7 +54,7 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
     {task.is_reminder && <CategoryBadge category={task.category} />}
     {task.description && <p className="task-card-description">{task.description}</p>}
     <div className="task-card-meta">
-      {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} />}
+      {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
       <TaskOriginBadge origin={origin} />
       {dueDate && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
         {formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}{overdue ? ' · atrasada' : ''}

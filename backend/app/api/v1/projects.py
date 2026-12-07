@@ -126,6 +126,7 @@ def create_project_task(
         is_reminder=False,
         priority=effective_priority,
         eisenhower_quadrant=payload.eisenhower_quadrant,
+        q2_promote_days_before=payload.q2_promote_days_before,
         due_at=payload.due_at,
         estimated_minutes=payload.estimated_minutes,
         status=TaskStatus.TODO,

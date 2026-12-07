@@ -344,6 +344,30 @@ describe('editorDraftToCaptureTask', () => {
     expect(editorDraftToCaptureTask(urgentDraft, []).eisenhower_quadrant).toBe('Q1')
   })
 
+  it('drops recurrence when item is a project task instead of a reminder', () => {
+    const projects = [{ id: 7, title: 'Estudos', directories: [] }]
+    const draft = captureTaskToEditorDraft({
+      title: 'Estudar BD',
+      item_type: 'task',
+      is_project: false,
+      is_reminder: false,
+      project_name: 'Estudos',
+      priority: 'média',
+      status: 'A fazer',
+      recurrence: { frequency: 'weekly', interval: 1, weekdays: [2, 4] },
+    }, [], projects)
+
+    expect(draft.isReminder).toBe(false)
+    expect(draft.recurrence).toBeNull()
+
+    const payload = editorDraftToCaptureTask({
+      ...draft,
+      recurrence: { mode: 'selected_weekdays', interval: '1', weekdays: [2, 4] },
+    }, projects)
+    expect(payload.is_reminder).toBe(false)
+    expect(payload.recurrence).toBeNull()
+  })
+
   it('omits task-only properties for a project suggestion', () => {
     expect(editorDraftToCaptureTask({
       title: 'Projeto da casa',

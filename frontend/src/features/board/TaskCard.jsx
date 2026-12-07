@@ -11,6 +11,7 @@ import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { usePrefersReducedMotion } from '../../motion.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
+import { getEffectiveQuadrant } from './eisenhower.js'
 
 function TaskCardContent({
   task,
@@ -42,7 +43,8 @@ function TaskCardContent({
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = isTaskOverdue(task)
   const isOverdueCard = Boolean(overdue || overdueHighlight)
-  const isQ1Highlight = task.status !== 'Concluído' && task.eisenhower_quadrant === 'Q1'
+  const effectiveQuadrant = getEffectiveQuadrant(task)
+  const isQ1Highlight = task.status !== 'Concluído' && effectiveQuadrant === 'Q1'
   const origin = getTaskOrigin(projects, task)
   const project = origin?.project || null
   const taskPriority = PRIORITIES.find((priority) => priority.value === task.priority)
@@ -122,7 +124,7 @@ function TaskCardContent({
           <span className="task-card-title-text">{task.title}</span>
         </h3>
         <span className="completed-task-badges">
-          {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} className="completed-task-quadrant" />}
+          {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} className="completed-task-quadrant" />}
           <TaskOriginBadge origin={origin} className="completed-task-project" />
         </span>
       </>
@@ -166,7 +168,7 @@ function TaskCardContent({
             {task.is_reminder && <CategoryBadge category={task.category} />}
             {task.description && <p className="task-card-description">{task.description}</p>}
             <div className="task-card-meta">
-              {showQuadrant && <QuadrantBadge quadrant={task.eisenhower_quadrant} />}
+              {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
               <TaskOriginBadge origin={origin} />
               {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
               {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
@@ -175,6 +177,8 @@ function TaskCardContent({
             </div>
           </>}
         {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
+        {!compact && task.auto_promoted_at && <p className="promoted-badge">Promovida de Q2 pelo prazo</p>}
+        {!compact && !task.auto_promoted_at && task.promoted_for_today && <p className="promoted-badge">Q1 hoje · recorrente de Q2</p>}
       </>}
     {error && <p className="error" role="alert">{error}</p>}
   </article>

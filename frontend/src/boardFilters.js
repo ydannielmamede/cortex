@@ -29,7 +29,7 @@ export function isBoardTaskVisible(task, {
   if (task.status === 'Concluído') return isCompletedTaskVisible(task, 'relevant', today)
   if (!isFilteredBoard) return true
   if (task.status === 'Em andamento') return true
-  if (task.eisenhower_quadrant === 'Q1') return true
+  if ((task.effective_eisenhower_quadrant ?? task.eisenhower_quadrant) === 'Q1') return true
   if (task.status === 'A fazer' && newlyCreatedBoardTaskIds?.has(task.id)) return true
   if (!task.due_at) return false
   const dueDate = task.due_at.slice(0, 10)

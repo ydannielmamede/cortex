@@ -968,3 +968,138 @@ def test_occurrence_list_skips_rows_with_missing_recurrence_rule():
             db.commit()
         finally:
             db.close()
+
+
+def test_capture_preview_and_confirm_recurring_study_with_existing_project(monkeypatch):
+    from backend.app.services import ai_capture
+
+    headers = {"Authorization": f"Bearer {PASSWORD}"}
+    project_title = f"Aprender Python {uuid4().hex[:6]}"
+    project = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"title": project_title},
+    ).json()
+    client.post(
+        f"/api/v1/projects/{project['id']}/directories",
+        headers=headers,
+        json={"name": "django"},
+    )
+
+    response_body = {
+        "choices": [{
+            "message": {
+                "content": (
+                    '{"tasks":[{'
+                    '"title":"Estudar Python Django",'
+                    '"description":"Estudar Python Django toda segunda, quarta e sexta",'
+                    '"category":"Estudos",'
+                    '"item_type":"task",'
+                    f'"project_name":"{project_title}",'
+                    '"directory_name":"django",'
+                    '"priority":"média",'
+                    '"eisenhower_quadrant":null,'
+                    '"date_reference":{"expression":null,"type":"none"},'
+                    '"recurrence":{"frequency":"weekly","interval":1,"weekdays":[2,4]}'
+                    '}]}'
+                )
+            },
+            "finish_reason": "stop",
+        }]
+    }
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return response_body
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, *, headers, json):
+            return FakeResponse()
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+
+    created_task_id = None
+    try:
+        preview_response = client.post(
+            "/api/v1/capture/preview",
+            headers=headers,
+            json={"text": "estudar python djando toda segunda quarta e sexta"},
+        )
+        assert preview_response.status_code == 200
+        preview = preview_response.json()
+        assert len(preview["tasks"]) == 1
+        item = preview["tasks"][0]
+        assert item["item_type"] == "reminder"
+        assert item["is_reminder"] is True
+        assert item["is_project"] is False
+        assert item["project_name"] is None
+        assert item["directory_name"] is None
+        assert item["eisenhower_quadrant"] is None
+        assert item["recurrence"]["frequency"] == "weekly"
+        assert item["recurrence"]["weekdays"] == [1, 3, 5]
+
+        confirm_response = client.post(
+            "/api/v1/capture/confirm",
+            headers=headers,
+            json=preview,
+        )
+        assert confirm_response.status_code == 200
+        confirm = confirm_response.json()
+        assert confirm["saved"] == 1
+        assert confirm["tasks"][0]["saved"] is True
+        created_task_id = confirm["tasks"][0]["id"]
+
+        tasks_list = client.get("/api/v1/tasks", headers=headers).json()
+        saved_task = next(t for t in tasks_list if t["id"] == created_task_id)
+        assert saved_task["is_reminder"] is True
+        assert saved_task["parent_task_id"] is None
+        assert saved_task["directory_id"] is None
+        assert saved_task["eisenhower_quadrant"] is None
+
+        rule_response = client.get(
+            f"/api/v1/recurrence/tasks/{created_task_id}/rule",
+            headers=headers,
+        )
+        assert rule_response.status_code == 200
+        saved_rule = rule_response.json()
+        assert saved_rule["kind"] == "weekly"
+        assert saved_rule["weekdays"] == [1, 3, 5]
+
+        start_date = date.fromisoformat(saved_rule["start_date"])
+        end_date = start_date + timedelta(days=13)
+        occurrences = client.get(
+            "/api/v1/recurrence/occurrences",
+            headers=headers,
+            params={"start": start_date.isoformat(), "end": end_date.isoformat()},
+        ).json()
+        study_occurrences = [
+            occ for occ in occurrences if occ["task_id"] == created_task_id
+        ]
+        assert len(study_occurrences) == 6
+        assert all(
+            date.fromisoformat(occ["occurrence_date"]).isoweekday() in {1, 3, 5}
+            for occ in study_occurrences
+        )
+        assert all(occ["time"] is None for occ in study_occurrences)
+
+        refreshed_project = next(
+            p for p in client.get("/api/v1/projects", headers=headers).json()
+            if p["id"] == project["id"]
+        )
+        assert refreshed_project["tasks"] == []
+        assert refreshed_project["directories"][0]["tasks"] == []
+    finally:
+        if created_task_id:
+            client.delete(f"/api/v1/tasks/{created_task_id}", headers=headers)
+        client.delete(f"/api/v1/tasks/{project['id']}", headers=headers)

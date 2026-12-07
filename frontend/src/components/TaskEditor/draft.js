@@ -61,7 +61,7 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
   const dueDate = draft.dueDate ?? initialValues.dueDate ?? dueAt?.slice(0, 10) ?? ''
   const parsedDueTime = dueAt?.length > 15 ? dueAt.slice(11, 16) : ''
   const dueTime = draft.dueTime ?? initialValues.dueTime ?? (parsedDueTime === '00:00' ? '' : parsedDueTime)
-  const recurrence = draft.recurrence || null
+  const recurrence = isReminder ? (draft.recurrence || null) : null
   const existingCategory = categoryObject?.id
     ? categories.find((category) => category.id === categoryObject.id)
     : categoryName
@@ -146,7 +146,7 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   const dueDate = dueAt ? String(dueAt).slice(0, 10) : ''
   const parsedDueTime = dueAt && String(dueAt).length > 15 ? String(dueAt).slice(11, 16) : ''
   const dueTime = parsedDueTime === '00:00' ? '' : parsedDueTime
-  const recurrence = task.recurrence || null
+  const recurrence = isReminder ? (task.recurrence || null) : null
   const recurrenceFrequency = recurrence?.frequency || ''
   const recurrenceMode = recurrenceFrequency === 'weekly'
     ? Number(recurrence.interval || 1) > 1 ? 'selected_weekdays_interval' : 'selected_weekdays'
@@ -248,7 +248,7 @@ export function editorDraftToCaptureTask(draft, projects = []) {
       : repeatMode === 'monthly_interval' ? 'monthly'
         : repeatMode === 'every_n_days' ? 'every_n_days'
           : repeatMode
-  const recurrence = !isProject && recurrenceFrequency !== 'none'
+  const recurrence = isReminder && recurrenceFrequency !== 'none'
     ? {
       frequency: recurrenceFrequency,
       interval: Number(repeat.interval || 1),

@@ -53,6 +53,11 @@ describe('isBoardTaskVisible', () => {
     )).toBe(true)
 
     expect(isBoardTaskVisible(
+      { id: 10, status: 'A fazer', due_at: null, eisenhower_quadrant: 'Q2', effective_eisenhower_quadrant: 'Q1' },
+      baseContext,
+    )).toBe(true)
+
+    expect(isBoardTaskVisible(
       { id: 2, status: 'A fazer', due_at: null, eisenhower_quadrant: 'Q2' },
       baseContext,
     )).toBe(false)

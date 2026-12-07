@@ -29,8 +29,14 @@ class UnreadableAIResponseError(AICaptureError):
 
 
 _WEEKDAY_CONTEXT = re.compile(
-    r"\b(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)"
-    r"(?:-feira)?\b",
+    r"\b(segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)"
+    r"(?:s|-feiras?|s-feiras?)?\b",
+    re.IGNORECASE,
+)
+_RECURRING_WEEKDAY_CUE = re.compile(
+    r"\btod[ao]s?(?:\s+[ao]s)?\s+"
+    r"(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)"
+    r"(?:s|-feiras?|s-feiras?)?\b",
     re.IGNORECASE,
 )
 _WEEKDAY_NUMBERS = {
@@ -294,6 +300,11 @@ def _normalize_task(value) -> TaskPreview:
         is_reminder = False
         project_name = None
         directory_name = None
+    elif recurrence is not None:
+        item_type = "reminder"
+        is_reminder = True
+        project_name = None
+        directory_name = None
     elif project_name or directory_name or raw_item_type == "task":
         item_type = "task"
         is_reminder = False
@@ -335,7 +346,7 @@ def _normalize_task(value) -> TaskPreview:
 
 def _reconcile_source_context(tasks: list[TaskPreview], source_text: str) -> None:
     source_segments = re.split(
-        r"(?<=[.!?])\s+|[\n;]+|,\s*(?!\s*(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)\b)",
+        r"(?<=[.!?])\s+|[\n;]+|,\s*(?!\s*(?:segunda|terça|terca|quarta|quinta|sexta|sábado|sabado|domingo)(?:s|-feiras?|s-feiras?)?\b)",
         source_text,
         flags=re.IGNORECASE,
     )
@@ -350,14 +361,25 @@ def _reconcile_source_context(tasks: list[TaskPreview], source_text: str) -> Non
             if len(task_terms & segment_terms) < 2:
                 continue
             source_weekdays = sorted({
-                _WEEKDAY_NUMBERS[match.group().casefold().removesuffix("-feira")]
+                _WEEKDAY_NUMBERS[match.group(1).casefold()]
                 for match in weekday_matches
             })
             if task.recurrence and source_weekdays:
                 task.recurrence.frequency = "weekly"
                 task.recurrence.weekdays = source_weekdays
+            elif task.recurrence is None and source_weekdays and _RECURRING_WEEKDAY_CUE.search(segment):
+                task.recurrence = RecurrencePreview(
+                    frequency="weekly",
+                    interval=1,
+                    weekdays=source_weekdays,
+                )
+                task.is_project = False
+                task.is_reminder = True
+                task.item_type = "reminder"
+                task.project_name = None
+                task.directory_name = None
             task_weekdays = {
-                _WEEKDAY_NUMBERS[match.group().casefold().removesuffix("-feira")]
+                _WEEKDAY_NUMBERS[match.group(1).casefold()]
                 for match in _WEEKDAY_CONTEXT.finditer(task_text)
             }
             if source_weekdays and task_weekdays != set(source_weekdays):
@@ -511,6 +533,9 @@ async def capture_tasks(text: str, categories: list[str], projects: list[dict] |
         "\"interval\": inteiro, \"weekdays\": dias ISO 1=segunda a 7=domingo, "
         "\"day_of_month\": inteiro 1-31 ou null, \"end_date\": data ISO ou null}. "
         "Use recurrence para toda repetição explícita, sem gerar tarefas duplicadas por ocorrência. "
+        "Toda ação com recurrence preenchida deve ser classificada como item_type='reminder' "
+        "(com is_project=false, project_name=null e directory_name=null), mesmo quando o assunto "
+        "citar um projeto ou tópico existente, pois apenas lembretes suportam recorrência. "
         "Se o texto pedir tarefas dentro de um projeto/diretório ou se uma ação sem data/hora "
         "explícita tiver relação temática clara com um projeto existente (usando name, description, "
         "directories e sample_tasks como pistas, mesmo sem citar a palavra 'projeto' — por exemplo, "

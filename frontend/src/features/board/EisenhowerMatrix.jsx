@@ -21,6 +21,7 @@ import {
   EISENHOWER_INBOX_ID,
   EISENHOWER_QUADRANTS,
   filterMatrixTasks,
+  getEffectiveQuadrant,
   getMatrixDropId,
   groupMatrixTasks,
   resolveMatrixDrop,
@@ -163,7 +164,7 @@ export function EisenhowerMatrix({
       setActiveDraggedTask({
         task: draggedTask,
         rect: event.active.rect.current.initial,
-        sourceZoneId: getMatrixDropId(draggedTask.eisenhower_quadrant),
+        sourceZoneId: getMatrixDropId(getEffectiveQuadrant(draggedTask)),
       })
     }}
     onDragEnd={handleDragEnd}

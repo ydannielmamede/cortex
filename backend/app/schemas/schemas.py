@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.app.models.models import EisenhowerQuadrant, TaskPriority, TaskStatus
 
@@ -46,6 +46,7 @@ class TaskCreate(BaseModel):
     directory_id: int | None = None
     priority: TaskPriority = TaskPriority.MEDIUM
     eisenhower_quadrant: EisenhowerQuadrant | None = None
+    q2_promote_days_before: int | None = Field(default=None, ge=-1, le=90)
     due_at: datetime | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
     status: TaskStatus = TaskStatus.TODO
@@ -79,6 +80,7 @@ class TaskUpdate(BaseModel):
     directory_id: int | None = None
     priority: TaskPriority | None = None
     eisenhower_quadrant: EisenhowerQuadrant | None = None
+    q2_promote_days_before: int | None = Field(default=None, ge=-1, le=90)
     due_at: datetime | None = None
     estimated_minutes: int | None = Field(default=None, ge=0, le=10080)
     status: TaskStatus | None = None
@@ -118,6 +120,7 @@ class TaskOut(BaseModel):
     directory_id: int | None = None
     priority: TaskPriority
     eisenhower_quadrant: EisenhowerQuadrant | None = None
+    q2_promote_days_before: int | None = None
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus
@@ -125,7 +128,16 @@ class TaskOut(BaseModel):
     created_at: datetime
     completed_at: datetime | None
     auto_rescheduled_at: datetime | None = None
+    auto_promoted_at: datetime | None = None
+    effective_eisenhower_quadrant: EisenhowerQuadrant | None = None
+    promoted_for_today: bool = False
     subtasks: list[SubtaskOut] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def sync_effective_quadrant(self):
+        if self.effective_eisenhower_quadrant is None:
+            self.effective_eisenhower_quadrant = self.eisenhower_quadrant
+        return self
 
 
 class ProjectCreate(BaseModel):
@@ -153,6 +165,7 @@ class ProjectTaskCreate(BaseModel):
     description: str | None = None
     priority: TaskPriority = TaskPriority.MEDIUM
     eisenhower_quadrant: EisenhowerQuadrant | None = None
+    q2_promote_days_before: int | None = Field(default=None, ge=-1, le=90)
     due_at: datetime | None = None
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
 
@@ -174,6 +187,8 @@ class ProjectTaskOut(BaseModel):
     is_reminder: bool = False
     priority: TaskPriority
     eisenhower_quadrant: EisenhowerQuadrant | None = None
+    q2_promote_days_before: int | None = None
+    auto_promoted_at: datetime | None = None
     due_at: datetime | None
     estimated_minutes: int
     status: TaskStatus

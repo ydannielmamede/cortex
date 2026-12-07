@@ -89,6 +89,12 @@ class TaskPreview(BaseModel):
             self.project_name = None
             self.directory_name = None
             self.eisenhower_quadrant = None
+        elif self.recurrence is not None:
+            self.is_project = False
+            self.is_reminder = True
+            self.item_type = "reminder"
+            self.project_name = None
+            self.directory_name = None
         elif self.project_name or self.directory_name or self.item_type == "task":
             self.is_project = False
             self.is_reminder = False

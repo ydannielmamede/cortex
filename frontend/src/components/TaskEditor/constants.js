@@ -54,6 +54,16 @@ export const EISENHOWER_OPTIONS = [
   },
 ]
 
+export const Q2_PROMOTION_OPTIONS = [
+  { value: 'default', label: '1 dia antes (padrão)' },
+  { value: '0', label: 'No dia do prazo' },
+  { value: '3', label: '3 dias antes' },
+  { value: '7', label: '7 dias antes' },
+  { value: '15', label: '15 dias antes' },
+  { value: '30', label: '30 dias antes' },
+  { value: '-1', label: 'Apenas manualmente' },
+]
+
 export const ESTIMATED_TIME_OPTIONS = [
   { value: '15', label: '15 min' },
   { value: '30', label: '30 min' },

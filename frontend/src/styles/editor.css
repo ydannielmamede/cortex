@@ -273,6 +273,27 @@
   white-space: nowrap;
 }
 .eisenhower-picker-option.active small { color: color-mix(in srgb, var(--accent-text) 78%, var(--text-muted)); }
+.project-q2-promotion-field {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  background: var(--bg-subtle);
+  font-size: 13px;
+  font-weight: 600;
+}
+.project-q2-promotion-note {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.4;
+}
 
 .task-status-segmented {
   display: grid;

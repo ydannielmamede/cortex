@@ -16,6 +16,7 @@ from backend.app.schemas.capture import (
     TaskPreview,
 )
 from backend.app.services.capture_dates import resolve_task_dates
+from backend.app.services.eisenhower import priority_for_quadrant
 from backend.app.services.project_matcher import reconcile_project_hierarchy
 
 
@@ -304,6 +305,11 @@ def _normalize_task(value) -> TaskPreview:
         description = ""
     description = _clean_description(description, title)
 
+    effective_quadrant = None if is_project else eisenhower_quadrant
+    mapped_priority = priority_for_quadrant(effective_quadrant)
+    if mapped_priority is not None:
+        priority = mapped_priority.value
+
     return TaskPreview.model_validate({
         "title": title,
         "description": description,
@@ -316,7 +322,7 @@ def _normalize_task(value) -> TaskPreview:
         "project_name": project_name,
         "directory_name": directory_name,
         "priority": priority,
-        "eisenhower_quadrant": None if is_project else eisenhower_quadrant,
+        "eisenhower_quadrant": effective_quadrant,
         "due_at": None,
         "date_reference": {"expression": expression, "type": reference_type},
         "invalid_date": invalid_date,

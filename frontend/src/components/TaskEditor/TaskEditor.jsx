@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
 import { Check, ChevronDown, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { getPriorityForQuadrant } from '../../features/board/eisenhower.js'
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { localDateToday } from '../../utils/dates.js'
@@ -716,7 +717,14 @@ export default function TaskEditor({
       />
       {!isProjectDraft && <EisenhowerPicker
         value={eisenhowerQuadrant}
-        onChange={setEisenhowerQuadrant}
+        onChange={(nextQuadrant) => {
+          setEisenhowerQuadrant(nextQuadrant)
+          const mappedPriority = getPriorityForQuadrant(nextQuadrant)
+          if (mappedPriority) {
+            markFieldEdited('priority')
+            setPriority(mappedPriority)
+          }
+        }}
         suggestedFields={suggestedFields}
         onEdit={markFieldEdited}
       />}

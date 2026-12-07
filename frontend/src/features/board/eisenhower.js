@@ -53,6 +53,17 @@ const VALID_QUADRANT_IDS = new Set(EISENHOWER_QUADRANTS.map((quadrant) => quadra
 
 const PRIORITY_RANK = { alta: 0, média: 1, baixa: 2 }
 
+export const QUADRANT_PRIORITY_MAP = {
+  Q1: 'alta',
+  Q2: 'média',
+  Q3: 'média',
+  Q4: 'baixa',
+}
+
+export function getPriorityForQuadrant(quadrant) {
+  return QUADRANT_PRIORITY_MAP[quadrant] ?? null
+}
+
 export function getMatrixDropId(quadrant) {
   return `matrix:${quadrant && VALID_QUADRANT_IDS.has(quadrant) ? quadrant : EISENHOWER_INBOX_ID}`
 }
@@ -136,11 +147,13 @@ export function resolveMatrixDrop(task, targetId) {
     ? task.eisenhower_quadrant
     : null
   if (currentQuadrant === nextQuadrant) return null
+  const nextPriority = getPriorityForQuadrant(nextQuadrant)
   return {
     nextQuadrant,
     optimisticTask: {
       ...task,
       eisenhower_quadrant: nextQuadrant,
+      ...(nextPriority ? { priority: nextPriority } : {}),
     },
   }
 }

@@ -13,6 +13,7 @@ from backend.app.models.models import (
 )
 from backend.app.schemas.capture import CapturePreviewOut
 from backend.app.schemas.recurrence import RecurrenceRuleIn
+from backend.app.services.eisenhower import priority_for_quadrant
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.project_matcher import (
     match_directory_name,
@@ -180,18 +181,20 @@ def confirm_capture_preview(db: Session, payload: CapturePreviewOut) -> dict:
                 effective_due_at = preview.due_at
                 if is_reminder and effective_due_at is None:
                     effective_due_at = today_start
+                resolved_quadrant = (
+                    EisenhowerQuadrant(preview.eisenhower_quadrant)
+                    if preview.eisenhower_quadrant
+                    else None
+                )
+                effective_priority = priority_for_quadrant(resolved_quadrant) or TaskPriority(preview.priority)
                 task = Task(
                     title=preview.title,
                     description=_description_for(preview),
                     category_id=category.id if category else None,
                     is_project=False,
                     is_reminder=is_reminder,
-                    priority=TaskPriority(preview.priority),
-                    eisenhower_quadrant=(
-                        EisenhowerQuadrant(preview.eisenhower_quadrant)
-                        if preview.eisenhower_quadrant
-                        else None
-                    ),
+                    priority=effective_priority,
+                    eisenhower_quadrant=resolved_quadrant,
                     due_at=effective_due_at,
                     estimated_minutes=preview.estimated_minutes,
                     status=TaskStatus(preview.status),

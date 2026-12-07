@@ -12,6 +12,7 @@ from backend.app.schemas.schemas import (
     ProjectTaskCreate,
     ProjectTaskMove,
 )
+from backend.app.services.eisenhower import priority_for_quadrant
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_ordering import append_task_to_column
 
@@ -117,12 +118,13 @@ def create_project_task(
     db: Session,
     directory: ProjectDirectory | None = None,
 ):
+    effective_priority = priority_for_quadrant(payload.eisenhower_quadrant) or payload.priority
     task = Task(
         title=payload.title,
         description=payload.description,
         is_project=False,
         is_reminder=False,
-        priority=payload.priority,
+        priority=effective_priority,
         eisenhower_quadrant=payload.eisenhower_quadrant,
         due_at=payload.due_at,
         estimated_minutes=payload.estimated_minutes,

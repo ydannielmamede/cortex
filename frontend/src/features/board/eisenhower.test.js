@@ -3,6 +3,7 @@ import {
   EISENHOWER_INBOX_ID,
   filterMatrixTasks,
   getMatrixDropId,
+  getPriorityForQuadrant,
   getQuadrantMeta,
   groupMatrixTasks,
   parseMatrixDropId,
@@ -76,5 +77,23 @@ describe('eisenhower matrix helpers', () => {
     expect(back?.nextQuadrant).toBeNull()
     tasks = tasks.map((item) => (item.id === 3 ? back.optimisticTask : item))
     expect(groupMatrixTasks(tasks).inbox.some((item) => item.id === 3)).toBe(true)
+  })
+
+  it('mapeia e atualiza a prioridade automaticamente de acordo com o quadrante', () => {
+    expect(getPriorityForQuadrant('Q1')).toBe('alta')
+    expect(getPriorityForQuadrant('Q2')).toBe('média')
+    expect(getPriorityForQuadrant('Q3')).toBe('média')
+    expect(getPriorityForQuadrant('Q4')).toBe('baixa')
+    expect(getPriorityForQuadrant(null)).toBeNull()
+
+    const inboxTask = { ...sampleTasks[2], priority: 'média', eisenhower_quadrant: null }
+    const movedQ1 = resolveMatrixDrop(inboxTask, getMatrixDropId('Q1'))
+    expect(movedQ1?.optimisticTask.priority).toBe('alta')
+
+    const movedQ4 = resolveMatrixDrop(movedQ1.optimisticTask, getMatrixDropId('Q4'))
+    expect(movedQ4?.optimisticTask.priority).toBe('baixa')
+
+    const backToInbox = resolveMatrixDrop(movedQ4.optimisticTask, getMatrixDropId(EISENHOWER_INBOX_ID))
+    expect(backToInbox?.optimisticTask.priority).toBe('baixa')
   })
 })

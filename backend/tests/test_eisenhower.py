@@ -184,3 +184,52 @@ def test_move_inbox_items_of_all_kinds_across_quadrants_preserving_links(client)
     assert updated_tasks[dir_task_id]["directory_id"] == directory_id
     assert updated_tasks[dir_task_id]["is_reminder"] is False
 
+
+def test_quadrant_updates_priority_automatically_and_preserves_manual_override(client):
+    created = client.post(
+        "/api/v1/tasks",
+        json={"title": "Definir prioridade pela matriz", "due_at": "2026-12-08T11:00:00"},
+    ).json()
+    task_id = created["id"]
+    assert created["eisenhower_quadrant"] is None
+    assert created["priority"] == "média"
+
+    q1 = client.patch(f"/api/v1/tasks/{task_id}", json={"eisenhower_quadrant": "Q1"}).json()
+    assert q1["priority"] == "alta"
+
+    q2 = client.patch(f"/api/v1/tasks/{task_id}", json={"eisenhower_quadrant": "Q2"}).json()
+    assert q2["priority"] == "média"
+
+    q4 = client.patch(f"/api/v1/tasks/{task_id}", json={"eisenhower_quadrant": "Q4"}).json()
+    assert q4["priority"] == "baixa"
+
+    q3 = client.patch(f"/api/v1/tasks/{task_id}", json={"eisenhower_quadrant": "Q3"}).json()
+    assert q3["priority"] == "média"
+
+    # Editar prioridade manualmente sem mudar o quadrante mantém o ajuste manual
+    manual = client.patch(
+        f"/api/v1/tasks/{task_id}",
+        json={"eisenhower_quadrant": "Q3", "priority": "alta"},
+    ).json()
+    assert manual["eisenhower_quadrant"] == "Q3"
+    assert manual["priority"] == "alta"
+
+    # Voltar para a Caixa de entrada preserva a prioridade atual
+    inbox = client.patch(f"/api/v1/tasks/{task_id}", json={"eisenhower_quadrant": None}).json()
+    assert inbox["eisenhower_quadrant"] is None
+    assert inbox["priority"] == "alta"
+
+    # Criar diretamente com quadrante já sincroniza a prioridade
+    direct_q4 = client.post(
+        "/api/v1/tasks",
+        json={
+            "title": "Tarefa direto no Q4",
+            "due_at": "2026-12-08T12:00:00",
+            "priority": "alta",
+            "eisenhower_quadrant": "Q4",
+        },
+    ).json()
+    assert direct_q4["eisenhower_quadrant"] == "Q4"
+    assert direct_q4["priority"] == "baixa"
+
+

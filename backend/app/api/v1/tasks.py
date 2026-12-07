@@ -6,6 +6,7 @@ from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import Category, ProjectDirectory, Subtask, Task, TaskStatus
 from backend.app.schemas.schemas import DaySummaryOut, TaskCreate, TaskMove, TaskOut, TaskUpdate
+from backend.app.services.eisenhower import priority_for_quadrant
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_ordering import append_task_to_column, move_task
 from backend.app.services.task_scheduling import (
@@ -106,6 +107,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
     if is_reminder and effective_due_at is None:
         effective_due_at = local_now().replace(hour=0, minute=0, second=0, microsecond=0)
 
+    effective_priority = priority_for_quadrant(payload.eisenhower_quadrant) or payload.priority
     task = Task(
         title=payload.title,
         description=payload.description,
@@ -114,7 +116,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
         is_reminder=is_reminder,
         parent_task_id=parent_task_id,
         directory_id=directory_id,
-        priority=payload.priority,
+        priority=effective_priority,
         eisenhower_quadrant=payload.eisenhower_quadrant,
         due_at=effective_due_at,
         estimated_minutes=payload.estimated_minutes,
@@ -241,6 +243,14 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
 
     if "due_at" in changes:
         task.auto_rescheduled_at = None
+    if (
+        not task.is_project
+        and "eisenhower_quadrant" in changes
+        and changes["eisenhower_quadrant"] != task.eisenhower_quadrant
+    ):
+        mapped_priority = priority_for_quadrant(changes["eisenhower_quadrant"])
+        if mapped_priority is not None:
+            changes["priority"] = mapped_priority
     for field, value in changes.items():
         setattr(task, field, value)
 

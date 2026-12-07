@@ -17,3 +17,22 @@ export function isCompletedTaskVisible(task, scope, today) {
   const firstWeekDate = format(addDays(new Date(`${today}T12:00:00`), -6), 'yyyy-MM-dd')
   return completedDate >= firstWeekDate
 }
+
+export function isBoardTaskVisible(task, {
+  scope = 'relevant',
+  isFilteredBoard = true,
+  today,
+  weekStart,
+  weekEnd,
+  newlyCreatedBoardTaskIds = null,
+}) {
+  if (task.status === 'Concluído') return isCompletedTaskVisible(task, 'relevant', today)
+  if (!isFilteredBoard) return true
+  if (task.status === 'Em andamento') return true
+  if (task.eisenhower_quadrant === 'Q1') return true
+  if (task.status === 'A fazer' && newlyCreatedBoardTaskIds?.has(task.id)) return true
+  if (!task.due_at) return false
+  const dueDate = task.due_at.slice(0, 10)
+  if (scope === 'week') return dueDate <= today || (dueDate >= weekStart && dueDate <= weekEnd)
+  return dueDate <= today
+}

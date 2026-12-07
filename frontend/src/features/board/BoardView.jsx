@@ -13,7 +13,7 @@ import {
   resolveBoardDrop,
   sortBoardTasks,
 } from '../../boardDropActions.js'
-import { isCompletedTaskVisible } from '../../boardFilters.js'
+import { isBoardTaskVisible } from '../../boardFilters.js'
 import { isCompletedTaskBeforeToday } from '../../completedHistory.js'
 import { STATUSES } from '../../components/TaskEditor/constants.js'
 import { IconText } from '../../components/ui/IconText.jsx'
@@ -23,6 +23,7 @@ import { findProjectForTask } from '../../utils/projects.js'
 import { Column } from './Column.jsx'
 import { CompletedHistoryDrawer } from './CompletedHistoryDrawer.jsx'
 import { EisenhowerMatrix } from './EisenhowerMatrix.jsx'
+import { filterMatrixTasks } from './eisenhower.js'
 import { TaskCard } from './TaskCard.jsx'
 import { TaskDragPreview } from './TaskDragPreview.jsx'
 
@@ -93,16 +94,19 @@ export function BoardView({
     ? tasks.filter((task) => selectedProjectTaskIds.has(task.id))
     : tasks.filter((task) => !task.is_project && !task.is_reminder)
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
+  const matrixInboxCount = filterMatrixTasks(tasks, { typeFilter: 'all', selectedProjectTaskIds })
+    .filter((task) => !task.eisenhower_quadrant)
+    .length
 
   function isTaskVisible(task) {
-    if (task.status === 'Concluído') return isCompletedTaskVisible(task, 'relevant', today)
-    if (!isFilteredBoard) return true
-    if (task.status === 'Em andamento') return true
-    if (task.status === 'A fazer' && newlyCreatedBoardTaskIds.has(task.id)) return true
-    if (!task.due_at) return false
-    const dueDate = task.due_at.slice(0, 10)
-    if (boardScope === 'week') return dueDate <= today || (dueDate >= weekStart && dueDate <= weekEnd)
-    return dueDate <= today
+    return isBoardTaskVisible(task, {
+      scope: boardScope,
+      isFilteredBoard,
+      today,
+      weekStart,
+      weekEnd,
+      newlyCreatedBoardTaskIds,
+    })
   }
 
   const statusColumns = STATUSES.map((status) => {
@@ -259,22 +263,32 @@ export function BoardView({
                 key={option.value}
                 type="button"
                 aria-pressed={boardViewMode === option.value}
+                aria-label={option.value === 'matrix' && matrixInboxCount > 0
+                  ? `Matriz (${matrixInboxCount} ${matrixInboxCount === 1 ? 'item' : 'itens'} na Caixa de entrada)`
+                  : undefined}
+                title={option.value === 'matrix' && matrixInboxCount > 0
+                  ? `${matrixInboxCount} ${matrixInboxCount === 1 ? 'item aguardando' : 'itens aguardando'} na Caixa de entrada`
+                  : undefined}
                 className={boardViewMode === option.value ? 'active' : ''}
                 onClick={() => setBoardViewMode(option.value)}
-              >{option.label}</button>)}
+              >
+                <span>{option.label}</span>
+                {option.value === 'matrix' && matrixInboxCount > 0 && <span className="board-view-badge" aria-hidden="true">{matrixInboxCount}</span>}
+              </button>)}
             </div>
           </div>
           {boardViewMode === 'kanban'
             ? <div className="board-scope-control">
               <span className="board-filter-label">Mostrar</span>
-              <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas por prazo">
+              <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas no Kanban">
                 {[
-                  { value: 'relevant', label: 'Hoje e atrasadas' },
-                  { value: 'week', label: 'Semana' },
-                  { value: 'all', label: 'Tudo' },
+                  { value: 'relevant', label: 'Foco', title: 'Em andamento, Q1 e prazos de hoje ou atrasados' },
+                  { value: 'week', label: 'Semana', title: 'Em andamento, Q1 e prazos da semana' },
+                  { value: 'all', label: 'Tudo', title: 'Todas as tarefas de projeto' },
                 ].map((option) => <button
                   key={option.value}
                   type="button"
+                  title={option.title}
                   aria-pressed={boardScope === option.value}
                   className={boardScope === option.value ? 'active' : ''}
                   onClick={() => setBoardScope(option.value)}
@@ -301,18 +315,16 @@ export function BoardView({
             <option value="">Todos os projetos</option>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
           </select></label>
-          {boardViewMode === 'kanban' && <>
-            <label className="board-order-filter">Ordenar<select
-              aria-label="Ordenar tarefas do Quadro"
-              value={boardSortMode}
-              onChange={(event) => setBoardSortMode(event.target.value)}
-            >
-              <option value="priority">Prioridade (Q1–Q4)</option>
-              <option value="deadline">Prazo</option>
-              <option value="manual">Manual</option>
-            </select></label>
-            {boardSortMode !== 'manual' && <small className="board-order-hint">mude para Manual para reordenar</small>}
-          </>}
+          {boardViewMode === 'kanban' && <label className="board-order-filter">Ordenar<select
+            aria-label="Ordenar tarefas do Quadro"
+            title="Mude para Manual para reordenar cards dentro da mesma coluna"
+            value={boardSortMode}
+            onChange={(event) => setBoardSortMode(event.target.value)}
+          >
+            <option value="priority">Prioridade (Q1–Q4)</option>
+            <option value="deadline">Prazo</option>
+            <option value="manual">Manual</option>
+          </select></label>}
         </div>
       </div>
       {boardViewMode === 'matrix'

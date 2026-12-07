@@ -45,6 +45,7 @@ export default function TaskEditor({
   const { createTask, saveTask, moveTaskStatus, deleteTask: removeTask } = useTaskActions()
   const formRef = useRef(null)
   const titleRef = useRef(null)
+  const timeInputRef = useRef(null)
   const descriptionRef = useRef(null)
   const errorRef = useRef(null)
   const formId = useId()
@@ -72,7 +73,10 @@ export default function TaskEditor({
     initialTask.due_at?.slice(0, 10)
       || (isCreating && initialItemKind === 'reminder' && !draft ? localDateToday() : '')
   ))
-  const [dueTime, setDueTime] = useState(initialTask.due_at?.slice(11, 16) || '')
+  const initialRawTime = initialTask.due_at?.slice(11, 16) || ''
+  const normalizedInitialTime = initialRawTime === '00:00' ? '' : initialRawTime
+  const [dueTime, setDueTime] = useState(normalizedInitialTime)
+  const [allDay, setAllDay] = useState(!normalizedInitialTime)
   const [estimatedMinutes, setEstimatedMinutes] = useState(initialTask.estimated_minutes ? String(initialTask.estimated_minutes) : '')
   const [subtasks, setSubtasks] = useState(() => (initialTask.subtasks || []).map((subtask, index) => ({
     ...subtask,
@@ -265,7 +269,7 @@ export default function TaskEditor({
     || priority !== originalTask.priority
     || (!isProjectDraft && eisenhowerQuadrant !== (originalTask.eisenhower_quadrant || ''))
     || dueDate !== (originalTask.due_at?.slice(0, 10) || '')
-    || dueTime !== (originalTask.due_at?.slice(11, 16) || '')
+    || (allDay ? '' : dueTime) !== normalizedInitialTime
     || Number(estimatedMinutes || 0) !== originalTask.estimated_minutes
     || subtasksChanged
     || Boolean(newSubtaskTitle.trim())
@@ -368,7 +372,9 @@ export default function TaskEditor({
         ...(isReminder ? { category_id: resolvedCategoryId } : {}),
         priority,
         eisenhower_quadrant: isProjectDraft ? null : (eisenhowerQuadrant || null),
-        due_at: !isProjectDraft && dueDate ? `${dueDate}T${dueTime ? `${dueTime}:00` : '00:00:00'}` : null,
+        due_at: !isProjectDraft && dueDate
+          ? `${dueDate}T${!allDay && dueTime ? `${dueTime}:00` : '00:00:00'}`
+          : null,
         estimated_minutes: isReminder || isProjectDraft ? 0 : Number(estimatedMinutes || 0),
         subtasks: isProjectDraft ? [] : subtasksToSave
           .filter((subtask) => subtask.title.trim())
@@ -397,7 +403,7 @@ export default function TaskEditor({
         priority,
         eisenhowerQuadrant: isProjectDraft ? null : (eisenhowerQuadrant || null),
         dueDate,
-        dueTime: dueTime || '',
+        dueTime: allDay ? '' : (dueTime || ''),
         estimatedMinutes: isProjectDraft || isReminder ? 0 : taskFields.estimated_minutes,
         subtasks: taskFields.subtasks.map(({ title: subtaskTitle, completed }) => ({
           title: subtaskTitle,
@@ -692,18 +698,59 @@ export default function TaskEditor({
               markFieldEdited('dueDate')
               setDueDate('')
               setDueTime('')
+              setAllDay(true)
             }}
           >Sem prazo</button>}
         </div>
         <div className="project-task-editor-grid">
           <label>Data<input type="date" required={isReminder && saveBehavior !== 'return'} value={dueDate} onChange={(event) => {
             markFieldEdited('dueDate')
-            setDueDate(event.target.value)
+            const nextDate = event.target.value
+            setDueDate(nextDate)
+            if (!nextDate) {
+              setDueTime('')
+              setAllDay(true)
+            }
           }} /></label>
-          <label>Hora<input type="time" value={dueTime} onChange={(event) => {
-            markFieldEdited('dueTime')
-            setDueTime(event.target.value)
-          }} disabled={!dueDate} /></label>
+          <div className="project-time-field">
+            <label htmlFor={`${formId}-due-time`}>Hora</label>
+            <div className={`project-time-input-shell${!dueDate ? ' is-disabled' : ''}`}>
+              <input
+                id={`${formId}-due-time`}
+                ref={timeInputRef}
+                type="time"
+                value={allDay ? '' : dueTime}
+                disabled={!dueDate}
+                onChange={(event) => {
+                  markFieldEdited('dueTime')
+                  const nextTime = event.target.value
+                  if (!nextTime || nextTime === '00:00') {
+                    setAllDay(true)
+                    setDueTime('')
+                  } else {
+                    setAllDay(false)
+                    setDueTime(nextTime)
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className={`project-all-day-chip${allDay ? ' active' : ''}`}
+                aria-pressed={allDay}
+                disabled={!dueDate}
+                onClick={() => {
+                  markFieldEdited('dueTime')
+                  if (allDay) {
+                    setAllDay(false)
+                    requestAnimationFrame(() => timeInputRef.current?.focus())
+                  } else {
+                    setAllDay(true)
+                    setDueTime('')
+                  }
+                }}
+              >Dia todo</button>
+            </div>
+          </div>
         </div>
       </section>}
       <ChoiceChips

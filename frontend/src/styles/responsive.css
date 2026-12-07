@@ -135,7 +135,7 @@
   .board-project-filter,
   .board-order-filter { min-width: 0; }
   .board-order-hint { align-self: flex-start; padding: 0; }
-  .board-scope-segments { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .board-scope-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
   .board-scope-segments button { min-height: 40px; padding: 5px; font-size: 12px; line-height: 1.15; white-space: normal; }
 
   /* Captura mobile */
@@ -215,5 +215,7 @@
   .task-editor-panel { padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
   .completed-history-filters { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .project-task-editor-grid { gap: 8px; }
+  .project-time-input-shell { padding: 0 4px 0 7px; gap: 4px; }
+  .project-all-day-chip { padding: 3px 6px; font-size: 10px; }
   .summary { top: 60px; right: 8px; left: 8px; width: auto; }
 }

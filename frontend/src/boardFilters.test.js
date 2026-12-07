@@ -1,6 +1,6 @@
 import { addDays, format } from 'date-fns'
 import { describe, expect, it } from 'vitest'
-import { isCompletedTaskVisible } from './boardFilters.js'
+import { isBoardTaskVisible, isCompletedTaskVisible } from './boardFilters.js'
 
 const today = '2026-06-20'
 
@@ -33,5 +33,55 @@ describe('isCompletedTaskVisible', () => {
 
   it('shows every completed task in the all scope', () => {
     expect(isCompletedTaskVisible(taskCompletedOn('2020-01-01'), 'all', today)).toBe(true)
+  })
+})
+
+describe('isBoardTaskVisible', () => {
+  const baseContext = {
+    scope: 'relevant',
+    isFilteredBoard: true,
+    today: '2026-06-20',
+    weekStart: '2026-06-15',
+    weekEnd: '2026-06-21',
+    newlyCreatedBoardTaskIds: new Set(),
+  }
+
+  it('mostra tarefas Q1 mesmo sem prazo no foco inicial do Kanban', () => {
+    expect(isBoardTaskVisible(
+      { id: 1, status: 'A fazer', due_at: null, eisenhower_quadrant: 'Q1' },
+      baseContext,
+    )).toBe(true)
+
+    expect(isBoardTaskVisible(
+      { id: 2, status: 'A fazer', due_at: null, eisenhower_quadrant: 'Q2' },
+      baseContext,
+    )).toBe(false)
+
+    expect(isBoardTaskVisible(
+      { id: 3, status: 'A fazer', due_at: null, eisenhower_quadrant: null },
+      baseContext,
+    )).toBe(false)
+  })
+
+  it('mantém Em andamento e prazos de hoje/atrasados visíveis no Foco', () => {
+    expect(isBoardTaskVisible(
+      { id: 4, status: 'Em andamento', due_at: null, eisenhower_quadrant: null },
+      baseContext,
+    )).toBe(true)
+
+    expect(isBoardTaskVisible(
+      { id: 5, status: 'A fazer', due_at: '2026-06-19T09:00:00', eisenhower_quadrant: 'Q3' },
+      baseContext,
+    )).toBe(true)
+
+    expect(isBoardTaskVisible(
+      { id: 6, status: 'A fazer', due_at: '2026-06-21T09:00:00', eisenhower_quadrant: 'Q2' },
+      baseContext,
+    )).toBe(false)
+
+    expect(isBoardTaskVisible(
+      { id: 6, status: 'A fazer', due_at: '2026-06-21T09:00:00', eisenhower_quadrant: 'Q2' },
+      { ...baseContext, scope: 'week' },
+    )).toBe(true)
   })
 })

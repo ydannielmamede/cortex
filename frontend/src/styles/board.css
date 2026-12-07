@@ -19,7 +19,11 @@
   background: var(--bg-column);
 }
 .board-scope-segments button {
+  display: inline-flex;
   min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 6px 10px;
   border: 0;
   border-radius: 6px;
@@ -34,6 +38,24 @@
   color: #fff;
   font-weight: 650;
   box-shadow: var(--shadow-xs);
+}
+.board-view-badge {
+  display: inline-flex;
+  min-width: 18px;
+  height: 18px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.board-scope-segments button.active .board-view-badge {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
 }
 .board-project-filter { display: grid; min-width: 190px; gap: 5px; }
 .board-project-filter select { height: 40px; padding: 7px 30px 7px 9px; }
@@ -191,6 +213,22 @@
 }
 .task-card:hover,
 .task-card:focus-visible { box-shadow: var(--shadow-md); }
+.task-card.is-q1:not(.completed-compact):not(.home-today-task) {
+  background: color-mix(in srgb, var(--danger) 6%, var(--bg-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 24%, transparent), var(--shadow-sm);
+}
+.task-card.is-q1:not(.completed-compact):not(.home-today-task):hover,
+.task-card.is-q1:not(.completed-compact):not(.home-today-task):focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 32%, transparent), var(--shadow-md);
+}
+.task-card.is-overdue:not(.completed-compact):not(.home-today-task) {
+  background: var(--danger-card-bg);
+  box-shadow: inset 0 0 0 1px var(--danger-border), var(--shadow-sm);
+}
+.task-card.is-overdue:not(.completed-compact):not(.home-today-task):hover,
+.task-card.is-overdue:not(.completed-compact):not(.home-today-task):focus-visible {
+  box-shadow: inset 0 0 0 1px var(--danger-border-hover), var(--shadow-md);
+}
 @media (hover: hover) {
   .task-card:hover:not(.is-dragging) { transform: translateY(-1px); }
 }

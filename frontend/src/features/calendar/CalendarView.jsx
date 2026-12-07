@@ -166,7 +166,7 @@ export function CalendarView({ tasks, headingLevel = 'h2' }) {
   function openTaskForm(day) {
     openNewTask({
       source: 'calendar',
-      dueAt: `${format(day, 'yyyy-MM-dd')}T09:00:00`,
+      dueDate: format(day, 'yyyy-MM-dd'),
     })
   }
 

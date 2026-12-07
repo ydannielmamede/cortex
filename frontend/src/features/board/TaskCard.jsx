@@ -6,6 +6,7 @@ import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
 import { QuadrantBadge } from '../../components/ui/QuadrantBadge.jsx'
 import { TaskOriginBadge } from '../../components/ui/TaskOriginBadge.jsx'
+import { isTaskOverdue } from '../../deadlineActions.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { usePrefersReducedMotion } from '../../motion.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
@@ -39,7 +40,9 @@ function TaskCardContent({
   const { onMouseDown, onTouchStart, onKeyDown: onDragKeyDown, ...otherDragListeners } = listeners
 
   const dueDate = task.due_at?.slice(0, 10)
-  const overdue = task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído'
+  const overdue = isTaskOverdue(task)
+  const isOverdueCard = Boolean(overdue || overdueHighlight)
+  const isQ1Highlight = task.status !== 'Concluído' && task.eisenhower_quadrant === 'Q1'
   const origin = getTaskOrigin(projects, task)
   const project = origin?.project || null
   const taskPriority = PRIORITIES.find((priority) => priority.value === task.priority)
@@ -78,7 +81,7 @@ function TaskCardContent({
       if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
     }}
     style={{ '--category-color': task.is_reminder ? task.category?.color || '#64748b' : project?.project_color || '#64748b' }}
-    className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && (overdue || overdueHighlight) ? ' overdue' : ''}${isDragging ? ' is-dragging' : ''}`}
+    className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && isOverdueCard ? ' overdue' : ''}${!compactCompleted && isOverdueCard ? ' is-overdue' : ''}${!compactCompleted && !compact && isQ1Highlight ? ' is-q1' : ''}${isDragging ? ' is-dragging' : ''}`}
     role="button"
     tabIndex={0}
     aria-haspopup="dialog"

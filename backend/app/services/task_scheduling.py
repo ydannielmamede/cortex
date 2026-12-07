@@ -208,7 +208,15 @@ def reschedule_overdue_high_priority_tasks(
     for task in candidates:
         due_at = task.due_at
         due_wall_time = due_at.replace(tzinfo=None) if due_at.tzinfo else due_at
-        if due_wall_time > current_wall_time:
+        is_all_day = (
+            due_wall_time.hour == 0
+            and due_wall_time.minute == 0
+            and due_wall_time.second == 0
+        )
+        if is_all_day:
+            if due_wall_time.date() >= current_wall_time.date():
+                continue
+        elif due_wall_time > current_wall_time:
             continue
 
         tomorrow = current.date() + timedelta(days=1)

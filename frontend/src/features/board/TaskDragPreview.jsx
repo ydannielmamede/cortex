@@ -3,6 +3,7 @@ import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
 import { QuadrantBadge } from '../../components/ui/QuadrantBadge.jsx'
 import { TaskOriginBadge } from '../../components/ui/TaskOriginBadge.jsx'
+import { isTaskOverdue } from '../../deadlineActions.js'
 import { useTemporaryWillChange } from '../../motion.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
@@ -35,10 +36,15 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
   }
 
   const dueDate = task.due_at?.slice(0, 10)
-  const overdue = Boolean(task.due_at && new Date(task.due_at) < new Date() && task.status !== 'Concluído')
+  const overdue = isTaskOverdue(task)
+  const isQ1Highlight = task.status !== 'Concluído' && task.eisenhower_quadrant === 'Q1'
   const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
 
-  return <article className="task-card task-card-drag-preview" style={previewStyle} aria-hidden="true">
+  return <article
+    className={`task-card task-card-drag-preview${overdue ? ' is-overdue' : ''}${isQ1Highlight ? ' is-q1' : ''}`}
+    style={previewStyle}
+    aria-hidden="true"
+  >
     <h3>
       {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
       <span className="task-card-title-text">{task.title}</span>

@@ -95,3 +95,39 @@ def test_non_high_or_future_tasks_are_not_rescheduled():
         db.delete(category)
         db.commit()
         db.close()
+
+
+def test_all_day_high_priority_task_is_not_rescheduled_on_same_day():
+    db = SessionLocal()
+    category = Category(name=f"DiaTodo {uuid4()}", color="#64748B")
+    db.add(category)
+    db.flush()
+    task = Task(
+        title="Lembrete dia todo alta",
+        category_id=category.id,
+        priority=TaskPriority.HIGH,
+        status=TaskStatus.TODO,
+        due_at=datetime(2026, 12, 2, 0, 0, tzinfo=ZoneInfo("America/Belem")),
+    )
+    db.add(task)
+    db.commit()
+    db.refresh(task)
+
+    try:
+        same_day_night = datetime(2026, 12, 2, 23, 59, tzinfo=ZoneInfo("America/Belem"))
+        assert reschedule_overdue_high_priority_tasks(db, same_day_night) == 0
+        db.refresh(task)
+        assert task.due_at.date().isoformat() == "2026-12-02"
+        assert task.auto_rescheduled_at is None
+
+        next_day_morning = datetime(2026, 12, 3, 8, 0, tzinfo=ZoneInfo("America/Belem"))
+        assert reschedule_overdue_high_priority_tasks(db, next_day_morning) == 1
+        db.refresh(task)
+        assert task.due_at.date().isoformat() == "2026-12-04"
+        assert task.due_at.hour == 0
+        assert task.due_at.minute == 0
+    finally:
+        db.delete(task)
+        db.delete(category)
+        db.commit()
+        db.close()

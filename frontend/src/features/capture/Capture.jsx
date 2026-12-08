@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
@@ -12,15 +12,25 @@ import {
 } from './CapturePreviewRow.jsx'
 import {
   buildTaskPreviewDetails,
+  CAPTURE_CHAR_LIMIT,
   computeFirstNewCategoryIds,
   formatTimeBlockDetail,
+  shouldShowCharCounter,
 } from './capturePreviewHelpers.js'
+
+function getShortcutLabel() {
+  if (typeof navigator === 'undefined') return 'Ctrl+Enter'
+  const platform = navigator.platform || navigator.userAgent || ''
+  return /Mac|iPod|iPhone|iPad/i.test(platform) ? '⌘+Enter' : 'Ctrl+Enter'
+}
 
 export function Capture({ categories, projects, capture, inputRef, onPreviewVisibilityChange }) {
   const { openNewTask } = useTaskEditor()
   const [expandedKey, setExpandedKey] = useState(null)
   const expandedRowRef = useRef(null)
   const expandedTriggerRef = useRef(null)
+  const textareaRef = useRef(null)
+  const shortcutLabel = getShortcutLabel()
   const {
     text,
     setText,
@@ -96,16 +106,44 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
     return () => onPreviewVisibilityChange?.(false)
   }, [onPreviewVisibilityChange, saveBarMounted])
 
+  const attachTextarea = useCallback((element) => {
+    textareaRef.current = element
+    if (typeof inputRef === 'function') {
+      inputRef(element)
+    } else if (inputRef && typeof inputRef === 'object') {
+      inputRef.current = element
+    }
+  }, [inputRef])
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const computed = window.getComputedStyle(el)
+    const lineHeight = Number.parseFloat(computed.lineHeight) || 22
+    const paddingY = (Number.parseFloat(computed.paddingTop) || 0) + (Number.parseFloat(computed.paddingBottom) || 0)
+    const borderY = (Number.parseFloat(computed.borderTopWidth) || 0) + (Number.parseFloat(computed.borderBottomWidth) || 0)
+    const minHeight = Math.ceil(lineHeight * 3 + paddingY + borderY)
+    const maxHeight = Math.ceil(lineHeight * 8 + paddingY + borderY)
+    const contentHeight = el.scrollHeight + borderY
+    const nextHeight = Math.min(Math.max(contentHeight, minHeight), maxHeight)
+    el.style.height = `${nextHeight}px`
+    el.style.overflowY = contentHeight > maxHeight ? 'auto' : 'hidden'
+  }, [text])
+
   function toggleRow(key) {
     setExpandedKey((current) => (current === key ? null : key))
   }
 
+  const showCounter = shouldShowCharCounter(text.length, CAPTURE_CHAR_LIMIT)
+
   return <section className={`capture${hasContent ? ' has-content' : ''}`}>
     <h2 className="capture-title">Despejo rápido</h2>
     <textarea
-      ref={inputRef}
-      rows={2}
-      maxLength={4000}
+      ref={attachTextarea}
+      className="capture-input"
+      rows={3}
+      maxLength={CAPTURE_CHAR_LIMIT}
       value={text}
       onChange={(event) => setText(event.target.value)}
       onKeyDown={(event) => {
@@ -117,7 +155,12 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
       placeholder="O que está na sua cabeça?"
     />
     <div className="capture-meta">
-      <span className="capture-counter" aria-label={`${text.length} de 4000 caracteres`}>{text.length}/4000</span>
+      {showCounter && (
+        <span className="capture-counter" aria-label={`${text.length} de ${CAPTURE_CHAR_LIMIT} caracteres`}>
+          {text.length}/{CAPTURE_CHAR_LIMIT}
+        </span>
+      )}
+      <span className="capture-shortcut-hint" aria-hidden="true">{shortcutLabel}</span>
       <button type="button" className="organize-button" onClick={() => void organize()} disabled={loading || !text.trim()} aria-busy={loading}>
         {loading
           ? <span role="status"><SpinnerIcon tone="icon-tone-violet" /> Organizando...</span>

@@ -3,17 +3,25 @@
 .home-view > .capture { width: 100%; max-width: none; margin: 0; padding: 0; min-width: 0; }
 
 /* Despejo rápido (Captura) */
-.capture-title { margin: 0 0 8px; color: var(--text-muted); font-size: 14px; font-weight: 600; }
-.capture textarea {
-  height: 180px;
-  max-height: 4.5em;
-  min-height: 0;
-  transition: max-height var(--duracao-media) var(--easing-padrao), border-color var(--duracao-rapida) var(--easing-padrao);
+.capture-title { margin: 0 0 8px; color: var(--text-muted); font-size: 13px; font-weight: 600; }
+.capture .capture-input {
+  display: block;
+  min-height: calc(3 * 1.45em + 20px);
+  max-height: calc(8 * 1.45em + 20px);
+  line-height: 1.45;
+  padding: 10px 12px;
+  resize: none;
+  overflow-y: hidden;
+  transition: border-color var(--duracao-rapida) var(--easing-padrao);
 }
-.capture:focus-within textarea,
-.capture.has-content textarea { max-height: 180px; }
-.capture-meta { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
-.capture-counter { color: var(--text-muted); font-size: 12px; line-height: 1; }
+.capture-meta { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-top: 8px; }
+.capture-counter { color: var(--warning-text-alt); font-size: 12px; line-height: 1; font-variant-numeric: tabular-nums; }
+.capture-shortcut-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  user-select: none;
+}
 .capture-meta .organize-button:not(:disabled),
 .capture-meta .organize-button:not(:disabled):hover {
   border-color: var(--accent);

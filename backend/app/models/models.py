@@ -30,6 +30,19 @@ class EisenhowerQuadrant(str, Enum):
     Q4 = "Q4"
 
 
+class PomodoroPhase(str, Enum):
+    FOCUS = "focus"
+    SHORT_BREAK = "short_break"
+    LONG_BREAK = "long_break"
+
+
+class PomodoroSessionStatus(str, Enum):
+    RUNNING = "running"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+
 class Category(Base):
     __tablename__ = "categories"
 
@@ -175,3 +188,70 @@ class IntegrationConfig(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
     )
+
+
+class PomodoroSettings(Base):
+    __tablename__ = "pomodoro_settings"
+    __table_args__ = (
+        CheckConstraint("focus_minutes >= 1 AND focus_minutes <= 180", name="ck_pomodoro_focus_minutes"),
+        CheckConstraint("short_break_minutes >= 1 AND short_break_minutes <= 60", name="ck_pomodoro_short_break"),
+        CheckConstraint("long_break_minutes >= 1 AND long_break_minutes <= 90", name="ck_pomodoro_long_break"),
+        CheckConstraint("cycles_before_long_break >= 1 AND cycles_before_long_break <= 12", name="ck_pomodoro_cycles"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    focus_minutes: Mapped[int] = mapped_column(Integer, default=25, nullable=False)
+    short_break_minutes: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    long_break_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
+    cycles_before_long_break: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
+    auto_start_breaks: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    auto_start_focus: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    sound_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+
+class PomodoroSession(Base):
+    __tablename__ = "pomodoro_sessions"
+    __table_args__ = (
+        CheckConstraint("planned_seconds > 0", name="ck_pomodoro_sessions_planned_seconds"),
+        CheckConstraint("elapsed_seconds >= 0", name="ck_pomodoro_sessions_elapsed_seconds"),
+        CheckConstraint("cycle_index >= 1", name="ck_pomodoro_sessions_cycle_index"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    task_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    task_title_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    phase: Mapped[PomodoroPhase] = mapped_column(
+        SQLEnum(
+            PomodoroPhase,
+            native_enum=False,
+            length=20,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+    )
+    status: Mapped[PomodoroSessionStatus] = mapped_column(
+        SQLEnum(
+            PomodoroSessionStatus,
+            native_enum=False,
+            length=20,
+            values_callable=lambda enum_cls: [member.value for member in enum_cls],
+        ),
+        nullable=False,
+        index=True,
+    )
+    planned_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+    elapsed_seconds: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    cycle_index: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False, index=True)
+    resumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    task: Mapped[Task | None] = relationship()

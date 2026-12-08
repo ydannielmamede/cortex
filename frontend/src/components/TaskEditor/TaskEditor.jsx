@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
-import { Check, ChevronDown, Pencil, Play, RotateCcw, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Pencil, Play, RotateCcw, Timer, Trash2 } from 'lucide-react'
 import { getPriorityForQuadrant } from '../../features/board/eisenhower.js'
+import { useOptionalPomodoro } from '../../features/pomodoro/PomodoroProvider.jsx'
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { localDateToday } from '../../utils/dates.js'
@@ -43,6 +44,7 @@ export default function TaskEditor({
   const initialProjectId = project?.id ? String(project.id) : (initialValues.projectId ? String(initialValues.projectId) : '')
   const initialRecurrenceDraft = initialTask.recurrence
   const { createTask, saveTask, moveTaskStatus, deleteTask: removeTask } = useTaskActions()
+  const pomodoro = useOptionalPomodoro()
   const formRef = useRef(null)
   const titleRef = useRef(null)
   const timeInputRef = useRef(null)
@@ -976,6 +978,17 @@ export default function TaskEditor({
       <div className="project-task-editor-actions">
         {!isCreating && <button type="button" className="project-task-delete-button" onClick={deleteTask} disabled={deleting || saving || transitioningStatus}>
           {deleting ? <><SpinnerIcon tone="icon-tone-red" /> Excluindo...</> : 'Excluir'}
+        </button>}
+        {!isCreating && !isProjectDraft && saveBehavior === 'persist' && pomodoro && status !== 'Concluído' && <button
+          type="button"
+          className="project-task-pomodoro-button"
+          disabled={deleting || saving || transitioningStatus}
+          onClick={() => {
+            onClose()
+            void pomodoro.startFocusForTask(task.id)
+          }}
+        >
+          <IconText icon={Timer}> Focar</IconText>
         </button>}
         <span className="project-task-editor-spacer" />
         {!isCreating && <button type="button" className="project-task-status-action" onClick={transitionTaskStatus} disabled={transitioningStatus || saving || deleting}>

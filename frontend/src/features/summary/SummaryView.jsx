@@ -12,6 +12,7 @@ import {
   Folder,
   Inbox,
   Play,
+  Timer,
   TriangleAlert,
 } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
@@ -27,6 +28,8 @@ import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { TaskCard } from '../board/TaskCard.jsx'
+import { formatCountdown, formatFocusedMinutes, getPhaseMeta } from '../pomodoro/pomodoro.js'
+import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import { findActiveOrNextBlock, formatDurationLabel, minutesToTimeString } from '../timeblocks/timeBlocks.js'
 import {
   buildOrientationMessage,
@@ -60,6 +63,7 @@ export function SummaryView({
 }) {
   const { openTask } = useTaskEditor()
   const { completeTask, moveTaskStatus, saveTask } = useTaskActions()
+  const pomodoro = useOptionalPomodoro()
   const detailsPanelId = useId()
   const [summary, setSummary] = useState(null)
   const [todayBlocks, setTodayBlocks] = useState([])
@@ -280,6 +284,34 @@ export function SummaryView({
             </div>}
           </section>
 
+          {pomodoro && (pomodoro.activeSession || (pomodoro.state?.today?.completed_focus_cycles || 0) > 0) && <section className="summary-pomodoro-banner" aria-label="Resumo do Pomodoro de hoje">
+            <div className="summary-inbox-banner-text">
+              <Timer className="ui-icon" aria-hidden="true" />
+              <span>
+                {pomodoro.activeSession
+                  ? <>
+                    <strong>Pomodoro ({getPhaseMeta(pomodoro.activeSession.phase).label}):</strong>{' '}
+                    {pomodoro.isOvertime
+                      ? 'tempo esgotado'
+                      : `${formatCountdown(pomodoro.liveRemainingSeconds)} restantes`}
+                    {pomodoro.activeSession.task_title ? ` · ${pomodoro.activeSession.task_title}` : ''}
+                  </>
+                  : <>
+                    <strong>Foco hoje:</strong>{' '}
+                    {pomodoro.state.today.completed_focus_cycles}{' '}
+                    {pomodoro.state.today.completed_focus_cycles === 1 ? 'ciclo concluído' : 'ciclos concluídos'} ({formatFocusedMinutes(pomodoro.state.today.focused_minutes)})
+                  </>}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="summary-link-button"
+              onClick={pomodoro.openPanel}
+            >
+              Abrir Pomodoro <ArrowRight className="ui-icon" aria-hidden="true" />
+            </button>
+          </section>}
+
           {nextOrActiveBlock && <section className="summary-timeblock-banner" aria-label="Bloco de tempo de hoje">
             <div className="summary-inbox-banner-text">
               <Clock3 className="ui-icon" aria-hidden="true" />
@@ -386,6 +418,14 @@ export function SummaryView({
                       onClick={() => void handleStart(primaryTask)}
                     >
                       <Play className="ui-icon" aria-hidden="true" /> Iniciar
+                    </button>}
+                    {pomodoro && <button
+                      type="button"
+                      className="summary-btn-secondary"
+                      disabled={actionBusyId === primaryTask.id}
+                      onClick={() => void pomodoro.startFocusForTask(primaryTask.id)}
+                    >
+                      <Timer className="ui-icon" aria-hidden="true" /> Pomodoro
                     </button>}
                     <button
                       type="button"

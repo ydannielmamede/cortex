@@ -19,6 +19,9 @@ import { Capture } from './features/capture/Capture.jsx'
 import { useCaptureController } from './features/capture/useCaptureController.js'
 import { HomeProjectCarousel } from './features/home/HomeProjectCarousel.jsx'
 import { HomeToday } from './features/home/HomeToday.jsx'
+import { PomodoroDialog } from './features/pomodoro/PomodoroDialog.jsx'
+import { PomodoroHeaderButton } from './features/pomodoro/PomodoroHeaderButton.jsx'
+import { PomodoroProvider } from './features/pomodoro/PomodoroProvider.jsx'
 import { ProjectDetailPage, ProjectsView } from './features/projects/ProjectsView.jsx'
 import { SummaryView } from './features/summary/SummaryView.jsx'
 import { useIsMobileViewport } from './hooks/useIsMobileViewport.js'
@@ -297,47 +300,50 @@ export default function App() {
         ? 'Resumo'
         : 'Projetos'
 
-  return <TaskEditorProvider
-    tasks={tasks}
-    projects={projectContexts}
-    categories={categories}
-    api={api}
-    DialogComponent={Dialog}
-    IconText={IconText}
-    onRefresh={load}
-    actions={taskActions}
-    completionHandlerRef={taskCompletionHandlerRef}
-    onBoardTaskCreated={(taskId) => setNewlyCreatedBoardTaskIds((current) => new Set(current).add(taskId))}
-  >
-    <div className="app">
-      <header ref={headerRef}>
-        <div className="app-header-content page-container">
-          <div className="app-header-brand">
-            <button
-              type="button"
-              className="app-brand-button"
-              aria-label="Cortex — Ir para Início"
-              onClick={() => {
-                setBoardProjectId(BOARD_FILTER_REMINDERS)
-                navigateTo('/')
-              }}
-            >
-              <IconText icon={Brain}> Cortex</IconText>
-            </button>
-            <span className="mobile-current-page" aria-hidden="true">{currentPageLabel}</span>
-          </div>
-          <button
-            ref={mobileMenuTriggerRef}
-            type="button"
-            className="mobile-menu-toggle"
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-nav-drawer"
-            aria-label={mobileMenuOpen ? 'Fechar menu de navegação' : 'Abrir menu de navegação'}
-            onClick={() => setMobileMenuOpen((open) => !open)}
-          >
-            {mobileMenuOpen ? <X className="ui-icon" aria-hidden="true" /> : <Menu className="ui-icon" aria-hidden="true" />}
-          </button>
-          <nav className="desktop-nav" aria-label="Navegação principal">
+  return <PomodoroProvider authenticated={authenticated} tasks={tasks} onTasksChanged={load}>
+    <TaskEditorProvider
+      tasks={tasks}
+      projects={projectContexts}
+      categories={categories}
+      api={api}
+      DialogComponent={Dialog}
+      IconText={IconText}
+      onRefresh={load}
+      actions={taskActions}
+      completionHandlerRef={taskCompletionHandlerRef}
+      onBoardTaskCreated={(taskId) => setNewlyCreatedBoardTaskIds((current) => new Set(current).add(taskId))}
+    >
+      <div className="app">
+        <header ref={headerRef}>
+          <div className="app-header-content page-container">
+            <div className="app-header-brand">
+              <button
+                type="button"
+                className="app-brand-button"
+                aria-label="Cortex — Ir para Início"
+                onClick={() => {
+                  setBoardProjectId(BOARD_FILTER_REMINDERS)
+                  navigateTo('/')
+                }}
+              >
+                <IconText icon={Brain}> Cortex</IconText>
+              </button>
+              <span className="mobile-current-page" aria-hidden="true">{currentPageLabel}</span>
+            </div>
+            <div className="app-header-actions">
+              <PomodoroHeaderButton />
+              <button
+                ref={mobileMenuTriggerRef}
+                type="button"
+                className="mobile-menu-toggle"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-nav-drawer"
+                aria-label={mobileMenuOpen ? 'Fechar menu de navegação' : 'Abrir menu de navegação'}
+                onClick={() => setMobileMenuOpen((open) => !open)}
+              >
+                {mobileMenuOpen ? <X className="ui-icon" aria-hidden="true" /> : <Menu className="ui-icon" aria-hidden="true" />}
+              </button>
+              <nav className="desktop-nav" aria-label="Navegação principal">
             <button type="button" className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/') }}>
               {page === 'capture' && <span className="nav-active-indicator" aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
@@ -355,6 +361,7 @@ export default function App() {
               <span className="nav-button-content"><IconText icon={ChartColumn}> Resumo</IconText></span>
             </button>
           </nav>
+            </div>
         </div>
         {mobileMenuMounted && <>
           <div
@@ -449,6 +456,8 @@ export default function App() {
           {renderedUndo.undoing ? 'Desfazendo…' : 'Desfazer'}
         </button>}
       </div>}
-    </div>
-  </TaskEditorProvider>
+        <PomodoroDialog />
+      </div>
+    </TaskEditorProvider>
+  </PomodoroProvider>
 }

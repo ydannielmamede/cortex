@@ -1,7 +1,7 @@
 from datetime import date
 
 from backend.app.db.session import Base, SessionLocal, engine
-from backend.app.models.models import RecurrenceRule
+from backend.app.models.models import RecurrenceRule, Task
 from backend.app.services.recurrence import recurrence_dates, generate_occurrences
 
 Base.metadata.create_all(bind=engine)
@@ -35,7 +35,10 @@ def test_monthly_generation():
 def test_generation_is_idempotent():
     db = SessionLocal()
     try:
-        rule = RecurrenceRule(task_id=1, kind="daily", interval=1, weekdays=None, start_date=date(2026, 12, 1))
+        task = Task(title="Recorrência teste idempotência", is_reminder=True)
+        db.add(task)
+        db.flush()
+        rule = RecurrenceRule(task_id=task.id, kind="daily", interval=1, weekdays=None, start_date=date(2026, 12, 1))
         db.add(rule)
         db.commit()
         db.refresh(rule)

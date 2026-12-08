@@ -97,8 +97,14 @@ Escreva de uma só vez frases naturais de até **4.000 caracteres** — desde um
 
 ### 6. Interface Responsiva e Editor Unificado
 - **Layout adaptativo**: 3 colunas no quadro e na grade de projetos em telas largas, 2 em telas intermediárias e 1 em celulares; metadados da seção Hoje se reorganizam automaticamente abaixo de `640 px`.
-- **Editor contextual**: clicar em qualquer tarefa abre um **painel lateral** no computador ou uma **folha inferior (*bottom sheet*)** no celular, com botão de ação dinâmica (**Iniciar** → **Concluir** → **Reabrir**).
+- **Editor contextual**: clicar em qualquer tarefa abre um **painel lateral** no computador ou uma **folha inferior (*bottom sheet*)** no celular, com botão de ação dinâmica (**Iniciar** → **Concluir** → **Reabrir**) e atalho **Focar** para abrir o Pomodoro já vinculado à tarefa.
 - **Tema automático**: alterna entre modo claro e escuro seguindo a preferência do sistema operacional ou navegador.
+
+### 7. Pomodoro Integrado (Foco e Pausas)
+- **Persistido no servidor**: a sessão ativa (foco, pausa curta ou pausa longa) fica salva no SQLite com timestamp de início e tempo acumulado, sobrevivendo a recarregamentos da página e mantendo o relógio sincronizado entre dispositivos.
+- **Mini-timer global e título da aba**: o botão **Foco** no cabeçalho exibe a contagem regressiva em tempo real em qualquer tela do Cortex e atualiza o título da aba do navegador.
+- **Vínculo com tarefas e Resumo**: inicie ciclos livres ou vinculados a uma tarefa (com opção de mover de *A fazer* para *Em andamento* ao iniciar e concluir a tarefa junto ao terminar o ciclo). O histórico diário e o total focado aparecem no painel e na aba **Resumo**.
+- **Alertas no navegador e perfis configuráveis**: aviso sonoro leve via *Web Audio API*, notificação opcional do navegador, perfis prontos (`25/5`, `50/10`, `15/3`), durações personalizáveis e avanço automático opcional entre foco e pausas.
 
 ---
 
@@ -375,6 +381,7 @@ Todas as rotas da API ficam sob `/api/v1` e exigem autenticação (exceto `/heal
 | **Recorrência** | `GET /api/v1/recurrence/occurrences`<br>`PATCH /api/v1/recurrence/occurrences/{id}`<br>`GET /api/v1/recurrence/tasks/{task_id}/rule`<br>`POST /api/v1/recurrence/tasks/{task_id}/rules`<br>`PATCH /api/v1/recurrence/rules/{rule_id}`<br>`DELETE /api/v1/recurrence/rules/{rule_id}` | Listagem do calendário por intervalo (`start`/`end`), edição individual de ocorrências e gerenciamento de regras recorrentes. |
 | **Categorias** | `GET /api/v1/categories`<br>`POST /api/v1/categories`<br>`DELETE /api/v1/categories/{id}` | Lista, cria (nome + cor, sem duplicatas ignorando maiúsculas) e exclui categorias de lembretes. Projetos e tarefas de projeto não usam categorias; excluir uma categoria desvincula somente os lembretes correspondentes. |
 | **Integrações** | `GET /api/v1/integrations`<br>`PUT /api/v1/integrations/ai/{provider}`<br>`POST /api/v1/integrations/ai/active`<br>`POST /api/v1/integrations/ai/{provider}/delete`<br>`POST /api/v1/integrations/ai/test`<br>`PUT /api/v1/integrations/telegram`<br>`POST /api/v1/integrations/telegram/delete`<br>`POST /api/v1/integrations/telegram/test` | Gerencia credenciais criptografadas (`AES-256-GCM`) de ChatGPT, Claude, Gemini, provedor personalizado e Bot do Telegram com confirmação de senha e testes de conexão executados exclusivamente no backend. |
+| **Pomodoro** | `GET /api/v1/pomodoro/state`<br>`POST /api/v1/pomodoro/start`<br>`POST /api/v1/pomodoro/pause`<br>`POST /api/v1/pomodoro/resume`<br>`POST /api/v1/pomodoro/complete`<br>`POST /api/v1/pomodoro/cancel`<br>`GET /api/v1/pomodoro/history`<br>`PUT /api/v1/pomodoro/settings` | Controla ciclos de foco e pausas persistidos no banco, sugere a próxima fase automaticamente, vincula opcionalmente uma tarefa (com transição de status) e armazena histórico e configurações de duração/alertas. |
 
 ---
 

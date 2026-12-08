@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Archive, ArchiveRestore, Check, ChevronRight, Folder, FolderPlus, FolderTree, MoreHorizontal, Pin, Settings, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, ChevronRight, Folder, FolderPlus, FolderTree, MoreHorizontal, Pin, Settings, Timer, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx'
 import { Dialog } from '../../components/ui/Dialog.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
@@ -8,10 +8,13 @@ import { useMenuKeyboard } from '../../hooks/useMenuKeyboard.js'
 import { usePresence } from '../../motion.js'
 import { api } from '../../services/api.js'
 import { getProjectTasks } from '../../utils/projects.js'
+import { formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
+import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import { ProjectCardPreview, ProjectColorPicker } from './ProjectColorPicker.jsx'
 import { ProjectNextTask, ProjectTaskForm, ProjectTaskList } from './ProjectTaskList.jsx'
 
 export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
+  const pomodoro = useOptionalPomodoro()
   const projectMenuRef = useRef(null)
   const projectMenuTriggerRef = useRef(null)
   const [directoryName, setDirectoryName] = useState('')
@@ -119,6 +122,10 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   const taskCount = projectTasks.length
   const progress = taskCount ? completedTasks / taskCount : 0
   const projectComplete = taskCount > 0 && completedTasks === taskCount
+  const isProjectFocused = Boolean(
+    pomodoro?.activeSession
+    && Number(pomodoro.activeSession.project_id) === Number(project.id),
+  )
 
   return <article className="project-detail-card" style={{ '--category-color': project.project_color || '#6366f1' }}>
     <div className="project-heading">
@@ -140,6 +147,11 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
     <div className="project-progress-summary">
       <div className="project-progress-meta">
         <span className="project-progress-label">{completedTasks} de {taskCount} concluídas</span>
+        {project.focused_cycles > 0 && <span className="project-focus-summary-chip" title="Tempo focado acumulado neste projeto">
+          <Timer className="ui-icon" aria-hidden="true" />
+          {formatCycleCount(project.focused_cycles)} · {formatFocusedMinutes(project.focused_minutes)}
+          {project.focused_minutes_last_7_days > 0 ? ` (${formatFocusedMinutes(project.focused_minutes_last_7_days)} na semana)` : ''}
+        </span>}
         {projectComplete && <span className="project-complete-badge">Concluído</span>}
         {projectComplete && !project.is_archived && <button type="button" className="project-inline-archive" onClick={updateProjectArchive}><Archive className="ui-icon" aria-hidden="true" /> Arquivar</button>}
       </div>
@@ -160,6 +172,13 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
       <div className="project-content-actions">
         <ProjectTaskForm projectId={project.id} />
         <button type="button" className="project-action-button secondary" onClick={() => { setDirectoryName(''); setError(''); setDirectoryDialogOpen(true) }}><IconText icon={FolderPlus}> Novo tópico</IconText></button>
+        {pomodoro && !project.is_archived && <button
+          type="button"
+          className={`project-action-button secondary project-focus-action${isProjectFocused ? ' is-active' : ''}`}
+          onClick={() => void pomodoro.startFocusForProject(project.id, project.title)}
+        >
+          <IconText icon={Timer}>{isProjectFocused ? ' Em foco' : ' Focar no projeto'}</IconText>
+        </button>}
       </div>
       {project.directories.length > 0 && <div className="project-section-heading"><h3><IconText icon={FolderTree}> Tópicos</IconText></h3></div>}
       {project.directories.map((directory) => {

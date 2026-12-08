@@ -13,6 +13,11 @@ from backend.app.schemas.time_blocks import (
     TimeBlockUpdate,
 )
 from backend.app.services.eisenhower import attach_effective_quadrants
+from backend.app.services.pomodoro import (
+    calculate_time_block_pomodoro_plan,
+    get_or_create_settings,
+    get_time_block_focus_totals,
+)
 
 
 def _blocks_overlap(left: TimeBlock, right: TimeBlock) -> bool:
@@ -87,6 +92,8 @@ def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut
     if linked_tasks:
         attach_effective_quadrants(db, linked_tasks)
     project_map = _resolve_project_map(db, linked_tasks)
+    pomodoro_settings = get_or_create_settings(db) if blocks else None
+    block_focus_totals = get_time_block_focus_totals(db, [block.id for block in blocks]) if blocks else {}
 
     conflict_ids: set[int] = set()
     for index, current in enumerate(blocks):
@@ -117,18 +124,28 @@ def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut
             )
 
         display_title = block.title or (block.task.title if block.task else "Bloco sem título")
+        duration_minutes = block.end_minute - block.start_minute
+        planned_cycles = (
+            calculate_time_block_pomodoro_plan(duration_minutes, pomodoro_settings)[0]
+            if pomodoro_settings is not None
+            else 1
+        )
+        completed_cycles, focused_minutes = block_focus_totals.get(block.id, (0, 0))
         serialized.append(
             TimeBlockOut(
                 id=block.id,
                 block_date=block.block_date,
                 start_minute=block.start_minute,
                 end_minute=block.end_minute,
-                duration_minutes=block.end_minute - block.start_minute,
+                duration_minutes=duration_minutes,
                 task_id=block.task_id,
                 title=block.title,
                 display_title=display_title,
                 notes=block.notes,
                 has_conflict=block.id in conflict_ids,
+                planned_pomodoro_cycles=planned_cycles,
+                completed_pomodoro_cycles=completed_cycles,
+                focused_minutes=focused_minutes,
                 created_at=block.created_at,
                 task=task_out,
             )

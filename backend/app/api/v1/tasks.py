@@ -12,6 +12,7 @@ from backend.app.services.eisenhower import (
     priority_for_quadrant,
     promote_due_q2_tasks,
 )
+from backend.app.services.pomodoro import attach_task_focus_stats
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_ordering import append_task_to_column, move_task
 from backend.app.services.task_scheduling import (
@@ -68,7 +69,8 @@ def list_tasks(db: Session = Depends(get_db)):
         .order_by(Task.ordem.asc(), Task.id.asc())
         .all()
     )
-    return attach_effective_quadrants(db, tasks)
+    attach_effective_quadrants(db, tasks)
+    return attach_task_focus_stats(db, tasks)
 
 
 @router.post("", response_model=TaskOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])
@@ -139,6 +141,7 @@ def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(task)
     attach_effective_quadrants(db, [task])
+    attach_task_focus_stats(db, [task])
     return task
 
 
@@ -317,6 +320,7 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     db.commit()
     db.refresh(task)
     attach_effective_quadrants(db, [task])
+    attach_task_focus_stats(db, [task])
     return task
 
 

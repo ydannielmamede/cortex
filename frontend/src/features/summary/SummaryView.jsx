@@ -28,7 +28,13 @@ import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { TaskCard } from '../board/TaskCard.jsx'
-import { formatCountdown, formatFocusedMinutes, getPhaseMeta } from '../pomodoro/pomodoro.js'
+import {
+  formatCountdown,
+  formatCycleCount,
+  formatFocusedMinutes,
+  getPhaseMeta,
+  getSessionTargetLabel,
+} from '../pomodoro/pomodoro.js'
 import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import { findActiveOrNextBlock, formatDurationLabel, minutesToTimeString } from '../timeblocks/timeBlocks.js'
 import {
@@ -96,9 +102,11 @@ export function SummaryView({
     }
   }, [today])
 
+  const completedFocusCyclesToday = pomodoro?.state?.today?.completed_focus_cycles ?? 0
+
   useEffect(() => {
     void loadSummary()
-  }, [loadSummary, tasks])
+  }, [loadSummary, tasks, completedFocusCyclesToday])
 
   const nowMinute = now.getHours() * 60 + now.getMinutes()
   const nextOrActiveBlock = useMemo(
@@ -230,6 +238,21 @@ export function SummaryView({
   const totalStatusTasks = statusList.reduce((total, item) => total + item.count, 0)
   const categoryList = summary?.by_category || []
   const maxCategoryCount = Math.max(1, ...categoryList.map((item) => item.count))
+  const weeklyFocus = summary?.focus || {
+    days: 7,
+    completed_cycles: 0,
+    focused_seconds: 0,
+    focused_minutes: 0,
+    today_completed_cycles: 0,
+    today_focused_minutes: 0,
+    by_project: [],
+    by_task: [],
+  }
+  const maxProjectFocusSeconds = Math.max(
+    1,
+    ...(weeklyFocus.by_project || []).map((item) => item.focused_seconds || 0),
+  )
+  const activePomodoroTargetLabel = getSessionTargetLabel(pomodoro?.activeSession)
 
   return <main key="summary" className="summary-page page-container page-enter" style={pageWillChange}>
     <div className="summary-shell">
@@ -294,12 +317,14 @@ export function SummaryView({
                     {pomodoro.isOvertime
                       ? 'tempo esgotado'
                       : `${formatCountdown(pomodoro.liveRemainingSeconds)} restantes`}
-                    {pomodoro.activeSession.task_title ? ` · ${pomodoro.activeSession.task_title}` : ''}
+                    {activePomodoroTargetLabel ? ` · ${activePomodoroTargetLabel}` : ''}
+                    {pomodoro.activeSession.planned_cycles && pomodoro.activeSession.block_cycle_number
+                      ? ` (ciclo ${pomodoro.activeSession.block_cycle_number}/${pomodoro.activeSession.planned_cycles})`
+                      : ''}
                   </>
                   : <>
                     <strong>Foco hoje:</strong>{' '}
-                    {pomodoro.state.today.completed_focus_cycles}{' '}
-                    {pomodoro.state.today.completed_focus_cycles === 1 ? 'ciclo concluído' : 'ciclos concluídos'} ({formatFocusedMinutes(pomodoro.state.today.focused_minutes)})
+                    {formatCycleCount(pomodoro.state.today.completed_focus_cycles)} ({formatFocusedMinutes(pomodoro.state.today.focused_minutes)})
                   </>}
               </span>
             </div>
@@ -317,16 +342,28 @@ export function SummaryView({
               <Clock3 className="ui-icon" aria-hidden="true" />
               <span>
                 <strong>{nextOrActiveBlock.kind === 'active' ? 'Bloco agora:' : 'Próximo bloco:'}</strong>{' '}
-                {nextOrActiveBlock.block.display_title} ({minutesToTimeString(nextOrActiveBlock.block.start_minute)} – {minutesToTimeString(nextOrActiveBlock.block.end_minute)} · {formatDurationLabel(nextOrActiveBlock.block.duration_minutes)})
+                {nextOrActiveBlock.block.display_title} ({minutesToTimeString(nextOrActiveBlock.block.start_minute)} – {minutesToTimeString(nextOrActiveBlock.block.end_minute)} · {formatDurationLabel(nextOrActiveBlock.block.duration_minutes)}
+                {nextOrActiveBlock.block.planned_pomodoro_cycles > 0
+                  ? ` · ${nextOrActiveBlock.block.completed_pomodoro_cycles || 0}/${nextOrActiveBlock.block.planned_pomodoro_cycles} ciclos`
+                  : ''})
               </span>
             </div>
-            <button
-              type="button"
-              className="summary-link-button"
-              onClick={() => (onOpenTimeBlocks ? onOpenTimeBlocks() : onNavigate?.('/quadro'))}
-            >
-              Ver agenda do dia <ArrowRight className="ui-icon" aria-hidden="true" />
-            </button>
+            <div className="summary-banner-actions">
+              {pomodoro && <button
+                type="button"
+                className="summary-link-button is-accent"
+                onClick={() => void pomodoro.startFocusForTimeBlock(nextOrActiveBlock.block)}
+              >
+                <Timer className="ui-icon" aria-hidden="true" /> Focar
+              </button>}
+              <button
+                type="button"
+                className="summary-link-button"
+                onClick={() => (onOpenTimeBlocks ? onOpenTimeBlocks() : onNavigate?.('/quadro'))}
+              >
+                Agenda <ArrowRight className="ui-icon" aria-hidden="true" />
+              </button>
+            </div>
           </section>}
 
           {eisenhowerOverview.inboxCount > 0 && <section className="summary-inbox-banner" aria-label="Triagem na Matriz de Eisenhower">
@@ -400,6 +437,9 @@ export function SummaryView({
                     {primaryTask.estimated_minutes > 0 && <span className="summary-meta-chip">
                       ~{formatEstimatedMinutes(primaryTask.estimated_minutes)}
                     </span>}
+                    {primaryTask.focused_cycles > 0 && <span className="summary-meta-chip">
+                      <Timer className="ui-icon" aria-hidden="true" /> {formatCycleCount(primaryTask.focused_cycles)} ({formatFocusedMinutes(primaryTask.focused_minutes)})
+                    </span>}
                   </div>
 
                   <div className="summary-focus-actions">
@@ -423,9 +463,9 @@ export function SummaryView({
                       type="button"
                       className="summary-btn-secondary"
                       disabled={actionBusyId === primaryTask.id}
-                      onClick={() => void pomodoro.startFocusForTask(primaryTask.id)}
+                      onClick={() => void pomodoro.startFocusForTask(primaryTask.id, primaryTask.title)}
                     >
-                      <Timer className="ui-icon" aria-hidden="true" /> Pomodoro
+                      <Timer className="ui-icon" aria-hidden="true" /> Focar
                     </button>}
                     <button
                       type="button"
@@ -614,6 +654,96 @@ export function SummaryView({
             </div>}
           </section>
 
+          {/* 4b. Tempo focado na semana (Pomodoro por projeto e por tarefa) */}
+          <section className="summary-panel" aria-labelledby="summary-focus-time-heading">
+            <div className="summary-section-header">
+              <div>
+                <h2 id="summary-focus-time-heading">Tempo focado na semana</h2>
+                <p className="summary-panel-sub">
+                  {weeklyFocus.completed_cycles > 0
+                    ? `${formatFocusedMinutes(weeklyFocus.focused_minutes)} em ${formatCycleCount(weeklyFocus.completed_cycles)} nos últimos ${weeklyFocus.days} dias${weeklyFocus.today_completed_cycles > 0 ? ` · ${formatFocusedMinutes(weeklyFocus.today_focused_minutes)} hoje` : ''}`
+                    : 'Vincule seus ciclos do Pomodoro a uma tarefa, projeto ou bloco de tempo para medir onde seu foco vai.'}
+                </p>
+              </div>
+              {pomodoro && <button type="button" className="summary-link-button" onClick={pomodoro.openPanel}>
+                <Timer className="ui-icon" aria-hidden="true" /> Abrir Pomodoro
+              </button>}
+            </div>
+
+            {weeklyFocus.completed_cycles > 0 && <div className="summary-focus-analytics-grid">
+              <div className="summary-focus-column">
+                <h3 className="summary-detail-title">Por projeto (últimos {weeklyFocus.days} dias)</h3>
+                <ul className="summary-category-list">
+                  {weeklyFocus.by_project.map((item) => {
+                    const sharePercent = Math.max(8, Math.round(((item.focused_seconds || 0) / maxProjectFocusSeconds) * 100))
+                    const labelContent = <span className="summary-category-name">
+                      <span className="summary-color-dot" style={{ background: item.color }} aria-hidden="true" />
+                      <span>{item.title}</span>
+                    </span>
+                    return <li key={`${item.kind}-${item.project_id ?? item.title}`}>
+                      <div className="summary-category-row">
+                        {item.project_id
+                          ? <button
+                            type="button"
+                            className="summary-focus-project-link"
+                            onClick={() => onOpenProject?.(item.project_id)}
+                          >
+                            {labelContent}
+                          </button>
+                          : labelContent}
+                        <span className="summary-focus-row-value">
+                          <strong>{formatFocusedMinutes(item.focused_minutes)}</strong>
+                          <small>{formatCycleCount(item.completed_cycles)}</small>
+                        </span>
+                      </div>
+                      <div className="summary-category-track" aria-hidden="true">
+                        <span style={{ width: `${sharePercent}%`, background: item.color }} />
+                      </div>
+                    </li>
+                  })}
+                </ul>
+              </div>
+
+              <div className="summary-focus-column">
+                <h3 className="summary-detail-title">Ciclos por tarefa</h3>
+                {weeklyFocus.by_task.length === 0
+                  ? <p className="summary-panel-sub">Os ciclos desta semana foram registrados diretamente em projetos ou em foco livre.</p>
+                  : <ul className="summary-focus-task-list">
+                    {weeklyFocus.by_task.map((item) => {
+                      const hasEstimate = item.estimated_minutes > 0
+                      const totalCycles = item.total_completed_cycles || item.completed_cycles
+                      const totalMinutes = item.total_focused_minutes || item.focused_minutes
+                      return <li key={`${item.task_id ?? item.title}`} className="summary-focus-task-item">
+                        <div className="summary-focus-task-main">
+                          {item.task_id
+                            ? <button
+                              type="button"
+                              className="summary-focus-task-link"
+                              onClick={() => openTask(item.task_id)}
+                            >
+                              {item.project_color && <span className="summary-color-dot" style={{ background: item.project_color }} aria-hidden="true" />}
+                              <span>{item.title}</span>
+                            </button>
+                            : <span className="summary-focus-task-deleted">{item.title}</span>}
+                          <small className="summary-focus-task-meta">
+                            {[
+                              item.project_title || (item.is_reminder ? 'Lembrete' : null),
+                              hasEstimate ? `estimado: ${formatEstimatedMinutes(item.estimated_minutes)}` : null,
+                              totalCycles > item.completed_cycles ? `total: ${formatCycleCount(totalCycles)} (${formatFocusedMinutes(totalMinutes)})` : null,
+                            ].filter(Boolean).join(' · ')}
+                          </small>
+                        </div>
+                        <span className="summary-focus-task-badge">
+                          <strong>{formatCycleCount(item.completed_cycles)}</strong>
+                          <small>{formatFocusedMinutes(item.focused_minutes)}</small>
+                        </span>
+                      </li>
+                    })}
+                  </ul>}
+              </div>
+            </div>}
+          </section>
+
           {/* 5. Projetos que precisam de atenção (máx. 3) */}
           {attentionProjects.length > 0 && <section className="summary-panel" aria-labelledby="summary-projects-heading">
             <div className="summary-section-header">
@@ -653,14 +783,27 @@ export function SummaryView({
                   <span>{project.completed_tasks}/{project.total_tasks} concluídas</span>
                   {project.in_progress_tasks > 0 && <span>{project.in_progress_tasks} em andamento</span>}
                   {project.overdue_tasks > 0 && <span className="is-overdue">{project.overdue_tasks} atrasada{project.overdue_tasks === 1 ? '' : 's'}</span>}
+                  {project.focused_minutes_last_7_days > 0 && <span className="summary-project-focus-stat">
+                    <Timer className="ui-icon" aria-hidden="true" /> {formatFocusedMinutes(project.focused_minutes_last_7_days)}/sem
+                  </span>}
                 </div>
-                <button
-                  type="button"
-                  className="summary-project-open-btn"
-                  onClick={() => onOpenProject?.(project.id)}
-                >
-                  Abrir projeto <ArrowRight className="ui-icon" aria-hidden="true" />
-                </button>
+                <div className="summary-project-actions">
+                  <button
+                    type="button"
+                    className="summary-project-open-btn"
+                    onClick={() => onOpenProject?.(project.id)}
+                  >
+                    Abrir projeto <ArrowRight className="ui-icon" aria-hidden="true" />
+                  </button>
+                  {pomodoro && <button
+                    type="button"
+                    className="summary-project-focus-btn"
+                    aria-label={`Focar no projeto ${project.title}`}
+                    onClick={() => void pomodoro.startFocusForProject(project.id, project.title)}
+                  >
+                    <Timer className="ui-icon" aria-hidden="true" /> Focar
+                  </button>}
+                </div>
               </article>)}
             </div>
           </section>}

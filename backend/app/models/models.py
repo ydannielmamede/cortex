@@ -197,6 +197,10 @@ class PomodoroSettings(Base):
         CheckConstraint("short_break_minutes >= 1 AND short_break_minutes <= 60", name="ck_pomodoro_short_break"),
         CheckConstraint("long_break_minutes >= 1 AND long_break_minutes <= 90", name="ck_pomodoro_long_break"),
         CheckConstraint("cycles_before_long_break >= 1 AND cycles_before_long_break <= 12", name="ck_pomodoro_cycles"),
+        CheckConstraint(
+            "daily_goal_cycles IS NULL OR (daily_goal_cycles >= 1 AND daily_goal_cycles <= 24)",
+            name="ck_pomodoro_daily_goal_cycles",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -204,6 +208,7 @@ class PomodoroSettings(Base):
     short_break_minutes: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
     long_break_minutes: Mapped[int] = mapped_column(Integer, default=15, nullable=False)
     cycles_before_long_break: Mapped[int] = mapped_column(Integer, default=4, nullable=False)
+    daily_goal_cycles: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     auto_start_breaks: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     auto_start_focus: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     sound_enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -218,6 +223,10 @@ class PomodoroSession(Base):
         CheckConstraint("planned_seconds > 0", name="ck_pomodoro_sessions_planned_seconds"),
         CheckConstraint("elapsed_seconds >= 0", name="ck_pomodoro_sessions_elapsed_seconds"),
         CheckConstraint("cycle_index >= 1", name="ck_pomodoro_sessions_cycle_index"),
+        CheckConstraint(
+            "planned_cycles IS NULL OR planned_cycles >= 1",
+            name="ck_pomodoro_sessions_planned_cycles",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -227,6 +236,19 @@ class PomodoroSession(Base):
         index=True,
     )
     task_title_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    project_title_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    time_block_id: Mapped[int | None] = mapped_column(
+        ForeignKey("time_blocks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    time_block_title_snapshot: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    planned_cycles: Mapped[int | None] = mapped_column(Integer, nullable=True)
     phase: Mapped[PomodoroPhase] = mapped_column(
         SQLEnum(
             PomodoroPhase,
@@ -254,4 +276,6 @@ class PomodoroSession(Base):
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    task: Mapped[Task | None] = relationship()
+    task: Mapped[Task | None] = relationship(foreign_keys=[task_id])
+    project: Mapped[Task | None] = relationship(foreign_keys=[project_id])
+    time_block: Mapped[TimeBlock | None] = relationship(foreign_keys=[time_block_id])

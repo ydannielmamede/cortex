@@ -1,24 +1,102 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../services/api.js'
-import { buildDocumentTitle, computeLiveRemainingSeconds } from './pomodoro.js'
+import { localDateToday } from '../../utils/dates.js'
+import {
+  buildDocumentTitle,
+  computeLiveRemainingSeconds,
+  getSessionTargetLabel,
+  isSameFocusTarget,
+} from './pomodoro.js'
 import { playPomodoroChime, sendPomodoroBrowserNotification } from './pomodoroAudio.js'
 
 const PomodoroContext = createContext(null)
 
-export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, children }) {
+function extractSessionTarget(session) {
+  if (!session) return null
+  if (session.time_block_id != null) {
+    return {
+      targetKind: 'time_block',
+      timeBlockId: Number(session.time_block_id),
+      taskId: session.task_id != null ? Number(session.task_id) : null,
+      projectId: session.project_id != null ? Number(session.project_id) : null,
+      plannedCycles: session.planned_cycles || session.time_block?.planned_cycles || null,
+      completedCycles: session.time_block?.completed_cycles ?? 0,
+      label: getSessionTargetLabel(session),
+    }
+  }
+  if (session.task_id != null) {
+    return {
+      targetKind: 'task',
+      taskId: Number(session.task_id),
+      projectId: session.project_id != null ? Number(session.project_id) : null,
+      timeBlockId: null,
+      label: getSessionTargetLabel(session),
+    }
+  }
+  if (session.project_id != null) {
+    return {
+      targetKind: 'project',
+      projectId: Number(session.project_id),
+      taskId: null,
+      timeBlockId: null,
+      label: getSessionTargetLabel(session),
+    }
+  }
+  return {
+    targetKind: 'free',
+    taskId: null,
+    projectId: null,
+    timeBlockId: null,
+    label: '',
+  }
+}
+
+export function PomodoroProvider({
+  authenticated,
+  tasks = [],
+  projects = [],
+  onTasksChanged,
+  children,
+}) {
   const [state, setState] = useState(null)
+  const [todayBlocks, setTodayBlocks] = useState([])
   const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
+  const [targetKind, setTargetKind] = useState('task')
   const [selectedTaskId, setSelectedTaskId] = useState('')
+  const [selectedProjectId, setSelectedProjectId] = useState('')
+  const [selectedTimeBlockId, setSelectedTimeBlockId] = useState('')
+  const [pendingSwitchTarget, setPendingSwitchTarget] = useState(null)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const serverOffsetRef = useRef(0)
   const alertedSessionIdRef = useRef(null)
   const autoAdvancedSessionIdRef = useRef(null)
+  const lastFocusTargetRef = useRef(null)
   const stateRef = useRef(null)
   stateRef.current = state
+
+  const syncSelectionFromSession = useCallback((session) => {
+    if (!session) return
+    if (session.time_block_id != null) {
+      setTargetKind('time_block')
+      setSelectedTimeBlockId(String(session.time_block_id))
+      if (session.task_id != null) setSelectedTaskId(String(session.task_id))
+      if (session.project_id != null) setSelectedProjectId(String(session.project_id))
+      return
+    }
+    if (session.task_id != null) {
+      setTargetKind('task')
+      setSelectedTaskId(String(session.task_id))
+      return
+    }
+    if (session.project_id != null) {
+      setTargetKind('project')
+      setSelectedProjectId(String(session.project_id))
+    }
+  }, [])
 
   const applyServerState = useCallback((nextState) => {
     const clientNow = Date.now()
@@ -28,10 +106,28 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     }
     setNowMs(clientNow)
     setState(nextState)
-    if (nextState?.active_session?.task_id) {
-      setSelectedTaskId(String(nextState.active_session.task_id))
+    if (nextState?.active_session) {
+      syncSelectionFromSession(nextState.active_session)
+      if (nextState.active_session.phase === 'focus') {
+        lastFocusTargetRef.current = extractSessionTarget(nextState.active_session)
+      }
+    } else {
+      setPendingSwitchTarget(null)
     }
-  }, [])
+  }, [syncSelectionFromSession])
+
+  const refreshTodayBlocks = useCallback(async () => {
+    if (!authenticated) return []
+    try {
+      const today = localDateToday()
+      const data = await api(`/api/v1/time-blocks?date=${encodeURIComponent(today)}`)
+      const list = Array.isArray(data) ? data : []
+      setTodayBlocks(list)
+      return list
+    } catch {
+      return []
+    }
+  }, [authenticated])
 
   const refresh = useCallback(async () => {
     if (!authenticated) return null
@@ -52,13 +148,21 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
   useEffect(() => {
     if (!authenticated) {
       setState(null)
+      setTodayBlocks([])
       setPanelOpen(false)
+      setPendingSwitchTarget(null)
       setError('')
       document.title = 'Cortex'
       return
     }
     void refresh()
-  }, [authenticated, refresh])
+    void refreshTodayBlocks()
+  }, [authenticated, refresh, refreshTodayBlocks])
+
+  useEffect(() => {
+    if (!authenticated || !panelOpen) return
+    void refreshTodayBlocks()
+  }, [authenticated, panelOpen, refreshTodayBlocks])
 
   useEffect(() => {
     if (!authenticated) return undefined
@@ -98,6 +202,8 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
   const start = useCallback(async ({
     phase = null,
     taskId = null,
+    projectId = null,
+    timeBlockId = null,
     durationMinutes = null,
     moveTaskToInProgress = true,
     notes = null,
@@ -110,6 +216,8 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
       }
       if (phase) body.phase = phase
       if (taskId != null && taskId !== '') body.task_id = Number(taskId)
+      if (projectId != null && projectId !== '') body.project_id = Number(projectId)
+      if (timeBlockId != null && timeBlockId !== '') body.time_block_id = Number(timeBlockId)
       if (durationMinutes != null) body.duration_minutes = Number(durationMinutes)
       if (notes) body.notes = notes
 
@@ -119,9 +227,13 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
       })
       alertedSessionIdRef.current = null
       autoAdvancedSessionIdRef.current = null
+      setPendingSwitchTarget(null)
       applyServerState(nextState)
       if (body.task_id && moveTaskToInProgress) {
         void onTasksChanged?.()
+      }
+      if (body.time_block_id) {
+        void refreshTodayBlocks()
       }
       return nextState
     } catch (requestError) {
@@ -130,7 +242,7 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     } finally {
       setBusy(false)
     }
-  }, [applyServerState, onTasksChanged])
+  }, [applyServerState, onTasksChanged, refreshTodayBlocks])
 
   const pause = useCallback(async () => {
     setBusy(true)
@@ -165,6 +277,10 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
   const complete = useCallback(async ({ completeTask = false, notes = null } = {}) => {
     setBusy(true)
     setError('')
+    const previousSession = stateRef.current?.active_session || null
+    if (previousSession?.phase === 'focus') {
+      lastFocusTargetRef.current = extractSessionTarget(previousSession)
+    }
     try {
       const payload = { complete_task: Boolean(completeTask) }
       if (notes != null) payload.notes = notes
@@ -173,8 +289,9 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
         body: JSON.stringify(payload),
       })
       applyServerState(nextState)
-      if (completeTask) {
+      if (completeTask || previousSession?.phase === 'focus') {
         void onTasksChanged?.()
+        void refreshTodayBlocks()
       }
       return nextState
     } catch (requestError) {
@@ -183,7 +300,7 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     } finally {
       setBusy(false)
     }
-  }, [applyServerState, onTasksChanged])
+  }, [applyServerState, onTasksChanged, refreshTodayBlocks])
 
   const cancel = useCallback(async () => {
     setBusy(true)
@@ -208,14 +325,14 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
         method: 'PUT',
         body: JSON.stringify(patch),
       })
-      await refresh()
+      await Promise.all([refresh(), refreshTodayBlocks()])
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível salvar as configurações.')
       throw requestError
     } finally {
       setBusy(false)
     }
-  }, [refresh])
+  }, [refresh, refreshTodayBlocks])
 
   // Dispara alerta sonoro, notificação do navegador e avanço automático (se configurado) quando o timer chega a zero.
   useEffect(() => {
@@ -225,7 +342,7 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
       if (state?.settings?.sound_enabled) {
         playPomodoroChime(activeSession.phase)
       }
-      sendPomodoroBrowserNotification(activeSession.phase, activeSession.task_title || '')
+      sendPomodoroBrowserNotification(activeSession.phase, getSessionTargetLabel(activeSession))
     }
 
     const shouldAutoAdvance =
@@ -234,16 +351,42 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
 
     if (shouldAutoAdvance && !busy && autoAdvancedSessionIdRef.current !== activeSession.id) {
       autoAdvancedSessionIdRef.current = activeSession.id
-      const previousTaskId = activeSession.task_id
+      const savedTarget = activeSession.phase === 'focus'
+        ? extractSessionTarget(activeSession)
+        : lastFocusTargetRef.current
+
       void (async () => {
         try {
           const afterComplete = await complete({ completeTask: false })
           const nextPhase = afterComplete?.suggested_next_phase || 'focus'
-          await start({
-            phase: nextPhase,
-            taskId: nextPhase === 'focus' ? previousTaskId : null,
-            moveTaskToInProgress: nextPhase === 'focus',
-          })
+
+          // Se o bloco de tempo acabou de cumprir todos os ciclos planejados, não inicia mais um ciclo além da meta.
+          if (savedTarget?.timeBlockId && nextPhase === 'focus') {
+            const latestRecent = afterComplete?.recent_sessions?.find(
+              (item) => Number(item.time_block_id) === Number(savedTarget.timeBlockId),
+            )
+            const completedForBlock = latestRecent?.time_block?.completed_cycles ?? 0
+            const plannedForBlock = latestRecent?.planned_cycles || savedTarget.plannedCycles || 0
+            if (plannedForBlock > 0 && completedForBlock >= plannedForBlock) {
+              return
+            }
+          }
+
+          if (nextPhase === 'focus') {
+            await start({
+              phase: 'focus',
+              taskId: savedTarget?.timeBlockId ? null : savedTarget?.taskId || null,
+              projectId: savedTarget?.timeBlockId || savedTarget?.taskId ? null : savedTarget?.projectId || null,
+              timeBlockId: savedTarget?.timeBlockId || null,
+              moveTaskToInProgress: Boolean(savedTarget?.taskId || savedTarget?.timeBlockId),
+            })
+          } else {
+            await start({
+              phase: nextPhase,
+              timeBlockId: savedTarget?.timeBlockId || null,
+              moveTaskToInProgress: false,
+            })
+          }
         } catch {
           // O erro já é exposto via state `error`.
         }
@@ -251,19 +394,36 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     }
   }, [activeSession, isOvertime, state?.settings, busy, complete, start])
 
-  const startFocusForTask = useCallback(async (taskId) => {
-    if (taskId != null) {
-      setSelectedTaskId(String(taskId))
-    }
+  const startOrPromptForTarget = useCallback(async (target) => {
+    const current = stateRef.current?.active_session || null
     setPanelOpen(true)
-    const current = stateRef.current
-    if (current?.active_session) {
-      return current
+
+    if (current) {
+      if (isSameFocusTarget(current, target)) {
+        setPendingSwitchTarget(null)
+        return stateRef.current
+      }
+      setPendingSwitchTarget(target)
+      return stateRef.current
     }
+
+    if (target.timeBlockId != null) {
+      setTargetKind('time_block')
+      setSelectedTimeBlockId(String(target.timeBlockId))
+    } else if (target.taskId != null) {
+      setTargetKind('task')
+      setSelectedTaskId(String(target.taskId))
+    } else if (target.projectId != null) {
+      setTargetKind('project')
+      setSelectedProjectId(String(target.projectId))
+    }
+
     try {
       return await start({
         phase: 'focus',
-        taskId: taskId != null ? Number(taskId) : null,
+        taskId: target.taskId ?? null,
+        projectId: target.projectId ?? null,
+        timeBlockId: target.timeBlockId ?? null,
         moveTaskToInProgress: true,
       })
     } catch {
@@ -271,21 +431,86 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     }
   }, [start])
 
+  const startFocusForTask = useCallback(async (taskId, title = '') => {
+    if (taskId == null) return null
+    const matchedTask = tasks.find((item) => Number(item.id) === Number(taskId))
+    return startOrPromptForTarget({
+      kind: 'task',
+      taskId: Number(taskId),
+      label: title || matchedTask?.title || 'Tarefa selecionada',
+    })
+  }, [startOrPromptForTarget, tasks])
+
+  const startFocusForProject = useCallback(async (projectId, title = '') => {
+    if (projectId == null) return null
+    const matchedProject = projects.find((item) => Number(item.id) === Number(projectId))
+    return startOrPromptForTarget({
+      kind: 'project',
+      projectId: Number(projectId),
+      label: title || matchedProject?.title || 'Projeto selecionado',
+    })
+  }, [projects, startOrPromptForTarget])
+
+  const startFocusForTimeBlock = useCallback(async (blockOrId) => {
+    if (blockOrId == null) return null
+    const blockId = typeof blockOrId === 'object' ? Number(blockOrId.id) : Number(blockOrId)
+    const label = typeof blockOrId === 'object'
+      ? (blockOrId.display_title || blockOrId.title || 'Bloco de tempo')
+      : (todayBlocks.find((item) => Number(item.id) === blockId)?.display_title || 'Bloco de tempo')
+    return startOrPromptForTarget({
+      kind: 'time_block',
+      timeBlockId: blockId,
+      label,
+    })
+  }, [startOrPromptForTarget, todayBlocks])
+
+  const switchFocusToPendingTarget = useCallback(async () => {
+    if (!pendingSwitchTarget) return null
+    const target = pendingSwitchTarget
+    setPendingSwitchTarget(null)
+    try {
+      await cancel()
+      return await start({
+        phase: 'focus',
+        taskId: target.taskId ?? null,
+        projectId: target.projectId ?? null,
+        timeBlockId: target.timeBlockId ?? null,
+        moveTaskToInProgress: true,
+      })
+    } catch {
+      return null
+    }
+  }, [cancel, pendingSwitchTarget, start])
+
   const value = useMemo(() => ({
     state,
     tasks,
+    projects,
+    todayBlocks,
     loading,
     busy,
     error,
     clearError: () => setError(''),
     panelOpen,
     openPanel: () => setPanelOpen(true),
-    closePanel: () => setPanelOpen(false),
+    closePanel: () => {
+      setPendingSwitchTarget(null)
+      setPanelOpen(false)
+    },
     activeSession,
     liveRemainingSeconds,
     isOvertime,
+    targetKind,
+    setTargetKind,
     selectedTaskId,
     setSelectedTaskId,
+    selectedProjectId,
+    setSelectedProjectId,
+    selectedTimeBlockId,
+    setSelectedTimeBlockId,
+    pendingSwitchTarget,
+    clearPendingSwitchTarget: () => setPendingSwitchTarget(null),
+    switchFocusToPendingTarget,
     start,
     pause,
     resume,
@@ -293,10 +518,15 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     cancel,
     saveSettings,
     refresh,
+    refreshTodayBlocks,
     startFocusForTask,
+    startFocusForProject,
+    startFocusForTimeBlock,
   }), [
     state,
     tasks,
+    projects,
+    todayBlocks,
     loading,
     busy,
     error,
@@ -304,7 +534,12 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     activeSession,
     liveRemainingSeconds,
     isOvertime,
+    targetKind,
     selectedTaskId,
+    selectedProjectId,
+    selectedTimeBlockId,
+    pendingSwitchTarget,
+    switchFocusToPendingTarget,
     start,
     pause,
     resume,
@@ -312,7 +547,10 @@ export function PomodoroProvider({ authenticated, tasks = [], onTasksChanged, ch
     cancel,
     saveSettings,
     refresh,
+    refreshTodayBlocks,
     startFocusForTask,
+    startFocusForProject,
+    startFocusForTimeBlock,
   ])
 
   return <PomodoroContext.Provider value={value}>{children}</PomodoroContext.Provider>

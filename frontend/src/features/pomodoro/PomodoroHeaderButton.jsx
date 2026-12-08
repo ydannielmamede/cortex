@@ -1,5 +1,5 @@
 import { Pause, Timer } from 'lucide-react'
-import { formatCountdown, getPhaseMeta } from './pomodoro.js'
+import { formatCountdown, getPhaseMeta, getSessionTargetLabel } from './pomodoro.js'
 import { usePomodoro } from './PomodoroProvider.jsx'
 
 export function PomodoroHeaderButton() {
@@ -21,13 +21,15 @@ export function PomodoroHeaderButton() {
           ? ' is-focus'
           : ' is-break'
 
+  const targetLabel = getSessionTargetLabel(activeSession)
+  const targetSuffix = targetLabel ? ` · ${targetLabel}` : ''
   const ariaLabel = !activeSession
     ? 'Abrir Pomodoro'
     : isOvertime
-      ? `Pomodoro (${phaseMeta.label}) finalizado — abrir para concluir`
+      ? `Pomodoro (${phaseMeta.label}${targetSuffix}) finalizado — abrir para concluir`
       : isPaused
-        ? `Pomodoro pausado em ${countdown} (${phaseMeta.label})`
-        : `Pomodoro em ${phaseMeta.label}: ${countdown} restantes`
+        ? `Pomodoro pausado em ${countdown} (${phaseMeta.label}${targetSuffix})`
+        : `Pomodoro em ${phaseMeta.label}: ${countdown} restantes${targetSuffix}`
 
   return <button
     type="button"

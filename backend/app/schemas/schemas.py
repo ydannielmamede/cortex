@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backend.app.models.models import EisenhowerQuadrant, TaskPriority, TaskStatus
+from backend.app.schemas.pomodoro import PomodoroWeeklyFocusSummary
 
 
 def _strip_required_text(value: str) -> str:
@@ -131,6 +132,8 @@ class TaskOut(BaseModel):
     auto_promoted_at: datetime | None = None
     effective_eisenhower_quadrant: EisenhowerQuadrant | None = None
     promoted_for_today: bool = False
+    focused_cycles: int = 0
+    focused_minutes: int = 0
     subtasks: list[SubtaskOut] = Field(default_factory=list)
 
     @model_validator(mode="after")
@@ -193,6 +196,8 @@ class ProjectTaskOut(BaseModel):
     estimated_minutes: int
     status: TaskStatus
     directory_id: int | None = None
+    focused_cycles: int = 0
+    focused_minutes: int = 0
     subtasks: list[SubtaskOut] = Field(default_factory=list)
 
 
@@ -225,6 +230,9 @@ class ProjectOut(BaseModel):
     due_at: datetime | None
     status: TaskStatus
     created_at: datetime
+    focused_cycles: int = 0
+    focused_minutes: int = 0
+    focused_minutes_last_7_days: int = 0
     tasks: list[ProjectTaskOut] = Field(default_factory=list, validation_alias="project_tasks")
     directories: list[ProjectDirectoryOut] = Field(default_factory=list)
 
@@ -259,6 +267,8 @@ class SummaryProjectItem(BaseModel):
     in_progress_tasks: int
     overdue_tasks: int
     progress_percent: int
+    focused_cycles_last_7_days: int = 0
+    focused_minutes_last_7_days: int = 0
 
 
 class SummaryWeeklyRhythm(BaseModel):
@@ -286,3 +296,4 @@ class DaySummaryOut(BaseModel):
     by_status: list[SummaryStatusCount] = Field(default_factory=list)
     by_category: list[SummaryCategoryCount] = Field(default_factory=list)
     projects: list[SummaryProjectItem] = Field(default_factory=list)
+    focus: PomodoroWeeklyFocusSummary = Field(default_factory=PomodoroWeeklyFocusSummary)

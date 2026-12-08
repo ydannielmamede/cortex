@@ -12,8 +12,10 @@ from backend.app.schemas.pomodoro import (
     PomodoroSettingsUpdate,
     PomodoroStartRequest,
     PomodoroStateOut,
+    PomodoroWeeklyFocusSummary,
 )
 from backend.app.services.pomodoro import (
+    build_weekly_focus_summary,
     cancel_pomodoro,
     complete_pomodoro,
     get_pomodoro_state,
@@ -76,3 +78,11 @@ def read_history(
 @router.put("/settings", response_model=PomodoroSettingsOut, dependencies=[Depends(require_auth)])
 def save_settings(payload: PomodoroSettingsUpdate, db: Session = Depends(get_db)):
     return update_pomodoro_settings(db, payload)
+
+
+@router.get("/summary", response_model=PomodoroWeeklyFocusSummary, dependencies=[Depends(require_auth)])
+def read_focus_summary(
+    days: int = Query(default=7, ge=1, le=30),
+    db: Session = Depends(get_db),
+):
+    return build_weekly_focus_summary(db, days=days)

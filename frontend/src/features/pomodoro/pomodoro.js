@@ -4,6 +4,13 @@ export const POMODORO_PHASES = [
   { value: 'long_break', label: 'Pausa longa', shortLabel: 'Pausa longa' },
 ]
 
+export const POMODORO_TARGET_KINDS = [
+  { value: 'task', label: 'Tarefa' },
+  { value: 'project', label: 'Projeto' },
+  { value: 'time_block', label: 'Bloco hoje' },
+  { value: 'free', label: 'Livre' },
+]
+
 export const POMODORO_PRESETS = [
   {
     id: 'classic',
@@ -42,6 +49,32 @@ export function getPhaseDurationMinutes(settings, phase) {
   return settings.focus_minutes ?? 25
 }
 
+export function computeTimeBlockPomodoroPlan(durationMinutes, settings = null) {
+  const safeDuration = Math.max(1, Math.floor(Number(durationMinutes) || 1))
+  const focus = Math.max(1, Number(settings?.focus_minutes) || 25)
+  const shortBreak = Math.max(1, Number(settings?.short_break_minutes) || 5)
+  const longBreak = Math.max(1, Number(settings?.long_break_minutes) || 15)
+  const cyclesBeforeLong = Math.max(1, Number(settings?.cycles_before_long_break) || 4)
+
+  if (safeDuration < focus) {
+    return { plannedCycles: 1, focusMinutes: safeDuration }
+  }
+
+  let cycles = 0
+  let used = 0
+  while (true) {
+    if (cycles > 0) {
+      const breakMinutes = cycles % cyclesBeforeLong === 0 ? longBreak : shortBreak
+      if (used + breakMinutes + focus > safeDuration) break
+      used += breakMinutes
+    }
+    if (used + focus > safeDuration) break
+    used += focus
+    cycles += 1
+  }
+  return { plannedCycles: Math.max(1, cycles), focusMinutes: focus }
+}
+
 export function formatCountdown(totalSeconds) {
   const safeSeconds = Math.max(0, Math.floor(Number(totalSeconds) || 0))
   const hours = Math.floor(safeSeconds / 3600)
@@ -59,6 +92,34 @@ export function formatFocusedMinutes(minutes) {
   const hours = Math.floor(safeMinutes / 60)
   const remainder = safeMinutes % 60
   return remainder > 0 ? `${hours}h ${remainder}min` : `${hours}h`
+}
+
+export function formatCycleCount(cycles) {
+  const count = Math.max(0, Math.floor(Number(cycles) || 0))
+  return `${count} ${count === 1 ? 'ciclo' : 'ciclos'}`
+}
+
+export function getSessionTargetLabel(session) {
+  if (!session) return ''
+  return session.target_label || session.time_block_title || session.task_title || session.project_title || ''
+}
+
+export function isSameFocusTarget(session, target) {
+  if (!session || !target) return false
+  if (target.timeBlockId != null) {
+    return Number(session.time_block_id) === Number(target.timeBlockId)
+  }
+  if (target.taskId != null) {
+    return session.time_block_id == null && Number(session.task_id) === Number(target.taskId)
+  }
+  if (target.projectId != null) {
+    return (
+      session.time_block_id == null
+      && session.task_id == null
+      && Number(session.project_id) === Number(target.projectId)
+    )
+  }
+  return false
 }
 
 export function computeLiveRemainingSeconds(session, nowMs = Date.now(), serverOffsetMs = 0) {
@@ -107,6 +168,18 @@ export function selectFocusableTasks(tasks = [], todayIso = '') {
       }
       const rankDiff = rank(left) - rank(right)
       if (rankDiff !== 0) return rankDiff
+      return (left.title || '').localeCompare(right.title || '', 'pt-BR')
+    })
+}
+
+export function selectFocusableProjects(projects = []) {
+  return projects
+    .filter((project) => project && project.is_project && !project.is_archived)
+    .slice()
+    .sort((left, right) => {
+      const leftDone = left.status === 'Concluído' ? 1 : 0
+      const rightDone = right.status === 'Concluído' ? 1 : 0
+      if (leftDone !== rightDone) return leftDone - rightDone
       return (left.title || '').localeCompare(right.title || '', 'pt-BR')
     })
 }

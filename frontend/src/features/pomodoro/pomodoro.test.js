@@ -3,9 +3,14 @@ import {
   buildDocumentTitle,
   computeLiveRemainingSeconds,
   computeProgressPercent,
+  computeTimeBlockPomodoroPlan,
   formatCountdown,
+  formatCycleCount,
   formatFocusedMinutes,
   getPhaseDurationMinutes,
+  getSessionTargetLabel,
+  isSameFocusTarget,
+  selectFocusableProjects,
   selectFocusableTasks,
 } from './pomodoro.js'
 
@@ -75,5 +80,45 @@ describe('pomodoro helpers', () => {
     ]
     const ordered = selectFocusableTasks(tasks, '2026-12-08')
     expect(ordered.map((item) => item.id)).toEqual([6, 5, 4, 3])
+  })
+
+  it('calculates deterministic Pomodoro cycle plans for time blocks', () => {
+    const classic = { focus_minutes: 25, short_break_minutes: 5, long_break_minutes: 15, cycles_before_long_break: 4 }
+    const deep = { focus_minutes: 50, short_break_minutes: 10, long_break_minutes: 20, cycles_before_long_break: 3 }
+
+    // 14h às 16h (120 min) no padrão 25/5 -> 4 ciclos de 25 min
+    expect(computeTimeBlockPomodoroPlan(120, classic)).toEqual({ plannedCycles: 4, focusMinutes: 25 })
+    expect(computeTimeBlockPomodoroPlan(60, classic)).toEqual({ plannedCycles: 2, focusMinutes: 25 })
+    expect(computeTimeBlockPomodoroPlan(30, classic)).toEqual({ plannedCycles: 1, focusMinutes: 25 })
+    // Bloco menor que 1 ciclo ajusta duração de foco ao bloco
+    expect(computeTimeBlockPomodoroPlan(15, classic)).toEqual({ plannedCycles: 1, focusMinutes: 15 })
+    // 3h (180 min) inclui pausa longa após o 4º ciclo -> 5 ciclos
+    expect(computeTimeBlockPomodoroPlan(180, classic)).toEqual({ plannedCycles: 5, focusMinutes: 25 })
+    // Modo profundo 50/10 em 120 min -> 2 ciclos de 50 min
+    expect(computeTimeBlockPomodoroPlan(120, deep)).toEqual({ plannedCycles: 2, focusMinutes: 50 })
+  })
+
+  it('selects focusable projects excluding archived and prioritizing active ones', () => {
+    const projects = [
+      { id: 1, title: 'Arquivado', is_project: true, is_archived: true, status: 'A fazer' },
+      { id: 2, title: 'Concluído', is_project: true, is_archived: false, status: 'Concluído' },
+      { id: 3, title: 'Beta', is_project: true, is_archived: false, status: 'Em andamento' },
+      { id: 4, title: 'Alpha', is_project: true, is_archived: false, status: 'A fazer' },
+    ]
+    expect(selectFocusableProjects(projects).map((item) => item.id)).toEqual([4, 3, 2])
+  })
+
+  it('formats cycle counts, resolves target labels and matches active focus targets', () => {
+    expect(formatCycleCount(0)).toBe('0 ciclos')
+    expect(formatCycleCount(1)).toBe('1 ciclo')
+    expect(formatCycleCount(4)).toBe('4 ciclos')
+
+    expect(getSessionTargetLabel({ target_label: 'Bloco 14h–16h', task_title: 'Tarefa' })).toBe('Bloco 14h–16h')
+    expect(getSessionTargetLabel({ project_title: 'Cortex' })).toBe('Cortex')
+
+    expect(isSameFocusTarget({ task_id: 10, time_block_id: null }, { taskId: 10 })).toBe(true)
+    expect(isSameFocusTarget({ task_id: 10, time_block_id: 5 }, { taskId: 10 })).toBe(false)
+    expect(isSameFocusTarget({ time_block_id: 5 }, { timeBlockId: 5 })).toBe(true)
+    expect(isSameFocusTarget({ project_id: 3, task_id: null, time_block_id: null }, { projectId: 3 })).toBe(true)
   })
 })

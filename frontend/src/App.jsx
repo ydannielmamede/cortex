@@ -300,7 +300,7 @@ export default function App() {
         ? 'Resumo'
         : 'Projetos'
 
-  return <PomodoroProvider authenticated={authenticated} tasks={tasks} onTasksChanged={load}>
+  return <PomodoroProvider authenticated={authenticated} tasks={tasks} projects={projectContexts} onTasksChanged={load}>
     <TaskEditorProvider
       tasks={tasks}
       projects={projectContexts}

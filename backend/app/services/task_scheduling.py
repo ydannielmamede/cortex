@@ -129,6 +129,15 @@ def build_day_summary(db: Session, now: datetime | None = None) -> dict:
         key=lambda item: (-item["count"], item["name"].casefold()),
     )
 
+    from backend.app.services.pomodoro import build_weekly_focus_summary
+
+    focus_summary = build_weekly_focus_summary(db, days=7, now=now)
+    focus_by_project_id = {
+        item.project_id: item
+        for item in focus_summary.by_project
+        if item.project_id is not None
+    }
+
     project_summaries = []
     for project in active_projects:
         linked = list(project.project_tasks) + [
@@ -145,6 +154,7 @@ def build_day_summary(db: Session, now: datetime | None = None) -> dict:
             if t.status != TaskStatus.DONE and t.due_at and t.due_at.date() < today
         )
         progress_percent = round((completed_tasks / total_tasks) * 100) if total_tasks else 0
+        project_focus = focus_by_project_id.get(project.id)
         project_summaries.append({
             "id": project.id,
             "title": project.title,
@@ -154,6 +164,8 @@ def build_day_summary(db: Session, now: datetime | None = None) -> dict:
             "in_progress_tasks": in_progress_tasks,
             "overdue_tasks": overdue_tasks,
             "progress_percent": progress_percent,
+            "focused_cycles_last_7_days": project_focus.completed_cycles if project_focus else 0,
+            "focused_minutes_last_7_days": project_focus.focused_minutes if project_focus else 0,
         })
     project_summaries.sort(
         key=lambda item: (
@@ -187,6 +199,7 @@ def build_day_summary(db: Session, now: datetime | None = None) -> dict:
         "by_status": by_status,
         "by_category": by_category,
         "projects": project_summaries,
+        "focus": focus_summary.model_dump(),
     }
 
 

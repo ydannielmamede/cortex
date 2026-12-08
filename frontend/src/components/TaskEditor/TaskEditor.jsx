@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
 import { Check, ChevronDown, Pencil, Play, RotateCcw, Timer, Trash2 } from 'lucide-react'
 import { getPriorityForQuadrant } from '../../features/board/eisenhower.js'
+import { formatCycleCount, formatFocusedMinutes } from '../../features/pomodoro/pomodoro.js'
 import { useOptionalPomodoro } from '../../features/pomodoro/PomodoroProvider.jsx'
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
@@ -892,6 +893,13 @@ export default function TaskEditor({
         suggestedField="estimate"
         onEdit={markFieldEdited}
       />}
+      {!isCreating && !isProjectDraft && task?.focused_cycles > 0 && <div className="task-editor-focus-summary" role="status">
+        <Timer className="ui-icon" aria-hidden="true" />
+        <span>
+          <strong>Tempo focado:</strong> {formatCycleCount(task.focused_cycles)} ({formatFocusedMinutes(task.focused_minutes)})
+          {Number(estimatedMinutes) > 0 && <> · estimado: {formatFocusedMinutes(Number(estimatedMinutes))}</>}
+        </span>
+      </div>}
       {!isProjectDraft && <section className="project-task-editor-section" aria-labelledby={`${formId}-checklist-heading`}>
         <div className="project-task-checklist-heading">
           <h3 id={`${formId}-checklist-heading`} className="project-task-editor-section-title">
@@ -985,7 +993,7 @@ export default function TaskEditor({
           disabled={deleting || saving || transitioningStatus}
           onClick={() => {
             onClose()
-            void pomodoro.startFocusForTask(task.id)
+            void pomodoro.startFocusForTask(task.id, task.title)
           }}
         >
           <IconText icon={Timer}> Focar</IconText>

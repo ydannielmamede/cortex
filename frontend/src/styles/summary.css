@@ -545,12 +545,184 @@
   font-size: 12.5px;
 }
 
+/* Seção de Tempo focado na semana no Resumo */
+.summary-banner-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.summary-link-button.is-accent {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.summary-link-button.is-accent:hover {
+  background: var(--accent-soft-hover);
+}
+
+.summary-focus-analytics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.summary-focus-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+.summary-focus-project-link {
+  display: inline-flex;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.summary-focus-project-link:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.summary-focus-row-value {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: baseline;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.summary-focus-row-value small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.summary-focus-task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.summary-focus-task-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+.summary-focus-task-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+.summary-focus-task-link {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.summary-focus-task-link span:last-child,
+.summary-focus-task-deleted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.summary-focus-task-link:hover {
+  color: var(--accent-text);
+  text-decoration: underline;
+}
+.summary-focus-task-deleted {
+  color: var(--text-muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.summary-focus-task-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.summary-focus-task-badge {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.summary-focus-task-badge strong {
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.summary-focus-task-badge small {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.summary-project-focus-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--accent-text);
+  font-weight: 650;
+}
+.summary-project-focus-stat .ui-icon {
+  width: 12px;
+  height: 12px;
+}
+.summary-project-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.summary-project-focus-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid var(--accent-border);
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.summary-project-focus-btn:hover {
+  background: var(--accent-soft-hover);
+}
+.summary-project-focus-btn .ui-icon {
+  width: 13px;
+  height: 13px;
+}
+
 @media (max-width: 760px) {
   .summary-hero { padding: 18px; }
   .summary-hero h1 { font-size: 24px; }
   .summary-metrics-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .summary-rhythm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-details-grid { grid-template-columns: minmax(0, 1fr); }
+  .summary-focus-analytics-grid { grid-template-columns: minmax(0, 1fr); }
   .summary-panel { padding: 14px; }
   .summary-bar-chart { gap: 6px; }
 }

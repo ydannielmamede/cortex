@@ -22,6 +22,7 @@ import {
   Clock3,
   Minus,
   Plus,
+  Timer,
   Trash2,
 } from 'lucide-react'
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
@@ -33,6 +34,8 @@ import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { api } from '../../services/api.js'
 import { localDateToday } from '../../utils/dates.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
+import { computeTimeBlockPomodoroPlan, formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
+import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import {
   DEFAULT_BLOCK_MINUTES,
   DURATION_PRESETS,
@@ -121,6 +124,8 @@ function TimelineBlockCard({
   timelineStartMinute,
   timelineEndMinute,
   busy,
+  isFocused = false,
+  onFocusBlock,
   onEdit,
   onToggleComplete,
   onAdjustDuration,
@@ -176,6 +181,20 @@ function TimelineBlockCard({
         <strong className="tb-block-title">{block.display_title}</strong>
       </div>
       <div className="tb-block-actions" onPointerDown={(event) => event.stopPropagation()}>
+        {onFocusBlock && <button
+          type="button"
+          className={`tb-block-focus-btn${isFocused ? ' is-active' : ''}`}
+          aria-label={isFocused ? `Em foco no bloco ${block.display_title}` : `Focar no bloco ${block.display_title}`}
+          title={isFocused ? 'Sessão Pomodoro ativa neste bloco' : `Iniciar Pomodoro (${block.planned_pomodoro_cycles || 1} ${(block.planned_pomodoro_cycles || 1) === 1 ? 'ciclo' : 'ciclos'})`}
+          disabled={busy}
+          onClick={(event) => {
+            event.stopPropagation()
+            onFocusBlock(block)
+          }}
+        >
+          <Timer className="ui-icon" aria-hidden="true" />
+          <span>{isFocused ? 'Focando' : 'Focar'}</span>
+        </button>}
         <button
           type="button"
           className="tb-block-icon-btn"
@@ -220,6 +239,12 @@ function TimelineBlockCard({
     <div className="tb-block-meta">
       <span>{minutesToTimeString(block.start_minute)} – {minutesToTimeString(block.end_minute)}</span>
       <span>· {formatDurationLabel(block.duration_minutes)}</span>
+      {block.planned_pomodoro_cycles > 0 && <span className={`tb-cycles-pill${(block.completed_pomodoro_cycles || 0) >= block.planned_pomodoro_cycles ? ' is-done' : ''}`}>
+        <Timer className="ui-icon" aria-hidden="true" />
+        {block.completed_pomodoro_cycles > 0
+          ? `${block.completed_pomodoro_cycles}/${block.planned_pomodoro_cycles} ciclos${block.focused_minutes > 0 ? ` · ${formatFocusedMinutes(block.focused_minutes)}` : ''}`
+          : formatCycleCount(block.planned_pomodoro_cycles)}
+      </span>}
       {block.task?.effective_eisenhower_quadrant && <QuadrantBadge quadrant={block.task.effective_eisenhower_quadrant} />}
       {block.has_conflict && <span className="tb-conflict-pill" title="Sobrepõe outro bloco neste horário">
         <AlertTriangle className="ui-icon" aria-hidden="true" /> Conflito
@@ -237,6 +262,7 @@ export function TimeBlockingView({
   const isMobile = useIsMobileViewport()
   const { openTask } = useTaskEditor()
   const { completeTask } = useTaskActions()
+  const pomodoro = useOptionalPomodoro()
   const [selectedDate, setSelectedDate] = useState(() => localDateToday())
   const [blocks, setBlocks] = useState([])
   const [loading, setLoading] = useState(true)
@@ -278,10 +304,12 @@ export function TimeBlockingView({
     }
   }, [])
 
+  const completedPomodoroCycles = pomodoro?.state?.today?.completed_focus_cycles ?? 0
+
   useEffect(() => {
     setLoading(true)
     void loadBlocks(selectedDate)
-  }, [loadBlocks, selectedDate, tasks])
+  }, [loadBlocks, selectedDate, tasks, completedPomodoroCycles])
 
   const queue = useMemo(() => selectTimeBlockQueue(queueTasks), [queueTasks])
   const timedReminders = useMemo(() => getTimedRemindersForDate(tasks, selectedDate), [tasks, selectedDate])
@@ -369,6 +397,7 @@ export function TimeBlockingView({
         }),
       })
       await loadBlocks(selectedDate)
+      void pomodoro?.refreshTodayBlocks()
       onBlocksChanged?.()
     } catch (requestError) {
       onMoveError?.(task, requestError.message)
@@ -403,6 +432,7 @@ export function TimeBlockingView({
         }),
       })
       await loadBlocks(selectedDate)
+      void pomodoro?.refreshTodayBlocks()
       onBlocksChanged?.()
     } catch (requestError) {
       await loadBlocks(selectedDate)
@@ -424,6 +454,7 @@ export function TimeBlockingView({
         body: JSON.stringify({ end_minute: nextEnd }),
       })
       await loadBlocks(selectedDate)
+      void pomodoro?.refreshTodayBlocks()
       onBlocksChanged?.()
     } catch (requestError) {
       setError(requestError.message)
@@ -437,6 +468,7 @@ export function TimeBlockingView({
     try {
       await api(`/api/v1/time-blocks/${block.id}`, { method: 'DELETE' })
       await loadBlocks(selectedDate)
+      void pomodoro?.refreshTodayBlocks()
       onBlocksChanged?.()
     } catch (requestError) {
       setError(requestError.message)
@@ -497,6 +529,7 @@ export function TimeBlockingView({
       }
       setEditorState(null)
       await loadBlocks(selectedDate)
+      void pomodoro?.refreshTodayBlocks()
       onBlocksChanged?.()
     } catch (requestError) {
       setEditorState((current) => ({ ...current, saving: false, error: requestError.message }))
@@ -629,6 +662,8 @@ export function TimeBlockingView({
                   timelineStartMinute={timelineStartMinute}
                   timelineEndMinute={timelineEndMinute}
                   busy={busyId === item.block.id}
+                  isFocused={Boolean(pomodoro?.activeSession && Number(pomodoro.activeSession.time_block_id) === Number(item.block.id))}
+                  onFocusBlock={pomodoro ? (block) => void pomodoro.startFocusForTimeBlock(block) : null}
                   onEdit={openEditDialog}
                   onToggleComplete={(block) => void handleToggleComplete(block)}
                   onAdjustDuration={(block, delta) => void handleAdjustDuration(block, delta)}
@@ -755,6 +790,19 @@ export function TimeBlockingView({
           })}
         </div>
 
+        {editorState.startTime && editorState.endTime && (() => {
+          const startMin = timeStringToMinutes(editorState.startTime)
+          const endMin = timeStringToMinutes(editorState.endTime)
+          if (startMin === null || endMin === null || endMin <= startMin) return null
+          const plan = computeTimeBlockPomodoroPlan(endMin - startMin, pomodoro?.state?.settings)
+          return <p className="tb-pomodoro-plan-hint">
+            <Timer className="ui-icon" aria-hidden="true" />
+            <span>
+              Este bloco comporta <strong>{formatCycleCount(plan.plannedCycles)}</strong> de {plan.focusMinutes} min no Pomodoro.
+            </span>
+          </p>
+        })()}
+
         <label>
           <span>Notas (opcional)</span>
           <textarea
@@ -779,6 +827,16 @@ export function TimeBlockingView({
               if (targetBlock) void handleDeleteBlock(targetBlock)
             }}
           >Remover bloco</button>}
+          {editorState.mode === 'edit' && pomodoro && <button
+            type="button"
+            className="project-task-pomodoro-button"
+            disabled={editorState.saving}
+            onClick={() => {
+              const targetBlock = blocks.find((item) => item.id === editorState.id)
+              setEditorState(null)
+              if (targetBlock) void pomodoro.startFocusForTimeBlock(targetBlock)
+            }}
+          ><Timer className="ui-icon" aria-hidden="true" /> Focar</button>}
           <span className="project-task-editor-spacer" />
           <button
             type="button"

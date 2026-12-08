@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useDraggable } from '@dnd-kit/core'
-import { Check } from 'lucide-react'
+import { Check, Timer } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
@@ -11,6 +11,8 @@ import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { usePrefersReducedMotion } from '../../motion.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
+import { formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
+import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import { getEffectiveQuadrant } from './eisenhower.js'
 
 function TaskCardContent({
@@ -30,6 +32,7 @@ function TaskCardContent({
   const [completionPending, setCompletionPending] = useState(false)
   const { openTask } = useTaskEditor()
   const { completeTask } = useTaskActions()
+  const pomodoro = useOptionalPomodoro()
   const shouldReduceMotion = usePrefersReducedMotion()
   const wasCompleted = useRef(task.status === 'Concluído')
   const justCompleted = task.status === 'Concluído' && (!wasCompleted.current || animateCompletedCheck)
@@ -54,6 +57,19 @@ function TaskCardContent({
   const taskDueLabel = dueDate
     ? `${formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}${overdue ? ' · atrasada' : ''}`
     : null
+  const isActivelyFocused = Boolean(
+    pomodoro?.activeSession
+    && Number(pomodoro.activeSession.task_id) === Number(task.id),
+  )
+  const canFocusTask = Boolean(pomodoro && !task.is_project && task.status !== 'Concluído')
+  const focusCountLabel = task.focused_cycles > 0
+    ? `${formatCycleCount(task.focused_cycles)}${task.focused_minutes > 0 ? ` · ${formatFocusedMinutes(task.focused_minutes)}` : ''}`
+    : ''
+
+  function handleFocusClick(event) {
+    event.stopPropagation()
+    void pomodoro?.startFocusForTask(task.id, task.title)
+  }
 
   useEffect(() => {
     wasCompleted.current = task.status === 'Concluído'
@@ -163,6 +179,20 @@ function TaskCardContent({
             {taskDueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>{taskDueLabel}</span>}
             {task.is_reminder && <CategoryBadge category={task.category} />}
             <TaskOriginBadge origin={origin} />
+            {focusCountLabel && <span className="task-card-focus-stat" title={`Tempo focado: ${focusCountLabel}`}>
+              <Timer className="ui-icon" aria-hidden="true" /> {focusCountLabel}
+            </span>}
+            {canFocusTask && <button
+              type="button"
+              className={`task-card-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
+              aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
+              title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={handleFocusClick}
+            >
+              <Timer className="ui-icon" aria-hidden="true" />
+              <span>{isActivelyFocused ? 'Focando' : 'Focar'}</span>
+            </button>}
           </div>
           {task.auto_rescheduled_at && <p className="rescheduled-badge">Remanejada automaticamente</p>}
         </>
@@ -182,12 +212,15 @@ function TaskCardContent({
               {taskDueLabel}
             </span>}
           </div>
-          {((showQuadrant && effectiveQuadrant) || (task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0 || task.auto_promoted_at || task.promoted_for_today || task.auto_rescheduled_at) && <div className="task-card-meta is-matrix-meta">
+          {((showQuadrant && effectiveQuadrant) || (task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0 || task.auto_promoted_at || task.promoted_for_today || task.auto_rescheduled_at || focusCountLabel || canFocusTask) && <div className="task-card-meta is-matrix-meta">
             {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
             {task.is_reminder && <CategoryBadge category={task.category} />}
             {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
             {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
               {completedSubtasks}/{task.subtasks.length}
+            </span>}
+            {focusCountLabel && <span className="task-card-focus-stat" title={`Tempo focado: ${focusCountLabel}`}>
+              <Timer className="ui-icon" aria-hidden="true" /> {focusCountLabel}
             </span>}
             {task.auto_promoted_at && <span className="task-card-matrix-chip is-promoted" title="Promovida automaticamente de Q2 pelo prazo">
               ↑ Q2
@@ -198,6 +231,17 @@ function TaskCardContent({
             {task.auto_rescheduled_at && <span className="task-card-matrix-chip" title="Remanejada automaticamente">
               Remanejada
             </span>}
+            {canFocusTask && <button
+              type="button"
+              className={`task-card-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
+              aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
+              title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={handleFocusClick}
+            >
+              <Timer className="ui-icon" aria-hidden="true" />
+              <span>{isActivelyFocused ? 'Focando' : 'Focar'}</span>
+            </button>}
           </div>}
         </>}
     {error && <p className="error" role="alert">{error}</p>}

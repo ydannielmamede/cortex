@@ -239,4 +239,239 @@ def test_pomodoro_settings_validation_rejects_out_of_range(client):
     assert client.put("/api/v1/pomodoro/settings", json={"short_break_minutes": 61}).status_code == 422
     assert client.put("/api/v1/pomodoro/settings", json={"long_break_minutes": 91}).status_code == 422
     assert client.put("/api/v1/pomodoro/settings", json={"cycles_before_long_break": 0}).status_code == 422
+    assert client.put("/api/v1/pomodoro/settings", json={"daily_goal_cycles": 0}).status_code == 422
+    assert client.put("/api/v1/pomodoro/settings", json={"daily_goal_cycles": 25}).status_code == 422
     assert client.put("/api/v1/pomodoro/settings", json={"unknown_field": True}).status_code == 422
+
+    # Meta diária opcional pode ser definida e removida (None)
+    set_goal = client.put("/api/v1/pomodoro/settings", json={"daily_goal_cycles": 6})
+    assert set_goal.status_code == 200
+    assert set_goal.json()["daily_goal_cycles"] == 6
+    assert client.get("/api/v1/pomodoro/state").json()["today"]["daily_goal_cycles"] == 6
+
+    clear_goal = client.put("/api/v1/pomodoro/settings", json={"daily_goal_cycles": None})
+    assert clear_goal.status_code == 200
+    assert clear_goal.json()["daily_goal_cycles"] is None
+    assert client.get("/api/v1/pomodoro/state").json()["today"]["daily_goal_cycles"] is None
+
+
+def test_pomodoro_project_and_time_block_linking_with_4_cycles_plan(client):
+    project = client.post(
+        "/api/v1/projects",
+        json={"title": "Projeto Alpha", "project_color": "#10B981"},
+    ).json()
+    project_id = project["id"]
+
+    project_data = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": "Escrever arquitetura", "estimated_minutes": 60},
+    ).json()
+    task_id = project_data["tasks"][0]["id"]
+
+    # Bloco das 14:00 às 16:00 (120 min) vinculado à tarefa -> 4 ciclos de 25 min no padrão 25/5
+    block = client.post(
+        "/api/v1/time-blocks",
+        json={
+            "block_date": "2026-12-08",
+            "start_minute": 14 * 60,
+            "end_minute": 16 * 60,
+            "task_id": task_id,
+        },
+    ).json()
+    assert block["planned_pomodoro_cycles"] == 4
+    assert block["completed_pomodoro_cycles"] == 0
+    assert block["focused_minutes"] == 0
+
+    # Bloco curto de 15 min -> 1 ciclo ajustado para 15 min
+    short_block = client.post(
+        "/api/v1/time-blocks",
+        json={
+            "block_date": "2026-12-08",
+            "start_minute": 16 * 60,
+            "end_minute": 16 * 60 + 15,
+            "title": "Revisão rápida",
+        },
+    ).json()
+    assert short_block["planned_pomodoro_cycles"] == 1
+
+    # Valida rejeição ao misturar task_id divergente ou project_id inválido
+    other_project = client.post("/api/v1/projects", json={"title": "Outro"}).json()
+    assert client.post(
+        "/api/v1/pomodoro/start",
+        json={"task_id": task_id, "project_id": other_project["id"]},
+    ).status_code == 422
+    assert client.post(
+        "/api/v1/pomodoro/start",
+        json={"project_id": task_id},
+    ).status_code == 422
+
+    # Inicia e conclui 2 ciclos de 25 min a partir do bloco das 14h–16h
+    base_time = datetime(2026, 12, 8, 17, 0, 0, tzinfo=timezone.utc)
+    db = SessionLocal()
+    try:
+        s1 = start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, time_block_id=block["id"]),
+            now=base_time,
+        )
+        assert s1.active_session is not None
+        assert s1.active_session.target_kind == "time_block"
+        assert s1.active_session.time_block_id == block["id"]
+        assert s1.active_session.task_id == task_id
+        assert s1.active_session.project_id == project_id
+        assert s1.active_session.planned_cycles == 4
+        assert s1.active_session.block_cycle_number == 1
+        assert s1.active_session.planned_seconds == 25 * 60
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=base_time + timedelta(minutes=25))
+
+        s2 = start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, time_block_id=block["id"]),
+            now=base_time + timedelta(minutes=30),
+        )
+        assert s2.active_session is not None
+        assert s2.active_session.block_cycle_number == 2
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=base_time + timedelta(minutes=55))
+
+        # Sessão curta no bloco de 15 min ajusta planned_seconds para 15 * 60
+        s_short = start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, time_block_id=short_block["id"]),
+            now=base_time + timedelta(minutes=60),
+        )
+        assert s_short.active_session is not None
+        assert s_short.active_session.planned_seconds == 15 * 60
+        assert s_short.active_session.planned_cycles == 1
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=base_time + timedelta(minutes=75))
+
+        # Sessão vinculada diretamente ao projeto (sem tarefa)
+        s_proj = start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, project_id=project_id),
+            now=base_time + timedelta(minutes=80),
+        )
+        assert s_proj.active_session is not None
+        assert s_proj.active_session.target_kind == "project"
+        assert s_proj.active_session.task_id is None
+        assert s_proj.active_session.project_id == project_id
+        assert s_proj.active_session.project_title == "Projeto Alpha"
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=base_time + timedelta(minutes=105))
+    finally:
+        db.close()
+
+    # Verifica bloco atualizado com 2/4 ciclos e 50 min focados
+    day_blocks = client.get("/api/v1/time-blocks?date=2026-12-08").json()
+    refreshed_block = next(item for item in day_blocks if item["id"] == block["id"])
+    assert refreshed_block["planned_pomodoro_cycles"] == 4
+    assert refreshed_block["completed_pomodoro_cycles"] == 2
+    assert refreshed_block["focused_minutes"] == 50
+
+    # Verifica tarefa com 2 ciclos / 50 min e projeto com 3 ciclos / 75 min (2 da tarefa + 1 direto)
+    tasks_list = client.get("/api/v1/tasks").json()
+    refreshed_task = next(item for item in tasks_list if item["id"] == task_id)
+    assert refreshed_task["focused_cycles"] == 2
+    assert refreshed_task["focused_minutes"] == 50
+
+    projects_list = client.get("/api/v1/projects").json()
+    refreshed_project = next(item for item in projects_list if item["id"] == project_id)
+    assert refreshed_project["focused_cycles"] == 3
+    assert refreshed_project["focused_minutes"] == 75
+    assert refreshed_project["tasks"][0]["focused_cycles"] == 2
+    assert refreshed_project["tasks"][0]["focused_minutes"] == 50
+
+
+def test_pomodoro_weekly_focus_summary_and_day_summary_integration(client):
+    project = client.post(
+        "/api/v1/projects",
+        json={"title": "Aprender Python", "project_color": "#4F46E5"},
+    ).json()
+    project_id = project["id"]
+    task_id = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": "Estudar FastAPI", "estimated_minutes": 45},
+    ).json()["tasks"][0]["id"]
+    reminder = client.post(
+        "/api/v1/tasks",
+        json={"title": "Pagar boleto", "is_reminder": True},
+    ).json()
+
+    now_utc = datetime.now(timezone.utc)
+    db = SessionLocal()
+    try:
+        # 2 ciclos na tarefa de projeto (50 min)
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=task_id),
+            now=now_utc - timedelta(hours=3),
+        )
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(hours=3) + timedelta(minutes=25))
+
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=task_id),
+            now=now_utc - timedelta(hours=2),
+        )
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(hours=2) + timedelta(minutes=25))
+
+        # 1 ciclo direto no projeto (25 min)
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, project_id=project_id),
+            now=now_utc - timedelta(hours=1, minutes=30),
+        )
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(hours=1, minutes=5))
+
+        # 1 ciclo em lembrete (15 min)
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=reminder["id"], duration_minutes=15),
+            now=now_utc - timedelta(minutes=50),
+        )
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(minutes=35))
+
+        # 1 ciclo livre (20 min)
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, duration_minutes=20),
+            now=now_utc - timedelta(minutes=30),
+        )
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(minutes=10))
+
+        # 1 pausa concluída (não deve entrar no tempo focado)
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.SHORT_BREAK, duration_minutes=5),
+            now=now_utc - timedelta(minutes=9),
+        )
+        complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(minutes=4))
+    finally:
+        db.close()
+
+    day_summary = client.get("/api/v1/tasks/summary/day").json()
+    focus = day_summary["focus"]
+    assert focus["completed_cycles"] == 5
+    assert focus["focused_minutes"] == 110  # 50 + 25 + 15 + 20
+
+    by_project = {item["title"]: item for item in focus["by_project"]}
+    assert by_project["Aprender Python"]["focused_minutes"] == 75
+    assert by_project["Aprender Python"]["completed_cycles"] == 3
+    assert by_project["Lembretes"]["focused_minutes"] == 15
+    assert by_project["Foco livre"]["focused_minutes"] == 20
+
+    by_task = {item["title"]: item for item in focus["by_task"]}
+    assert by_task["Estudar FastAPI"]["completed_cycles"] == 2
+    assert by_task["Estudar FastAPI"]["focused_minutes"] == 50
+    assert by_task["Estudar FastAPI"]["estimated_minutes"] == 45
+    assert by_task["Estudar FastAPI"]["total_completed_cycles"] == 2
+    assert by_task["Pagar boleto"]["completed_cycles"] == 1
+    assert by_task["Pagar boleto"]["focused_minutes"] == 15
+
+    # Projeto no resumo também traz os minutos focados na semana
+    summary_project = next(item for item in day_summary["projects"] if item["id"] == project_id)
+    assert summary_project["focused_cycles_last_7_days"] == 3
+    assert summary_project["focused_minutes_last_7_days"] == 75
+
+    # Endpoint dedicado /api/v1/pomodoro/summary retorna os mesmos números
+    direct_summary = client.get("/api/v1/pomodoro/summary?days=7").json()
+    assert direct_summary["focused_minutes"] == 110
+    assert direct_summary["completed_cycles"] == 5

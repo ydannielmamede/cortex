@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Archive, ArchiveRestore, Check, Folder, MoreHorizontal, Plus, Settings, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Folder, MoreHorizontal, Plus, Settings, Timer, Trash2 } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx'
 import { Dialog } from '../../components/ui/Dialog.jsx'
@@ -11,10 +11,13 @@ import { getStaggerStyle, usePresence } from '../../motion.js'
 import { api } from '../../services/api.js'
 import { localDateToday } from '../../utils/dates.js'
 import { getProjectSummary } from '../../utils/projects.js'
+import { formatFocusedMinutes } from '../pomodoro/pomodoro.js'
+import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import { ProjectCardPreview, ProjectColorPicker } from './ProjectColorPicker.jsx'
 
 export function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, onDeleteProject, onTasksChanged, staggerIndex = null }) {
   const { openNewTask } = useTaskEditor()
+  const pomodoro = useOptionalPomodoro()
   const projectMenuRef = useRef(null)
   const projectMenuTriggerRef = useRef(null)
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
@@ -34,6 +37,10 @@ export function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, o
     : null
   const [actionError, setActionError] = useState('')
   const [savingAction, setSavingAction] = useState(false)
+  const isProjectFocused = Boolean(
+    pomodoro?.activeSession
+    && Number(pomodoro.activeSession.project_id) === Number(project.id),
+  )
 
   async function handleSaveProject(event) {
     event.preventDefault()
@@ -119,6 +126,9 @@ export function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, o
           <Folder className="ui-icon" aria-hidden="true" />
         </span>
         <span className="project-summary-badges">
+          {project.focused_minutes_last_7_days > 0 && <span className="project-focus-week-badge" title="Tempo focado nos últimos 7 dias">
+            <Timer className="ui-icon" aria-hidden="true" /> {formatFocusedMinutes(project.focused_minutes_last_7_days)}/sem
+          </span>}
           {inProgressCount > 0 && <span className="project-in-progress-badge">{inProgressCount} em andamento</span>}
           {overdueCount > 0 && <span className="project-overdue-count">{overdueCount} atrasada{overdueCount === 1 ? '' : 's'}</span>}
         </span>
@@ -149,6 +159,15 @@ export function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, o
       {nextTask && <span className={`project-summary-next-task${nextTaskOverdue ? ' overdue' : ''}`}>
         <strong className="project-summary-next-label">Próxima:</strong> {nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}
       </span>}
+      {pomodoro && !project.is_archived && !completed && <button
+        type="button"
+        className={`project-summary-focus-btn${isProjectFocused ? ' is-active' : ''}`}
+        aria-label={isProjectFocused ? `Em foco no projeto ${project.title}` : `Focar no projeto ${project.title}`}
+        onClick={() => void pomodoro.startFocusForProject(project.id, project.title)}
+      >
+        <Timer className="ui-icon" aria-hidden="true" />
+        <span>{isProjectFocused ? 'Focando' : 'Focar'}</span>
+      </button>}
       {taskCount === 0 && <button
         type="button"
         className="project-summary-card-action add-task"

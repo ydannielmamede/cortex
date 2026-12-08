@@ -82,5 +82,8 @@ class TimeBlockOut(BaseModel):
     display_title: str
     notes: str | None = None
     has_conflict: bool = False
+    planned_pomodoro_cycles: int = 1
+    completed_pomodoro_cycles: int = 0
+    focused_minutes: int = 0
     created_at: datetime
     task: TimeBlockTaskOut | None = None

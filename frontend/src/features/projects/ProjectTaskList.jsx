@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Check, ChevronDown, Plus } from 'lucide-react'
+import { Check, ChevronDown, Plus, Timer } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { IconText } from '../../components/ui/IconText.jsx'
@@ -9,6 +9,8 @@ import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getStaggerStyle, usePrefersReducedMotion } from '../../motion.js'
 import { formatProjectTaskDueDate, localDateToday } from '../../utils/dates.js'
 import { getNextProjectTask } from '../../utils/projects.js'
+import { formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
+import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 
 export function ProjectTaskRow({ task, onError, staggerIndex = null }) {
   const completed = task.status === 'Concluído'
@@ -16,6 +18,7 @@ export function ProjectTaskRow({ task, onError, staggerIndex = null }) {
   const [savingStatus, setSavingStatus] = useState(false)
   const { openTask } = useTaskEditor()
   const { moveTaskStatus } = useTaskActions()
+  const pomodoro = useOptionalPomodoro()
   const wasCompleted = useRef(completed)
   const justCompleted = completed && !wasCompleted.current
   const taskDueDate = task.due_at?.slice(0, 10)
@@ -24,6 +27,13 @@ export function ProjectTaskRow({ task, onError, staggerIndex = null }) {
     ? formatProjectTaskDueDate(taskDueDate, task.due_at.slice(11, 16))
     : null
   const priorityColor = PRIORITIES.find((item) => item.value === task.priority)?.color || '#64748b'
+  const isActivelyFocused = Boolean(
+    pomodoro?.activeSession
+    && Number(pomodoro.activeSession.task_id) === Number(task.id),
+  )
+  const focusLabel = task.focused_cycles > 0
+    ? `${formatCycleCount(task.focused_cycles)}${task.focused_minutes > 0 ? ` · ${formatFocusedMinutes(task.focused_minutes)}` : ''}`
+    : ''
 
   useEffect(() => {
     wasCompleted.current = completed
@@ -65,11 +75,24 @@ export function ProjectTaskRow({ task, onError, staggerIndex = null }) {
     >
       <span className="project-task-priority-dot" style={{ '--priority-color': priorityColor }} role="img" aria-label={`Prioridade ${task.priority}`} title={`Prioridade ${task.priority}`} />
       <span className="project-task-title">{task.title}</span>
-      {(taskDueLabel || task.status === 'Em andamento') && <span className="project-task-row-meta">
+      {(taskDueLabel || task.status === 'Em andamento' || focusLabel) && <span className="project-task-row-meta">
+        {focusLabel && <small className="project-task-focus-chip" title={`Tempo focado: ${focusLabel}`}>
+          <Timer className="ui-icon" aria-hidden="true" /> {focusLabel}
+        </small>}
         {taskDueLabel && <small className={`project-task-due-chip${taskOverdue ? ' overdue' : ''}`}>{taskDueLabel}</small>}
         {task.status === 'Em andamento' && <span className="project-task-in-progress-badge"><span className="project-task-in-progress-dot" aria-hidden="true" /><span>Em andamento</span></span>}
       </span>}
     </button>
+    {pomodoro && !completed && <button
+      type="button"
+      className={`project-task-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
+      aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
+      title={isActivelyFocused ? 'Pomodoro ativo nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
+      onClick={() => void pomodoro.startFocusForTask(task.id, task.title)}
+    >
+      <Timer className="ui-icon" aria-hidden="true" />
+      <span>{isActivelyFocused ? 'Focando' : 'Focar'}</span>
+    </button>}
   </li>
 }
 

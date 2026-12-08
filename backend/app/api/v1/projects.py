@@ -13,6 +13,7 @@ from backend.app.schemas.schemas import (
     ProjectTaskMove,
 )
 from backend.app.services.eisenhower import priority_for_quadrant
+from backend.app.services.pomodoro import attach_project_focus_stats
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.task_ordering import append_task_to_column
 
@@ -30,17 +31,19 @@ def get_project(db: Session, project_id: int) -> Task:
     project = project_query(db).filter(Task.id == project_id, Task.is_project.is_(True)).one_or_none()
     if not project:
         raise HTTPException(404, "Projeto não encontrado")
+    attach_project_focus_stats(db, [project])
     return project
 
 
 @router.get("", response_model=list[ProjectOut], dependencies=[Depends(require_auth)])
 def list_projects(archived: bool = False, db: Session = Depends(get_db)):
-    return (
+    projects = (
         project_query(db)
         .filter(Task.is_project.is_(True), Task.is_archived.is_(archived))
         .order_by(Task.created_at.desc())
         .all()
     )
+    return attach_project_focus_stats(db, projects)
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_auth)])

@@ -714,13 +714,13 @@
 /* Matriz de Eisenhower (com Caixa de entrada) */
 .eisenhower-workspace {
   display: grid;
-  gap: 14px;
+  gap: 24px;
   min-width: 0;
 }
 .eisenhower-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
   min-width: 0;
 }
 .eisenhower-zone {
@@ -729,8 +729,8 @@
   min-width: 0;
   min-height: 184px;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: 14px;
+  padding: 20px;
   overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 14px;
@@ -755,10 +755,10 @@
 .eisenhower-zone.tone-q2::before { background: linear-gradient(90deg, var(--tone-blue), color-mix(in srgb, var(--tone-blue) 25%, transparent)); }
 .eisenhower-zone.tone-q3::before { background: linear-gradient(90deg, var(--tone-amber), color-mix(in srgb, var(--tone-amber) 25%, transparent)); }
 .eisenhower-zone.tone-q4::before { background: linear-gradient(90deg, var(--tone-slate), color-mix(in srgb, var(--tone-slate) 20%, transparent)); }
-.eisenhower-zone.is-empty:not(.is-inbox) { min-height: 136px; }
+.eisenhower-zone.is-empty:not(.is-inbox) { min-height: 148px; }
 .eisenhower-zone.is-inbox {
-  min-height: 92px;
-  padding: 14px 16px;
+  min-height: 96px;
+  padding: 18px 20px;
   border-style: dashed;
   border-color: var(--border-strong);
   background: color-mix(in srgb, var(--bg-surface) 60%, var(--bg-column));
@@ -766,7 +766,7 @@
 .eisenhower-zone.is-inbox.is-compact-empty {
   min-height: 0;
   gap: 0;
-  padding: 10px 14px;
+  padding: 14px 18px;
   border-style: solid;
   border-color: var(--border-subtle);
   background: color-mix(in srgb, var(--bg-surface) 45%, var(--bg-column));
@@ -781,7 +781,11 @@
   min-width: 0;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-page) 55%, var(--bg-surface));
 }
 .eisenhower-zone-title-block { display: grid; min-width: 0; gap: 3px; }
 .eisenhower-zone-title-row { display: flex; min-width: 0; align-items: center; gap: 8px; }

@@ -71,7 +71,7 @@ textarea { min-height: 180px; resize: vertical; }
 
 /* Shell & Navegação */
 .app { display: flex; min-width: 320px; min-height: 100dvh; flex-direction: column; }
-.app header {
+.app > header {
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-default);
   position: sticky;

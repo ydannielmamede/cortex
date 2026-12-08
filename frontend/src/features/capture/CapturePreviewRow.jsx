@@ -54,7 +54,7 @@ export function CapturePreviewRow({
           disabled={disabled}
         >
           <span className="capture-preview-title-group">
-            <Icon className="ui-icon capture-preview-type-icon" aria-hidden="true" />
+            <Icon className={`ui-icon capture-preview-type-icon is-${kind}`} aria-hidden="true" />
             <span className="capture-preview-title">{displayTitle}</span>
           </span>
           {details.length > 0 && (

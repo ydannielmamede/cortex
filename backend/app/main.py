@@ -18,6 +18,7 @@ from backend.app.core.config import settings
 from backend.app.core.security import derive_session_secret
 from backend.app.db.session import SessionLocal
 from backend.app.services.task_scheduling import local_now, reschedule_overdue_high_priority_tasks
+from backend.app.services.telegram_bot import build_telegram_bot_from_settings
 
 logger = logging.getLogger(__name__)
 
@@ -51,14 +52,31 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(60)
 
     maintenance_task = asyncio.create_task(maintain_tasks())
+    telegram_runtime = build_telegram_bot_from_settings(settings)
+    telegram_task: asyncio.Task | None = None
+    if telegram_runtime is not None:
+        telegram_client, telegram_bot = telegram_runtime
+        telegram_task = asyncio.create_task(telegram_bot.run_forever())
+    else:
+        telegram_client = None
+
     try:
         yield
     finally:
         maintenance_task.cancel()
+        if telegram_task is not None:
+            telegram_task.cancel()
         try:
             await maintenance_task
         except asyncio.CancelledError:
             pass
+        if telegram_task is not None:
+            try:
+                await telegram_task
+            except asyncio.CancelledError:
+                pass
+        if telegram_client is not None:
+            await telegram_client.close()
 
 
 app = FastAPI(title="Cortex", lifespan=lifespan)

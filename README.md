@@ -23,6 +23,7 @@ Projetado para rodar com leveza desde uma máquina de desenvolvimento até um **
 - [Stack Tecnológica e Estrutura](#stack-tecnológica-e-estrutura)
 - [Desenvolvimento Local](#desenvolvimento-local)
 - [Deploy com Docker e Raspberry Pi](#deploy-com-docker-e-raspberry-pi)
+- [Bot do Telegram (Captura sem Navegador)](#bot-do-telegram-captura-sem-navegador)
 - [Variáveis de Ambiente](#variáveis-de-ambiente)
 - [Persistência, SQLite WAL e Backups](#persistência-sqlite-wal-e-backups)
 - [Referência Rápida da API REST](#referência-rápida-da-api-rest)
@@ -257,6 +258,41 @@ APP_PORT=8001 docker compose up -d
 
 ---
 
+## Bot do Telegram (Captura sem Navegador)
+
+O Cortex inclui um bot opcional do **Telegram** integrado ao próprio backend FastAPI, rodando no mesmo contêiner em modo **long polling** (`getUpdates`). Isso significa que o servidor do Cortex **busca** as mensagens no Telegram por conexão de saída — **nenhuma porta pública precisa ser aberta**, preservando o isolamento no Tailscale.
+
+### Como funciona
+- Envie qualquer texto livre para o bot (até **4.000 caracteres**).
+- O bot passa o texto pelo mesmo motor de captura com IA da interface web e responde com uma **prévia estruturada** e botões **✅ Confirmar** e **❌ Cancelar**.
+- Nada é salvo no banco de dados até você clicar em **Confirmar** (prévias expiram automaticamente após 15 minutos).
+- Se a IA estiver indisponível ou você preferir criar sem IA, use `/lembrete <título>` para gerar uma prévia manual de lembrete para hoje.
+- Comandos disponíveis: `/start`, `/ajuda`, `/lembrete <título>` e `/cancelar`.
+
+### Passo a passo para ativar
+
+1. **Crie o bot no Telegram**:
+   - Abra uma conversa com `@BotFather`, envie `/newbot`, escolha um nome e um `@username` terminado em `bot`.
+   - Copie o **token** gerado pelo `@BotFather`.
+2. **Descubra o seu ID numérico do Telegram**:
+   - Envie `/start` para o `@userinfobot` (ou `@RawDataBot`) e copie o campo `Id` (número inteiro, ex.: `123456789`).
+3. **Configure no `.env` local** (nunca envie para o Git):
+
+```env
+TELEGRAM_BOT_TOKEN=seu-token-do-botfather
+TELEGRAM_ALLOWED_USER_IDS=123456789
+```
+
+4. **Valide sua configuração (opcional, sem expor o token)**:
+   - `.venv/bin/python scripts/check_telegram_bot.py` (confirma se o token autentica no Telegram e quantos IDs estão autorizados).
+5. **Reinicie o Cortex**:
+   - Em Docker: `docker compose up -d` (ou `docker compose restart app`).
+   - Localmente: reinicie o `uvicorn`.
+
+> **Segurança (fail-closed):** o bot só é ativado quando **ambas** as variáveis (`TELEGRAM_BOT_TOKEN` e `TELEGRAM_ALLOWED_USER_IDS`) estão preenchidas. Mensagens e cliques vindos de qualquer outro `user_id` são ignorados automaticamente.
+
+---
+
 ## Variáveis de Ambiente
 
 Todas as configurações são lidas pelo backend a partir do arquivo `.env` na raiz do projeto (veja `.env.example`):
@@ -273,6 +309,10 @@ Todas as configurações são lidas pelo backend a partir do arquivo `.env` na r
 | `AI_API_KEY` | `""` | Chave de autenticação do provedor de IA. Nunca é exposta ou compilada no frontend. |
 | `AI_MODEL` | `gpt-oss-120b` | Identificador do modelo utilizado na organização da captura de tarefas. |
 | `AI_TIMEOUT_SECONDS` | `60` | Tempo limite máximo (em segundos) por chamada ao provedor de IA antes de abortar com mensagem clara. |
+| `TELEGRAM_BOT_TOKEN` | `""` | Token do bot criado no `@BotFather`. Se vazio, o bot permanece desativado. |
+| `TELEGRAM_ALLOWED_USER_IDS` | `""` | Lista de IDs numéricos do Telegram autorizados (separados por vírgula). Obrigatório para ativar o bot. |
+| `TELEGRAM_POLL_TIMEOUT_SECONDS` | `25` | Tempo de espera (em segundos) de cada ciclo de *long polling* (`getUpdates`) na Bot API do Telegram. |
+| `TELEGRAM_PREVIEW_TTL_SECONDS` | `900` | Tempo de validade (em segundos) de uma prévia pendente aguardando clique em **Confirmar** ou **Cancelar**. |
 
 ---
 

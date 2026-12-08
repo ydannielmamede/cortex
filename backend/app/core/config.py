@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     ai_api_key: str = ""
     ai_model: str = "gpt-oss-120b"
     ai_timeout_seconds: float = 60.0
+    telegram_bot_token: str = ""
+    telegram_allowed_user_ids: str = ""
+    telegram_poll_timeout_seconds: int = 25
+    telegram_preview_ttl_seconds: int = 900
 
 
 settings = Settings()

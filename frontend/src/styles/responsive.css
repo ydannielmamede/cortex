@@ -56,13 +56,15 @@
     min-width: 0;
     min-height: 44px;
     padding: 10px 14px;
+    border: 0;
+    background: transparent;
     text-align: left;
   }
   .app .mobile-nav-panel button.active {
-    border-color: var(--accent-border);
+    border: 0;
     background: var(--accent-soft);
     color: var(--accent-text);
-    font-weight: 700;
+    font-weight: 600;
   }
 
   input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),

@@ -123,19 +123,39 @@ textarea { min-height: 180px; resize: vertical; }
 .mobile-nav-backdrop,
 .mobile-nav-panel { display: none; }
 
-.app nav { display: flex; gap: 8px; }
-.app nav button { position: relative; isolation: isolate; }
+.app nav { display: flex; gap: 4px; }
+.app nav button {
+  position: relative;
+  isolation: isolate;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+.app nav button .ui-icon { color: currentColor; }
+.app nav button:hover {
+  background: var(--bg-muted);
+  color: var(--text-primary);
+}
 .app nav .nav-active-indicator {
   position: absolute;
   z-index: -1;
   inset: 0;
-  border: 1px solid var(--accent-border);
+  border: 0;
   border-radius: inherit;
   background: var(--accent-soft);
   animation: cortex-fade-in var(--duracao-rapida) var(--easing-entrada);
 }
 .app nav .nav-button-content { position: relative; z-index: 1; }
-.app nav button,
+.app nav button.active {
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-weight: 600;
+}
 .capture button,
 .board-toolbar button {
   min-height: 40px;
@@ -145,17 +165,10 @@ textarea { min-height: 180px; resize: vertical; }
   color: var(--text-secondary);
   padding: 9px 12px;
 }
-.app nav button:hover,
 .capture button:hover:not(:disabled),
 .board-toolbar button:hover {
   border-color: var(--accent-border-hover);
   background: var(--bg-muted);
-}
-.app nav button.active {
-  border-color: transparent;
-  background: transparent;
-  color: var(--accent-text);
-  font-weight: 700;
 }
 
 main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }

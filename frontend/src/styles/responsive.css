@@ -128,17 +128,16 @@
   .board { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: auto; }
   .eisenhower-grid { grid-template-columns: 1fr; }
   .eisenhower-inbox-cards { grid-template-columns: 1fr; }
-  .eisenhower-zone { min-height: 140px; }
+  .eisenhower-zone { min-height: 124px; padding: 14px; }
+  .eisenhower-zone.is-inbox.is-compact-empty { min-height: 0; padding: 10px 12px; }
   .column { min-height: 150px; max-height: none; height: auto; overflow-y: visible; }
   .column-tasks { flex: 1; }
   .board-page { flex: initial; }
   .board-toolbar { flex-direction: column; align-items: stretch; gap: 12px; }
   .board-filters { align-items: stretch; flex-direction: column; }
-  .board-project-filter,
-  .board-order-filter { min-width: 0; }
-  .board-order-hint { align-self: flex-start; padding: 0; }
+  .board-filter-select { width: 100%; min-width: 0; height: 40px; }
   .board-scope-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
-  .board-scope-segments button { min-height: 40px; padding: 5px; font-size: 12px; line-height: 1.15; white-space: normal; }
+  .board-scope-segments button { min-height: 38px; padding: 5px; font-size: 12px; line-height: 1.15; white-space: normal; }
 
   /* Captura mobile */
   .capture-preview-directory { grid-template-columns: minmax(0, 1fr) max-content; gap: 6px 8px; }

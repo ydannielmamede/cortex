@@ -17,6 +17,8 @@ function TaskCardContent({
   task,
   projects = [],
   compact = false,
+  matrix = false,
+  hideOriginBadge = false,
   compactCompleted = false,
   disableDrag = false,
   showQuadrant = false,
@@ -83,7 +85,7 @@ function TaskCardContent({
       if (!event.target.closest('button, input, select, textarea, a, [contenteditable="true"]')) onTouchStart?.(event)
     }}
     style={{ '--category-color': task.is_reminder ? task.category?.color || '#64748b' : project?.project_color || '#64748b' }}
-    className={`task-card${compact ? ' home-today-task' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && isOverdueCard ? ' overdue' : ''}${!compactCompleted && isOverdueCard ? ' is-overdue' : ''}${!compactCompleted && !compact && isQ1Highlight ? ' is-q1' : ''}${isDragging ? ' is-dragging' : ''}`}
+    className={`task-card${compact ? ' home-today-task' : ''}${matrix ? ' is-matrix' : ''}${compact && task.status === 'Concluído' ? ' completed' : ''}${compactCompleted ? ' completed-compact' : ''}${compact && isOverdueCard ? ' overdue' : ''}${!compactCompleted && isOverdueCard ? ' is-overdue' : ''}${!compactCompleted && !compact && !matrix && isQ1Highlight ? ' is-q1' : ''}${isDragging ? ' is-dragging' : ''}`}
     role="button"
     tabIndex={0}
     aria-haspopup="dialog"
@@ -128,6 +130,40 @@ function TaskCardContent({
           <TaskOriginBadge origin={origin} className="completed-task-project" />
         </span>
       </>
+      : matrix
+        ? <>
+          <div className="task-card-matrix-head">
+            <h3>
+              {taskPriority && <span
+                className="task-card-priority"
+                style={{ '--priority-color': taskPriority.color }}
+                role="img"
+                aria-label={`Prioridade ${taskPriority.label}`}
+                title={`Prioridade ${taskPriority.label}`}
+              />}
+              <span className="task-card-title-text">{task.title}</span>
+            </h3>
+            {taskDueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>
+              {taskDueLabel}
+            </span>}
+          </div>
+          {((task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0 || task.auto_promoted_at || task.promoted_for_today || task.auto_rescheduled_at) && <div className="task-card-meta is-matrix-meta">
+            {task.is_reminder && <CategoryBadge category={task.category} />}
+            {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
+            {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
+              {completedSubtasks}/{task.subtasks.length}
+            </span>}
+            {task.auto_promoted_at && <span className="task-card-matrix-chip is-promoted" title="Promovida automaticamente de Q2 pelo prazo">
+              ↑ Q2
+            </span>}
+            {!task.auto_promoted_at && task.promoted_for_today && <span className="task-card-matrix-chip is-promoted" title="Recorrente de Q2 promovida para Q1 hoje">
+              ↑ Q2 hoje
+            </span>}
+            {task.auto_rescheduled_at && <span className="task-card-matrix-chip" title="Remanejada automaticamente">
+              Remanejada
+            </span>}
+          </div>}
+        </>
       : <>
         {compact
           ? <button
@@ -164,7 +200,41 @@ function TaskCardContent({
             {task.is_reminder && <CategoryBadge category={task.category} />}
             <TaskOriginBadge origin={origin} />
           </div>
-          : <>
+          : matrix
+        ? <>
+          <div className="task-card-matrix-head">
+            <h3>
+              {taskPriority && <span
+                className="task-card-priority"
+                style={{ '--priority-color': taskPriority.color }}
+                role="img"
+                aria-label={`Prioridade ${taskPriority.label}`}
+                title={`Prioridade ${taskPriority.label}`}
+              />}
+              <span className="task-card-title-text">{task.title}</span>
+            </h3>
+            {taskDueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>
+              {taskDueLabel}
+            </span>}
+          </div>
+          {((task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0 || task.auto_promoted_at || task.promoted_for_today || task.auto_rescheduled_at) && <div className="task-card-meta is-matrix-meta">
+            {task.is_reminder && <CategoryBadge category={task.category} />}
+            {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
+            {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
+              {completedSubtasks}/{task.subtasks.length}
+            </span>}
+            {task.auto_promoted_at && <span className="task-card-matrix-chip is-promoted" title="Promovida automaticamente de Q2 pelo prazo">
+              ↑ Q2
+            </span>}
+            {!task.auto_promoted_at && task.promoted_for_today && <span className="task-card-matrix-chip is-promoted" title="Recorrente de Q2 promovida para Q1 hoje">
+              ↑ Q2 hoje
+            </span>}
+            {task.auto_rescheduled_at && <span className="task-card-matrix-chip" title="Remanejada automaticamente">
+              Remanejada
+            </span>}
+          </div>}
+        </>
+      : <>
             {task.is_reminder && <CategoryBadge category={task.category} />}
             {task.description && <p className="task-card-description">{task.description}</p>}
             <div className="task-card-meta">

@@ -9,7 +9,7 @@ import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
 import { getEffectiveQuadrant } from './eisenhower.js'
 
-export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
+export function TaskDragPreview({ drag, projects, showQuadrant = false, matrix = false, hideOriginBadge = false }) {
   const task = drag?.task
   const pickupWillChange = useTemporaryWillChange(task?.id ?? 'none', '--duracao-rapida', 150)
   if (!task) return null
@@ -42,6 +42,31 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
   const isQ1Highlight = task.status !== 'Concluído' && effectiveQuadrant === 'Q1'
   const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
 
+  const dueLabel = dueDate
+    ? `${formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}${overdue ? ' · atrasada' : ''}`
+    : null
+
+  if (matrix) {
+    return <article
+      className={`task-card is-matrix task-card-drag-preview${overdue ? ' is-overdue' : ''}`}
+      style={previewStyle}
+      aria-hidden="true"
+    >
+      <div className="task-card-matrix-head">
+        <h3>
+          {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
+          <span className="task-card-title-text">{task.title}</span>
+        </h3>
+        {dueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>{dueLabel}</span>}
+      </div>
+      {((task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0) && <div className="task-card-meta is-matrix-meta">
+        {task.is_reminder && <CategoryBadge category={task.category} />}
+        {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
+        {task.subtasks?.length > 0 && <span>{completedSubtasks}/{task.subtasks.length}</span>}
+      </div>}
+    </article>
+  }
+
   return <article
     className={`task-card task-card-drag-preview${overdue ? ' is-overdue' : ''}${isQ1Highlight ? ' is-q1' : ''}`}
     style={previewStyle}
@@ -56,8 +81,8 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false }) {
     <div className="task-card-meta">
       {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
       <TaskOriginBadge origin={origin} />
-      {dueDate && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
-        {formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}{overdue ? ' · atrasada' : ''}
+      {dueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
+        {dueLabel}
       </span>}
       {task.subtasks?.length > 0 && <span>{completedSubtasks}/{task.subtasks.length}</span>}
     </div>

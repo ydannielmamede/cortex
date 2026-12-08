@@ -266,79 +266,76 @@ export function BoardView({
       <div className="board-toolbar">
         <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
         <div className="board-filters">
-          <div className="board-scope-control">
-            <span className="board-filter-label">Visão</span>
-            <div className="board-scope-segments" role="group" aria-label="Modo de visualização do Quadro">
+          <div className="board-scope-segments" role="group" aria-label="Modo de visualização do Quadro">
+            {[
+              { value: 'kanban', label: 'Kanban' },
+              { value: 'matrix', label: 'Matriz' },
+            ].map((option) => <button
+              key={option.value}
+              type="button"
+              aria-pressed={boardViewMode === option.value}
+              aria-label={option.value === 'matrix' && matrixInboxCount > 0
+                ? `Matriz (${matrixInboxCount} ${matrixInboxCount === 1 ? 'item' : 'itens'} na Caixa de entrada)`
+                : undefined}
+              title={option.value === 'matrix' && matrixInboxCount > 0
+                ? `${matrixInboxCount} ${matrixInboxCount === 1 ? 'item aguardando' : 'itens aguardando'} na Caixa de entrada`
+                : undefined}
+              className={boardViewMode === option.value ? 'active' : ''}
+              onClick={() => setBoardViewMode(option.value)}
+            >
+              <span>{option.label}</span>
+              {option.value === 'matrix' && matrixInboxCount > 0 && <span className="board-view-badge" aria-hidden="true">{matrixInboxCount}</span>}
+            </button>)}
+          </div>
+          {boardViewMode === 'kanban'
+            ? <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas no Kanban">
               {[
-                { value: 'kanban', label: 'Kanban' },
-                { value: 'matrix', label: 'Matriz' },
+                { value: 'relevant', label: 'Foco', title: 'Em andamento, Q1 e prazos de hoje ou atrasados' },
+                { value: 'week', label: 'Semana', title: 'Em andamento, Q1 e prazos da semana' },
+                { value: 'all', label: 'Tudo', title: 'Todas as tarefas e lembretes' },
               ].map((option) => <button
                 key={option.value}
                 type="button"
-                aria-pressed={boardViewMode === option.value}
-                aria-label={option.value === 'matrix' && matrixInboxCount > 0
-                  ? `Matriz (${matrixInboxCount} ${matrixInboxCount === 1 ? 'item' : 'itens'} na Caixa de entrada)`
-                  : undefined}
-                title={option.value === 'matrix' && matrixInboxCount > 0
-                  ? `${matrixInboxCount} ${matrixInboxCount === 1 ? 'item aguardando' : 'itens aguardando'} na Caixa de entrada`
-                  : undefined}
-                className={boardViewMode === option.value ? 'active' : ''}
-                onClick={() => setBoardViewMode(option.value)}
-              >
-                <span>{option.label}</span>
-                {option.value === 'matrix' && matrixInboxCount > 0 && <span className="board-view-badge" aria-hidden="true">{matrixInboxCount}</span>}
-              </button>)}
+                title={option.title}
+                aria-pressed={boardScope === option.value}
+                className={boardScope === option.value ? 'active' : ''}
+                onClick={() => setBoardScope(option.value)}
+              >{option.label}</button>)}
             </div>
-          </div>
-          {boardViewMode === 'kanban'
-            ? <div className="board-scope-control">
-              <span className="board-filter-label">Mostrar</span>
-              <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas no Kanban">
-                {[
-                  { value: 'relevant', label: 'Foco', title: 'Em andamento, Q1 e prazos de hoje ou atrasados' },
-                  { value: 'week', label: 'Semana', title: 'Em andamento, Q1 e prazos da semana' },
-                  { value: 'all', label: 'Tudo', title: 'Todas as tarefas e lembretes' },
-                ].map((option) => <button
-                  key={option.value}
-                  type="button"
-                  title={option.title}
-                  aria-pressed={boardScope === option.value}
-                  className={boardScope === option.value ? 'active' : ''}
-                  onClick={() => setBoardScope(option.value)}
-                >{option.label}</button>)}
-              </div>
-            </div>
-            : !isRemindersOnly && !selectedBoardProject && <div className="board-scope-control">
-              <span className="board-filter-label">Tipo</span>
-              <div className="board-scope-segments" role="group" aria-label="Filtrar matriz por tipo">
-                {[
-                  { value: 'all', label: 'Tudo' },
-                  { value: 'tasks', label: 'Tarefas' },
-                  { value: 'reminders', label: 'Lembretes' },
-                ].map((option) => <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={matrixTypeFilter === option.value}
-                  className={matrixTypeFilter === option.value ? 'active' : ''}
-                  onClick={() => setMatrixTypeFilter(option.value)}
-                >{option.label}</button>)}
-              </div>
+            : !isRemindersOnly && !selectedBoardProject && <div className="board-scope-segments" role="group" aria-label="Filtrar matriz por tipo">
+              {[
+                { value: 'all', label: 'Tudo' },
+                { value: 'tasks', label: 'Tarefas' },
+                { value: 'reminders', label: 'Lembretes' },
+              ].map((option) => <button
+                key={option.value}
+                type="button"
+                aria-pressed={matrixTypeFilter === option.value}
+                className={matrixTypeFilter === option.value ? 'active' : ''}
+                onClick={() => setMatrixTypeFilter(option.value)}
+              >{option.label}</button>)}
             </div>}
-          <label className="board-project-filter">Filtro<select value={boardProjectId} onChange={(event) => onBoardProjectIdChange(event.target.value)}>
+          <select
+            className="board-filter-select"
+            aria-label="Filtrar por origem ou projeto"
+            value={boardProjectId}
+            onChange={(event) => onBoardProjectIdChange(event.target.value)}
+          >
             <option value={BOARD_FILTER_REMINDERS}>Apenas lembretes</option>
             <option value="">Todos (lembretes e projetos)</option>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
-          </select></label>
-          {boardViewMode === 'kanban' && <label className="board-order-filter">Ordenar<select
+          </select>
+          {boardViewMode === 'kanban' && <select
+            className="board-filter-select board-order-select"
             aria-label="Ordenar tarefas do Quadro"
             title="Mude para Manual para reordenar cards dentro da mesma coluna"
             value={boardSortMode}
             onChange={(event) => setBoardSortMode(event.target.value)}
           >
-            <option value="priority">Prioridade (Q1–Q4)</option>
-            <option value="deadline">Prazo</option>
-            <option value="manual">Manual</option>
-          </select></label>}
+            <option value="priority">Ordenar: Prioridade</option>
+            <option value="deadline">Ordenar: Prazo</option>
+            <option value="manual">Ordenar: Manual</option>
+          </select>}
         </div>
       </div>
       {boardViewMode === 'matrix'
@@ -350,6 +347,7 @@ export function BoardView({
           selectedBoardProject={selectedBoardProject}
           selectedProjectTaskIds={selectedProjectTaskIds}
           typeFilter={effectiveMatrixTypeFilter}
+          hideReminderBadge={isRemindersOnly}
           completedCheckTaskId={completedCheckTaskId}
           onRefresh={onRefresh}
           onMoveError={onMoveError}

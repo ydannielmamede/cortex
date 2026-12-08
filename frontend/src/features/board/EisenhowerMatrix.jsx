@@ -49,6 +49,7 @@ function MatrixDropZone({
   recentlyDroppedTaskId,
   completedCheckTaskId,
   isInbox = false,
+  hideReminderBadge = false,
   newTaskContext = null,
   triageBusyTaskId = null,
   onQuickTriage = null,
@@ -58,13 +59,15 @@ function MatrixDropZone({
   const dropId = getMatrixDropId(isInbox ? EISENHOWER_INBOX_ID : zone.id)
   const { setNodeRef, isOver } = useDroppable({ id: dropId })
   const { openNewTask } = useTaskEditor()
+  const isDraggingAny = Boolean(activeDraggedTask)
   const isDropTarget = isOver && dropId !== activeSourceZoneId
+  const isCompactEmptyInbox = isInbox && tasks.length === 0 && !isDraggingAny
   const isQ1Overloaded = zone.id === 'Q1' && tasks.length > Q1_OVERLOAD_THRESHOLD
   const canClearQ4 = zone.id === 'Q4' && tasks.length > 0 && Boolean(onRequestClearQ4)
 
   return <section
     ref={setNodeRef}
-    className={`eisenhower-zone tone-${zone.tone}${isInbox ? ' is-inbox' : ''}${isDropTarget ? ' over' : ''}`}
+    className={`eisenhower-zone tone-${zone.tone}${isInbox ? ' is-inbox' : ''}${isCompactEmptyInbox ? ' is-compact-empty' : ''}${tasks.length === 0 ? ' is-empty' : ''}${isDraggingAny ? ' is-drag-active' : ''}${isDropTarget ? ' over' : ''}`}
     aria-labelledby={`eisenhower-heading-${zone.id}`}
   >
     <header className="eisenhower-zone-header">
@@ -74,9 +77,11 @@ function MatrixDropZone({
             ? <span className="eisenhower-code-badge tone-inbox"><Inbox className="ui-icon" aria-hidden="true" /></span>
             : <span className={`eisenhower-code-badge tone-${zone.tone}`}>{zone.code}</span>}
           <h2 id={`eisenhower-heading-${zone.id}`}>{zone.title}</h2>
-          <span className="eisenhower-zone-count">{tasks.length}</span>
+          {isCompactEmptyInbox
+            ? <span className="eisenhower-inbox-clean-status">· limpa</span>
+            : <span className={`eisenhower-zone-count${tasks.length === 0 ? ' is-zero' : ''}`}>{tasks.length}</span>}
         </div>
-        <p className="eisenhower-zone-subtitle">{zone.subtitle}</p>
+        {!isCompactEmptyInbox && <p className="eisenhower-zone-subtitle">{zone.subtitle}</p>}
       </div>
       <div className="eisenhower-zone-actions">
         {canClearQ4 && <button
@@ -115,7 +120,7 @@ function MatrixDropZone({
         Q1 com {tasks.length} itens — considere mover o que puder esperar para Q2 ou Q3 para manter o foco.
       </span>
     </div>}
-    <div className={isInbox ? 'eisenhower-inbox-cards' : 'eisenhower-zone-cards'}>
+    {!isCompactEmptyInbox && <div className={isInbox ? 'eisenhower-inbox-cards' : 'eisenhower-zone-cards'}>
       {tasks.map((task) => <div
         key={task.id}
         className={`task-card-layout${isInbox && onQuickTriage ? ' has-quick-triage' : ''}${activeDraggedTask?.task?.id === task.id ? ' dragging-placeholder' : ''}${recentlyDroppedTaskId === task.id ? ' is-just-dropped' : ''}`}
@@ -123,6 +128,8 @@ function MatrixDropZone({
         <TaskCard
           task={task}
           projects={projectContexts}
+          matrix
+          hideOriginBadge={hideReminderBadge && Boolean(task.is_reminder)}
           animateCompletedCheck={task.id === completedCheckTaskId}
         />
         {isInbox && onQuickTriage && <div className="eisenhower-quick-triage" role="group" aria-label={`Classificar ${task.title}`}>
@@ -144,10 +151,12 @@ function MatrixDropZone({
       </div>)}
       {tasks.length === 0 && <div className="eisenhower-empty-hint">
         {isInbox
-          ? 'Caixa de entrada limpa. Arraste um card para cá se quiser retriar depois.'
-          : 'Arraste tarefas ou lembretes para este quadrante'}
+          ? 'Solte aqui para devolver à Caixa de entrada'
+          : isDropTarget
+            ? `Soltar em ${zone.code}`
+            : 'Nenhum item neste quadrante'}
       </div>}
-    </div>
+    </div>}
   </section>
 }
 
@@ -158,6 +167,7 @@ export function EisenhowerMatrix({
   selectedBoardProject,
   selectedProjectTaskIds,
   typeFilter,
+  hideReminderBadge = false,
   completedCheckTaskId,
   onRefresh,
   onMoveError,
@@ -287,6 +297,7 @@ export function EisenhowerMatrix({
           recentlyDroppedTaskId={recentlyDroppedTaskId}
           completedCheckTaskId={completedCheckTaskId}
           isInbox
+          hideReminderBadge={hideReminderBadge}
           newTaskContext={baseNewTaskContext}
           triageBusyTaskId={triageBusyTaskId}
           onQuickTriage={isMobile ? handleQuickTriage : null}
@@ -301,6 +312,7 @@ export function EisenhowerMatrix({
             activeSourceZoneId={activeSourceZoneId}
             recentlyDroppedTaskId={recentlyDroppedTaskId}
             completedCheckTaskId={completedCheckTaskId}
+            hideReminderBadge={hideReminderBadge}
             newTaskContext={{ ...baseNewTaskContext, eisenhowerQuadrant: quadrant.id }}
             onRequestClearQ4={quadrant.id === 'Q4' ? (q4Tasks) => setClearQ4Targets(q4Tasks) : null}
             clearingQ4={clearingQ4}
@@ -308,7 +320,12 @@ export function EisenhowerMatrix({
         </div>
       </div>
       <DragOverlay dropAnimation={getDropAnimationConfig(shouldReduceMotion)}>
-        {activeDraggedTask && <TaskDragPreview drag={activeDraggedTask} projects={projectContexts} />}
+        {activeDraggedTask && <TaskDragPreview
+          drag={activeDraggedTask}
+          projects={projectContexts}
+          matrix
+          hideOriginBadge={hideReminderBadge && Boolean(activeDraggedTask.task?.is_reminder)}
+        />}
       </DragOverlay>
     </DndContext>
     <ConfirmDialog

@@ -1,38 +1,35 @@
 /* Quadro Kanban */
-.board-toolbar { display: flex; align-items: center; justify-content: flex-start; gap: 20px; flex-wrap: wrap; }
+.board-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .board-toolbar h1 { flex: 0 0 auto; margin: 0; }
-.board-toolbar label { display: flex; align-items: center; gap: 8px; }
-.board-toolbar label select { flex: 1; width: auto; }
-.board-filters { display: flex; min-width: 0; align-items: end; flex-wrap: wrap; gap: 10px; }
-.board-scope-control { display: grid; gap: 5px; }
-.board-filter-label,
-.board-project-filter,
-.board-order-filter { color: var(--text-muted); font-size: 12px; font-weight: 650; }
+.board-filters { display: flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 8px; }
 .board-scope-segments {
   display: inline-flex;
-  min-height: 40px;
+  min-height: 36px;
   align-items: stretch;
   gap: 2px;
   padding: 3px;
-  border: 1px solid var(--border-strong);
-  border-radius: 9px;
-  background: var(--bg-column);
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-column) 85%, transparent);
 }
 .board-scope-segments button {
   display: inline-flex;
-  min-height: 32px;
+  min-height: 28px;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 4px 12px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-subtle);
   font-size: 13px;
+  font-weight: 550;
   white-space: nowrap;
+  transition: background-color var(--duracao-rapida) var(--easing-padrao),
+    color var(--duracao-rapida) var(--easing-padrao);
 }
-.board-scope-segments button:hover { background: var(--bg-subtle); }
+.board-scope-segments button:hover { background: var(--bg-subtle); color: var(--text-primary); }
 .board-scope-segments button.active {
   background: var(--accent);
   color: #fff;
@@ -57,11 +54,21 @@
   background: rgba(255, 255, 255, 0.22);
   color: #fff;
 }
-.board-project-filter { display: grid; min-width: 190px; gap: 5px; }
-.board-project-filter select { height: 40px; padding: 7px 30px 7px 9px; }
-.board-order-filter { display: grid; min-width: 150px; gap: 5px; }
-.board-order-filter select { height: 40px; padding: 7px 30px 7px 9px; }
-.board-order-hint { align-self: end; padding-bottom: 12px; color: var(--text-muted); font-size: 12px; }
+.board-filter-select {
+  height: 36px;
+  width: auto;
+  min-width: 178px;
+  padding: 0 30px 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 10px;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 550;
+  transition: border-color var(--duracao-rapida) var(--easing-padrao);
+}
+.board-filter-select:hover { border-color: var(--border-input-hover); }
+.board-order-select { min-width: 164px; }
 
 .board-page {
   display: flex;
@@ -503,6 +510,77 @@
   flex-basis: 6px;
 }
 
+/* Cards minimalistas na Matriz de Eisenhower */
+.task-card.is-matrix {
+  padding: 11px 13px;
+  margin-bottom: 8px;
+  border-left: 3px solid var(--category-color, #64748b);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-surface) 92%, var(--bg-column));
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
+}
+.task-card.is-matrix:hover,
+.task-card.is-matrix:focus-visible {
+  background: var(--bg-surface);
+  box-shadow: inset 0 0 0 1px var(--border-default), var(--shadow-sm);
+}
+.task-card.is-matrix.is-overdue {
+  background: color-mix(in srgb, var(--danger-card-bg) 75%, var(--bg-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-border) 75%, transparent);
+}
+.task-card-matrix-head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.task-card.is-matrix h3 {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.task-card.is-matrix h3 .task-card-priority {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  margin-top: 0;
+}
+.task-card-matrix-date {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.task-card-matrix-date.overdue { color: var(--danger-text); font-weight: 600; }
+.task-card-meta.is-matrix-meta {
+  margin-top: 7px;
+  padding-left: 15px;
+  gap: 6px;
+}
+.task-card-matrix-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--bg-muted);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.task-card-matrix-chip.is-promoted {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
 /* Matriz de Eisenhower (com Caixa de entrada) */
 .eisenhower-workspace {
   display: grid;
@@ -512,73 +590,98 @@
 .eisenhower-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 14px;
   min-width: 0;
 }
 .eisenhower-zone {
+  position: relative;
   display: flex;
   min-width: 0;
-  min-height: 220px;
+  min-height: 184px;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 12px;
-  background: var(--bg-column);
-  transition: outline-color var(--duracao-rapida) var(--easing-padrao),
+  gap: 12px;
+  padding: 16px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-column) 88%, var(--bg-surface));
+  transition: border-color var(--duracao-rapida) var(--easing-padrao),
     background-color var(--duracao-rapida) var(--easing-padrao),
-    box-shadow var(--duracao-rapida) var(--easing-padrao);
+    box-shadow var(--duracao-rapida) var(--easing-padrao),
+    min-height var(--duracao-media) var(--easing-entrada),
+    padding var(--duracao-media) var(--easing-entrada);
 }
+.eisenhower-zone:not(.is-inbox)::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  opacity: 0.72;
+  content: '';
+  pointer-events: none;
+}
+.eisenhower-zone.tone-q1::before { background: linear-gradient(90deg, var(--danger), color-mix(in srgb, var(--danger) 25%, transparent)); }
+.eisenhower-zone.tone-q2::before { background: linear-gradient(90deg, var(--tone-blue), color-mix(in srgb, var(--tone-blue) 25%, transparent)); }
+.eisenhower-zone.tone-q3::before { background: linear-gradient(90deg, var(--tone-amber), color-mix(in srgb, var(--tone-amber) 25%, transparent)); }
+.eisenhower-zone.tone-q4::before { background: linear-gradient(90deg, var(--tone-slate), color-mix(in srgb, var(--tone-slate) 20%, transparent)); }
+.eisenhower-zone.is-empty:not(.is-inbox) { min-height: 136px; }
 .eisenhower-zone.is-inbox {
-  min-height: 112px;
+  min-height: 92px;
+  padding: 14px 16px;
   border-style: dashed;
   border-color: var(--border-strong);
-  background: color-mix(in srgb, var(--bg-surface) 70%, var(--bg-column));
+  background: color-mix(in srgb, var(--bg-surface) 60%, var(--bg-column));
 }
-.eisenhower-zone.tone-q1 { border-top: 3px solid var(--danger); }
-.eisenhower-zone.tone-q2 { border-top: 3px solid var(--tone-blue); }
-.eisenhower-zone.tone-q3 { border-top: 3px solid var(--tone-amber); }
-.eisenhower-zone.tone-q4 { border-top: 3px solid var(--tone-slate); }
+.eisenhower-zone.is-inbox.is-compact-empty {
+  min-height: 0;
+  gap: 0;
+  padding: 10px 14px;
+  border-style: solid;
+  border-color: var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-surface) 45%, var(--bg-column));
+}
 .eisenhower-zone.over {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: -2px;
+  border-color: var(--accent-focus);
   background: var(--bg-column-hover);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-focus) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-focus) 16%, transparent);
 }
 .eisenhower-zone-header {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
-.eisenhower-zone-title-block { display: grid; min-width: 0; gap: 2px; }
+.eisenhower-zone-title-block { display: grid; min-width: 0; gap: 3px; }
 .eisenhower-zone-title-row { display: flex; min-width: 0; align-items: center; gap: 8px; }
-.eisenhower-zone-title-row h2 { margin: 0; font-size: 15px; line-height: 1.25; }
+.eisenhower-zone-title-row h2 { margin: 0; font-size: 14.5px; font-weight: 650; line-height: 1.25; }
 .eisenhower-zone-subtitle { margin: 0; color: var(--text-muted); font-size: 12px; }
+.eisenhower-inbox-clean-status { color: var(--text-muted); font-size: 13px; font-weight: 500; }
 .eisenhower-zone-count {
   display: inline-flex;
-  min-width: 22px;
-  height: 22px;
+  min-width: 20px;
+  height: 20px;
   align-items: center;
   justify-content: center;
   padding: 0 6px;
   border-radius: 999px;
-  background: var(--bg-surface);
+  background: color-mix(in srgb, var(--bg-surface) 82%, transparent);
   color: var(--text-subtle);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 650;
 }
+.eisenhower-zone-count.is-zero { opacity: 0.45; }
 .eisenhower-code-badge {
   display: inline-flex;
-  min-width: 28px;
-  height: 24px;
+  min-width: 26px;
+  height: 22px;
   align-items: center;
   justify-content: center;
-  padding: 0 7px;
-  border-radius: 7px;
+  padding: 0 6px;
+  border-radius: 6px;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 750;
   letter-spacing: 0.02em;
 }
 .eisenhower-code-badge.tone-inbox { background: var(--accent-soft); color: var(--accent-text); }
@@ -597,32 +700,37 @@
   flex: 0 0 auto;
   align-items: center;
   gap: 5px;
-  min-height: 32px;
-  padding: 5px 10px;
+  min-height: 30px;
+  padding: 4px 10px;
   border: 1px solid var(--accent-border);
   border-radius: 8px;
   background: var(--accent-soft);
   color: var(--accent-text);
   font-size: 12px;
   font-weight: 650;
+  transition: background-color var(--duracao-rapida) var(--easing-padrao),
+    border-color var(--duracao-rapida) var(--easing-padrao);
 }
 .eisenhower-inbox-add:hover { border-color: var(--accent-border-hover); background: var(--accent-soft-hover); }
 .eisenhower-quadrant-add {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 1px solid var(--border-default);
+  border: 1px solid transparent;
   border-radius: 8px;
-  background: var(--bg-surface);
-  color: var(--text-secondary);
+  background: transparent;
+  color: var(--text-muted);
+  transition: background-color var(--duracao-rapida) var(--easing-padrao),
+    border-color var(--duracao-rapida) var(--easing-padrao),
+    color var(--duracao-rapida) var(--easing-padrao);
 }
 .eisenhower-quadrant-add:hover {
-  border-color: var(--accent-border-hover);
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  border-color: var(--border-default);
+  background: var(--bg-surface);
+  color: var(--text-primary);
 }
 .eisenhower-clear-q4 {
   display: inline-flex;
@@ -718,15 +826,29 @@
 }
 .eisenhower-empty-hint {
   display: grid;
-  min-height: 76px;
+  min-height: 54px;
   flex: 1;
   grid-column: 1 / -1;
   place-items: center;
-  padding: 12px;
-  border: 1px dashed var(--border-input-hover);
-  border-radius: 9px;
+  padding: 10px 12px;
+  border: 1px dashed transparent;
+  border-radius: 10px;
   color: var(--text-muted);
-  font-size: 13px;
+  opacity: 0.68;
+  font-size: 12.5px;
   text-align: center;
+  transition: border-color var(--duracao-rapida) var(--easing-padrao),
+    background-color var(--duracao-rapida) var(--easing-padrao),
+    color var(--duracao-rapida) var(--easing-padrao),
+    opacity var(--duracao-rapida) var(--easing-padrao);
 }
-.eisenhower-zone.over .eisenhower-empty-hint { border-color: var(--accent-focus); color: var(--accent-text); }
+.eisenhower-zone.is-drag-active .eisenhower-empty-hint {
+  border-color: var(--border-input-hover);
+  opacity: 1;
+}
+.eisenhower-zone.over .eisenhower-empty-hint {
+  border-color: var(--accent-focus);
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+  color: var(--accent-text);
+  opacity: 1;
+}

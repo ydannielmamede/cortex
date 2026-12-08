@@ -95,7 +95,7 @@ _CONTEXT_STOP_WORDS = {
     "em", "na", "nas", "no", "nos", "o", "os", "para", "por", "que", "tem",
     "um", "uma",
 }
-_DEFAULT_CLARIFICATION_HINT = "Defina a próxima ação concreta."
+_DEFAULT_CLARIFICATION_HINT = "Edite o título com a próxima ação concreta."
 _ACTION_VERB_STARTS = {
     "abrir", "acompanhar", "adicionar", "agendar", "ajustar", "alinhar", "alugar",
     "analisar", "anotar", "aplicar", "aprender", "arquivar", "arrumar", "assinar",
@@ -979,7 +979,7 @@ async def capture_tasks(
         "sem serviço/profissional, sem pessoa+assunto, sem data/hora e sem caráter de projeto amplo "
         "(ex.: 'Mãe', 'Férias', 'Carro'). Nesses casos, NÃO invente ação alguma — preserve o título "
         "informado (com inicial maiúscula), defina needs_clarification=true e preencha clarification_hint "
-        "com uma orientação curta (até 100 caracteres, ex.: 'Defina a próxima ação concreta.'). "
+        "com uma orientação curta (até 100 caracteres, ex.: 'Edite o título com a próxima ação concreta.'). "
         "Para todos os outros itens bem definidos e para todos os projetos, use needs_clarification=false "
         "e clarification_hint=null. "
         "Crie títulos curtos e objetivos usando apenas os substantivos e fatos efetivamente informados "

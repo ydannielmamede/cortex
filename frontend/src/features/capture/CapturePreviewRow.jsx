@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { Bell, Check, Clock3, Folder, Trash2 } from 'lucide-react'
+import { Bell, Check, Clock3, Folder, Pencil, Trash2 } from 'lucide-react'
 import {
   EISENHOWER_OPTIONS,
   PRIORITIES,
@@ -23,6 +23,8 @@ export function CapturePreviewRow({
   title,
   details = [],
   warning = '',
+  needsClarification = false,
+  clarificationHint = '',
   error = '',
   expanded = false,
   disabled = false,
@@ -36,6 +38,9 @@ export function CapturePreviewRow({
 }) {
   const Icon = KIND_ICONS[kind] || Check
   const displayTitle = title || 'Sem título'
+  const clarifyTitle = needsClarification
+    ? (clarificationHint || 'Edite o título com a próxima ação concreta.')
+    : undefined
 
   return (
     <article
@@ -49,13 +54,17 @@ export function CapturePreviewRow({
           type="button"
           className="capture-preview-edit"
           onClick={onToggle}
+          title={clarifyTitle}
           aria-expanded={expanded}
-          aria-label={`${expanded ? 'Recolher' : 'Editar'} item: ${displayTitle}`}
+          aria-label={`${expanded ? 'Recolher' : 'Editar'} item: ${displayTitle}${needsClarification ? ' (precisa definir a próxima ação)' : ''}`}
           disabled={disabled}
         >
           <span className="capture-preview-title-group">
             <Icon className={`ui-icon capture-preview-type-icon is-${kind}`} aria-hidden="true" />
             <span className="capture-preview-title">{displayTitle}</span>
+            {needsClarification && (
+              <Pencil className="ui-icon capture-preview-clarify-icon" aria-hidden="true" />
+            )}
           </span>
           {details.length > 0 && (
             <span className="capture-preview-details">
@@ -248,16 +257,19 @@ export function InlineTaskEditor({
       {draft.invalidDateWarning && (
         <p className="capture-inline-warning" role="status">{draft.invalidDateWarning}</p>
       )}
-      {draft.needsClarification && draft.clarificationHint && (
-        <p className="capture-inline-warning" role="status">{draft.clarificationHint}</p>
-      )}
       <div className="capture-inline-grid">
-        <label className="capture-inline-field is-full">
-          <span>Título</span>
+        <label className={`capture-inline-field is-full${draft.needsClarification ? ' needs-clarification' : ''}`}>
+          <span>
+            Título
+            {draft.needsClarification && (
+              <Pencil className="ui-icon capture-preview-clarify-icon" aria-hidden="true" />
+            )}
+          </span>
           <input
             type="text"
             maxLength={200}
             value={draft.title}
+            placeholder={draft.needsClarification ? (draft.clarificationHint || 'Edite o título com a próxima ação concreta.') : undefined}
             disabled={disabled}
             onChange={(event) => patchDraft({
               title: event.target.value,

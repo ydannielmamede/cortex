@@ -452,7 +452,7 @@ describe('getDraftSuggestedFields', () => {
       needs_clarification: true,
     }, categories, [])
     expect(defaultHintDraft.needsClarification).toBe(true)
-    expect(defaultHintDraft.clarificationHint).toBe('Defina a próxima ação concreta.')
+    expect(defaultHintDraft.clarificationHint).toBe('Edite o título com a próxima ação concreta.')
 
     const projectDraft = captureTaskToEditorDraft({
       title: 'Organização financeira',

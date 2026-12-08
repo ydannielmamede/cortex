@@ -116,7 +116,7 @@ class TaskPreview(BaseModel):
         if not self.needs_clarification:
             self.clarification_hint = None
         elif not self.clarification_hint:
-            self.clarification_hint = "Defina a próxima ação concreta."
+            self.clarification_hint = "Edite o título com a próxima ação concreta."
         return self
 
 

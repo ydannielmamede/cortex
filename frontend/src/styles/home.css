@@ -134,6 +134,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.capture-preview-clarify-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  color: var(--tone-green);
+}
 .capture-preview-details {
   flex: 0 1 auto;
   overflow: hidden;
@@ -204,10 +210,14 @@
   align-content: start;
 }
 .capture-inline-field > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 500;
 }
+.capture-inline-field.needs-clarification input { border-color: var(--tone-green); }
 .capture-inline-field.is-full { grid-column: 1 / -1; }
 .capture-inline-field.is-wide { grid-column: span 2; }
 .capture-inline-field input,

@@ -197,16 +197,14 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
               categories,
               isFirstNewCategory: firstNewCategoryIds.has(item.id),
             })
-            const rowWarning = [
-              draft.invalidDateWarning,
-              draft.needsClarification ? draft.clarificationHint : '',
-            ].filter(Boolean).join(' · ')
             return <CapturePreviewRow
               key={item.id}
               kind={kind}
               title={draft.title}
               details={details}
-              warning={rowWarning}
+              warning={draft.invalidDateWarning}
+              needsClarification={draft.needsClarification}
+              clarificationHint={draft.clarificationHint}
               error={item.error}
               expanded={isExpanded}
               disabled={saving}

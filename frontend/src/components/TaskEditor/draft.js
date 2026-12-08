@@ -227,7 +227,7 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     invalidDateWarning: invalidDateExpression ? 'Data não entendida; defina manualmente.' : '',
     needsClarification: Boolean(!isProject && task.needs_clarification),
     clarificationHint: !isProject && task.needs_clarification
-      ? (task.clarification_hint?.trim() || 'Defina a próxima ação concreta.')
+      ? (task.clarification_hint?.trim() || 'Edite o título com a próxima ação concreta.')
       : '',
     recurrence: recurrence ? {
       mode: recurrenceMode,

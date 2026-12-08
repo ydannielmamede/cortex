@@ -1021,7 +1021,7 @@ def test_gtd_clarification_schema_defaults_and_project_suppression():
     assert response.tasks[1].clarification_hint == "Qual ação tomar?"
 
     assert response.tasks[2].needs_clarification is True
-    assert response.tasks[2].clarification_hint == "Defina a próxima ação concreta."
+    assert response.tasks[2].clarification_hint == "Edite o título com a próxima ação concreta."
 
     assert response.tasks[3].is_project is True
     assert response.tasks[3].needs_clarification is False
@@ -1055,7 +1055,7 @@ def test_reconcile_gtd_clarification_prevents_false_positives_and_catches_bare_v
 
     # Substantivo vago de 1 palavra sem verbo/contexto é sinalizado mesmo se a IA omitiu a flag
     assert response.tasks[3].needs_clarification is True
-    assert response.tasks[3].clarification_hint == "Defina a próxima ação concreta."
+    assert response.tasks[3].clarification_hint == "Edite o título com a próxima ação concreta."
 
     # Verbo isolado ("Estudar") não dispara falso positivo defensivo
     assert response.tasks[4].needs_clarification is False

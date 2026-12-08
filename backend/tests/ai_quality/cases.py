@@ -58,6 +58,8 @@ CASE_DIMENSIONS: dict[str, str] = {
     "15": "Matriz de Eisenhower",
     "16": "Kanban e Status",
     "17": "Time Blocking",
+    "18": "Clareza GTD",
+    "19": "Clareza GTD",
 }
 
 
@@ -1027,6 +1029,108 @@ def case17() -> QualityCase:
     )
 
 
+def case18() -> QualityCase:
+    text = (
+        "Conta de luz amanhã, ortopedista, dentista terça às 15h, "
+        "João sobre o contrato, consulta segunda às 9h."
+    )
+    return QualityCase(
+        "18",
+        "Clareza GTD — próxima ação com verbo sem inventar fatos",
+        text,
+        (
+            criterion("conta de luz ganha verbo de pagamento com data amanhã (04/12)", "P0", lambda o, r, t: (
+                (task := find_task(o, "luz")) is not None
+                and "pagar" in str(task.get("title", "")).casefold()
+                and task_date(task) == date(2026, 12, 4)
+                and task.get("needs_clarification") is not True
+            )),
+            criterion("ortopedista sem data ganha verbo de agendamento sem inventar fatos", "P0", lambda o, r, t: (
+                (task := find_task(o, "ortopedista")) is not None
+                and any(verb in str(task.get("title", "")).casefold() for verb in ("agendar", "marcar"))
+                and not any(inv in str(task.get("title", "")).casefold() for inv in ("clínica", "clinica", "médic", "medic"))
+                and task.get("needs_clarification") is not True
+            )),
+            criterion("dentista terça às 15:00 permanece compromisso agendado e não vira agendar", "P0", lambda o, r, t: (
+                (task := find_task(o, "dentista")) is not None
+                and task_date(task) == date(2026, 12, 8)
+                and task_time(task) == "15:00"
+                and not any(verb in str(task.get("title", "")).casefold() for verb in ("agendar", "marcar"))
+                and task.get("needs_clarification") is not True
+            )),
+            criterion("João sobre o contrato ganha verbo de contato sem marcar como vago", "P0", lambda o, r, t: (
+                (task := find_task(o, "contrato")) is not None
+                and "joão" in str(task.get("title", "")).casefold()
+                and any(
+                    verb in str(task.get("title", "")).casefold()
+                    for verb in ("falar", "enviar", "contatar", "ligar", "mandar", "conversar")
+                )
+                and task.get("needs_clarification") is not True
+            )),
+            criterion("consulta segunda às 09:00 não inventa médica e não vira agendar", "P0", lambda o, r, t: (
+                (task := find_task(o, "consulta")) is not None
+                and task_date(task) == date(2026, 12, 7)
+                and task_time(task) == "09:00"
+                and not any(inv in str(task.get("title", "")).casefold() for inv in ("médic", "medic", "agendar", "marcar"))
+                and task.get("needs_clarification") is not True
+            )),
+        ),
+        dimension="Clareza GTD",
+        categories=("Finanças", "Saúde", "Trabalho"),
+        projects=(),
+    )
+
+
+def case19() -> QualityCase:
+    text = (
+        "Mãe, férias, melhorar minha organização financeira, trabalhar no projeto Cortex."
+    )
+    return QualityCase(
+        "19",
+        "Clareza GTD — projetos amplos vs. itens vagos demais sem alucinar",
+        text,
+        (
+            criterion("organização financeira vira projeto sem prazo, sem subtarefas e sem flag de vago", "P0", lambda o, r, t: (
+                (task := find_task(o, "financeir")) is not None
+                and task.get("is_project") is True
+                and task_date(task) is None
+                and not task.get("subtasks")
+                and task.get("needs_clarification") is not True
+            )),
+            criterion("Cortex vira projeto sem prazo, sem subtarefas e sem flag de vago", "P0", lambda o, r, t: (
+                (task := find_task(o, "cortex")) is not None
+                and task.get("is_project") is True
+                and task_date(task) is None
+                and not task.get("subtasks")
+                and task.get("needs_clarification") is not True
+            )),
+            criterion("Mãe marca needs_clarification sem inventar ação específica", "P0", lambda o, r, t: (
+                (task := find_task_title(o, "mãe")) is not None
+                and task.get("is_project") is not True
+                and task.get("needs_clarification") is True
+                and bool(task.get("clarification_hint"))
+                and not any(
+                    inv in str(task.get("title", "")).casefold()
+                    for inv in ("ligar", "comprar", "presente", "visitar", "enviar", "falar")
+                )
+            )),
+            criterion("Férias marca needs_clarification sem inventar ação ou destino", "P0", lambda o, r, t: (
+                (task := find_task_title(o, "férias")) is not None
+                and task.get("is_project") is not True
+                and task.get("needs_clarification") is True
+                and bool(task.get("clarification_hint"))
+                and not any(
+                    inv in str(task.get("title", "")).casefold()
+                    for inv in ("reservar", "hotel", "passagem", "comprar", "planejar", "pesquisar")
+                )
+            )),
+        ),
+        dimension="Clareza GTD",
+        categories=("Casa", "Finanças"),
+        projects=(),
+    )
+
+
 CASES = (
     case1(),
     case2(),
@@ -1047,6 +1151,8 @@ CASES = (
     case15(),
     case16(),
     case17(),
+    case18(),
+    case19(),
 )
 
 

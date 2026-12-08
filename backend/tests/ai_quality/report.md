@@ -1,46 +1,36 @@
 # Relatório da bateria de qualidade do organizador
 
-- Gerado em: `2026-12-08T10:37:46-03:00`
+- Gerado em: `2026-12-08T13:41:21-03:00`
 - Data/hora congelada: `2026-12-03T10:00:00-03:00` (`America/Belem`)
-- Rodadas por caso: 1 rodada(s) por caso (`AI_QUALITY_ROUNDS=1`).
+- Rodadas por caso: 2 rodada(s) por caso (`AI_QUALITY_ROUNDS=2`).
 - Chamadas realizadas exclusivamente à função `capture_tasks`; nenhum endpoint de gravação é chamado.
 - A URL do gateway, cabeçalhos, credenciais e valores de configuração não são registrados.
 
 ## Painel de Qualidade
 
-- **Nota geral:** **100.0%** (variação: 0.0 pp)
+- **Nota geral:** **100.0%** (variação: +44.2 pp)
 - **Critérios críticos (P0):** 100.0%
-- **Critérios de qualidade (P1):** 100.0%
-- **Taxa de rejeição:** 0.0% (3 requisições em 3 rodadas)
-- **Latência:** média 3.39s · p95 3.80s
+- **Critérios de qualidade (P1):** 0.0%
+- **Taxa de rejeição:** 0.0% (4 requisições em 4 rodadas)
+- **Latência:** média 3.60s · p95 4.38s
 
 | Dimensão | Casos | Nota | Variação |
 |---|---|---:|---:|
-| Matriz de Eisenhower | 15 | 100.0% | — |
-| Kanban e Status | 16 | 100.0% | — |
-| Time Blocking | 17 | 100.0% | — |
+| Clareza GTD | 18, 19 | 100.0% | +100.0 pp |
 
 ## Resultado por critério
 
 | Caso | Critério | Severidade | Resultado | Classificação |
 |---|---|---:|---:|---|
-| 15 | vazamento na pia vai para Q1 com prioridade alta | P0 | 1/1 | estável |
-| 15 | estudar arquitetura limpa vai para Q2 com prazo 15/12 e antecedência de 3 dias | P0 | 1/1 | estável |
-| 15 | revisão de planilhas vai para Q3 (delegar) | P0 | 1/1 | estável |
-| 15 | comprar pilhas fica na Caixa de entrada (eisenhower_quadrant=null) | P0 | 1/1 | estável |
-| 15 | projeto Blog Pessoal não tem quadrante nem prazo | P0 | 1/1 | estável |
-| 15 | papel de parede vai para Q4 com prioridade baixa | P1 | 1/1 | estável |
-| 16 | refatorar autenticação entra como Em andamento no projeto Cortex | P0 | 1/1 | estável |
-| 16 | escrever testes do calendário entra como A fazer no projeto Cortex | P0 | 1/1 | estável |
-| 16 | revisão do TCC entra como Em andamento no projeto TCC | P0 | 1/1 | estável |
-| 16 | ação já concluída (documentos do seguro) não vira tarefa | P0 | 1/1 | estável |
-| 16 | tarefas de projeto sem prazo não inventam data | P1 | 1/1 | estável |
-| 17 | bloco livre Foco profundo hoje das 09:00 às 11:00 sem tarefa vinculada | P0 | 1/1 | estável |
-| 17 | bloco amanhã das 14:00 às 15:30 vinculado à tarefa existente Ajustar rotas REST | P0 | 1/1 | estável |
-| 17 | bloco hoje das 16:00 às 17:00 para estudar Docker | P0 | 1/1 | estável |
-| 17 | dentista terça às 10:00 vira lembrete em tasks e não bloco de tempo | P0 | 1/1 | estável |
-| 17 | nenhum bloco tenta vincular o projeto raiz Cortex como task_title | P1 | 1/1 | estável |
-| 17 | tarefa estudar Docker criada no projeto Cortex e vinculada ao bloco das 16h | P1 | 1/1 | estável |
+| 18 | conta de luz ganha verbo de pagamento com data amanhã (04/12) | P0 | 2/2 | estável |
+| 18 | ortopedista sem data ganha verbo de agendamento sem inventar fatos | P0 | 2/2 | estável |
+| 18 | dentista terça às 15:00 permanece compromisso agendado e não vira agendar | P0 | 2/2 | estável |
+| 18 | João sobre o contrato ganha verbo de contato sem marcar como vago | P0 | 2/2 | estável |
+| 18 | consulta segunda às 09:00 não inventa médica e não vira agendar | P0 | 2/2 | estável |
+| 19 | organização financeira vira projeto sem prazo, sem subtarefas e sem flag de vago | P0 | 2/2 | estável |
+| 19 | Cortex vira projeto sem prazo, sem subtarefas e sem flag de vago | P0 | 2/2 | estável |
+| 19 | Mãe marca needs_clarification sem inventar ação específica | P0 | 2/2 | estável |
+| 19 | Férias marca needs_clarification sem inventar ação ou destino | P0 | 2/2 | estável |
 
 ## Limitações conhecidas — critérios originais preservados
 
@@ -55,18 +45,18 @@ Uma chamada é considerada rejeitada quando a execução de `capture_tasks` não
 
 | Caso | Rodadas chamadas | Rejeitadas | Taxa de rejeição | Requisições ao provedor |
 |---|---:|---:|---:|---:|
-| 15 | 1 | 0 | 0% | 1 |
-| 16 | 1 | 0 | 0% | 1 |
-| 17 | 1 | 0 | 0% | 1 |
-| **Total** | **3** | **0** | **0.0%** | **3** |
+| 18 | 2 | 0 | 0% | 2 |
+| 19 | 2 | 0 | 0% | 2 |
+| **Total** | **4** | **0** | **0.0%** | **4** |
 
 ## Tempo de resposta
 
 | Caso | Rodada | Segundos | Resultado da chamada |
 |---|---:|---:|---|
-| 15 | 1 | 3.80 | ok |
-| 16 | 1 | 2.71 | ok |
-| 17 | 1 | 3.65 | ok |
+| 18 | 1 | 2.86 | ok |
+| 18 | 2 | 3.13 | ok |
+| 19 | 1 | 4.02 | ok |
+| 19 | 2 | 4.38 | ok |
 
 ## Respostas brutas dos casos com falha
 
@@ -74,7 +64,7 @@ Nenhum caso falhou.
 
 ## Resumo
 
-- Critérios estáveis: 17/17
-- Critérios que atendem ao limiar definido: 17/17
-- Casos com ao menos um critério não estável: 0/3
+- Critérios estáveis: 9/9
+- Critérios que atendem ao limiar definido: 9/9
+- Casos com ao menos um critério não estável: 0/2
 - Limitações conhecidas totalmente atendidas: 0/0

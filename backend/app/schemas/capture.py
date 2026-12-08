@@ -78,6 +78,8 @@ class TaskPreview(BaseModel):
     estimated_minutes: int = Field(default=0, ge=0, le=10080)
     status: str = Field(default="A fazer", pattern=r"^(A fazer|Em andamento|Concluído)$")
     subtasks: list[SubtaskPreview] = Field(default_factory=list, max_length=50)
+    needs_clarification: bool = False
+    clarification_hint: str | None = Field(default=None, max_length=140)
 
     @model_validator(mode="after")
     def normalize_item_kind(self):
@@ -91,6 +93,8 @@ class TaskPreview(BaseModel):
             self.directory_name = None
             self.eisenhower_quadrant = None
             self.q2_promote_days_before = None
+            self.needs_clarification = False
+            self.clarification_hint = None
         elif self.recurrence is not None:
             self.is_project = False
             self.is_reminder = True
@@ -107,6 +111,12 @@ class TaskPreview(BaseModel):
             self.item_type = "reminder"
         if self.eisenhower_quadrant != "Q2":
             self.q2_promote_days_before = None
+        if isinstance(self.clarification_hint, str):
+            self.clarification_hint = self.clarification_hint.strip() or None
+        if not self.needs_clarification:
+            self.clarification_hint = None
+        elif not self.clarification_hint:
+            self.clarification_hint = "Defina a próxima ação concreta."
         return self
 
 

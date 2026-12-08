@@ -1002,3 +1002,61 @@ def test_reconcile_time_blocks_prefers_existing_task_and_deduplicates_echoed_tas
     assert reconciled.time_blocks[0].task_title == "Ajustar rotas REST"
     assert reconciled.time_blocks[1].task_id is None
     assert reconciled.time_blocks[1].task_title == "Estudar Docker"
+
+
+def test_gtd_clarification_schema_defaults_and_project_suppression():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Pagar conta de luz","item_type":"reminder","priority":"média"},'
+        '{"title":"Mãe","item_type":"reminder","priority":"média","needs_clarification":true,"clarification_hint":"Qual ação tomar?"},'
+        '{"title":"Férias","item_type":"reminder","priority":"média","needs_clarification":true,"clarification_hint":""},'
+        '{"title":"Organizar finanças","item_type":"project","is_project":true,"priority":"média","needs_clarification":true,"clarification_hint":"Não deveria existir"}'
+        ']}'
+    )
+
+    assert response.tasks[0].needs_clarification is False
+    assert response.tasks[0].clarification_hint is None
+
+    assert response.tasks[1].needs_clarification is True
+    assert response.tasks[1].clarification_hint == "Qual ação tomar?"
+
+    assert response.tasks[2].needs_clarification is True
+    assert response.tasks[2].clarification_hint == "Defina a próxima ação concreta."
+
+    assert response.tasks[3].is_project is True
+    assert response.tasks[3].needs_clarification is False
+    assert response.tasks[3].clarification_hint is None
+
+
+def test_reconcile_gtd_clarification_prevents_false_positives_and_catches_bare_vague_nouns():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Pagar conta de luz","item_type":"reminder","priority":"média","needs_clarification":true,"clarification_hint":"Falso positivo"},'
+        '{"title":"Dentista","item_type":"reminder","priority":"média","date_reference":{"expression":"quinta às 15h","type":"future"},"needs_clarification":true},'
+        '{"title":"Mãe","item_type":"reminder","priority":"média","date_reference":{"expression":"hoje","type":"future"},"needs_clarification":true,"clarification_hint":"Defina o que fazer sobre Mãe."},'
+        '{"title":"Férias","item_type":"reminder","priority":"média","date_reference":{"expression":null,"type":"none"}},'
+        '{"title":"Estudar","item_type":"reminder","priority":"média","date_reference":{"expression":null,"type":"none"}}'
+        ']}'
+    )
+
+    ai_capture._reconcile_gtd_clarification(response.tasks)
+
+    # Verbo concreto + objeto limpa falso positivo
+    assert response.tasks[0].needs_clarification is False
+    assert response.tasks[0].clarification_hint is None
+
+    # Compromisso com horário explícito limpa falso positivo
+    assert response.tasks[1].needs_clarification is False
+    assert response.tasks[1].clarification_hint is None
+
+    # Substantivo vago sinalizado pela IA permanece sinalizado
+    assert response.tasks[2].needs_clarification is True
+    assert response.tasks[2].clarification_hint == "Defina o que fazer sobre Mãe."
+
+    # Substantivo vago de 1 palavra sem verbo/contexto é sinalizado mesmo se a IA omitiu a flag
+    assert response.tasks[3].needs_clarification is True
+    assert response.tasks[3].clarification_hint == "Defina a próxima ação concreta."
+
+    # Verbo isolado ("Estudar") não dispara falso positivo defensivo
+    assert response.tasks[4].needs_clarification is False
+    assert response.tasks[4].clarification_hint is None

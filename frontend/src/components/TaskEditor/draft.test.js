@@ -431,4 +431,38 @@ describe('getDraftSuggestedFields', () => {
     const movedToQ1 = editorDraftToCaptureTask({ ...draft, eisenhowerQuadrant: 'Q1' }, [])
     expect(movedToQ1.q2_promote_days_before).toBeNull()
   })
+
+  it('maps needs_clarification and clarification_hint for non-project drafts without altering confirm payload', () => {
+    const vagueDraft = captureTaskToEditorDraft({
+      title: 'Mãe',
+      item_type: 'reminder',
+      priority: 'média',
+      needs_clarification: true,
+      clarification_hint: 'Defina o que fazer em relação à Mãe.',
+    }, categories, [])
+
+    expect(vagueDraft.needsClarification).toBe(true)
+    expect(vagueDraft.clarificationHint).toBe('Defina o que fazer em relação à Mãe.')
+    expect(editorDraftToCaptureTask(vagueDraft, [])).not.toHaveProperty('needs_clarification')
+
+    const defaultHintDraft = captureTaskToEditorDraft({
+      title: 'Férias',
+      item_type: 'reminder',
+      priority: 'média',
+      needs_clarification: true,
+    }, categories, [])
+    expect(defaultHintDraft.needsClarification).toBe(true)
+    expect(defaultHintDraft.clarificationHint).toBe('Defina a próxima ação concreta.')
+
+    const projectDraft = captureTaskToEditorDraft({
+      title: 'Organização financeira',
+      item_type: 'project',
+      is_project: true,
+      priority: 'média',
+      needs_clarification: true,
+      clarification_hint: 'Ignorado em projeto',
+    }, categories, [])
+    expect(projectDraft.needsClarification).toBe(false)
+    expect(projectDraft.clarificationHint).toBe('')
+  })
 })

@@ -248,6 +248,9 @@ export function InlineTaskEditor({
       {draft.invalidDateWarning && (
         <p className="capture-inline-warning" role="status">{draft.invalidDateWarning}</p>
       )}
+      {draft.needsClarification && draft.clarificationHint && (
+        <p className="capture-inline-warning" role="status">{draft.clarificationHint}</p>
+      )}
       <div className="capture-inline-grid">
         <label className="capture-inline-field is-full">
           <span>Título</span>
@@ -256,7 +259,10 @@ export function InlineTaskEditor({
             maxLength={200}
             value={draft.title}
             disabled={disabled}
-            onChange={(event) => patchDraft({ title: event.target.value })}
+            onChange={(event) => patchDraft({
+              title: event.target.value,
+              ...(draft.needsClarification ? { needsClarification: false, clarificationHint: '' } : {}),
+            })}
           />
         </label>
 

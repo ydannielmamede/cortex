@@ -44,6 +44,15 @@ describe('shouldOpenSingleCaptureInEditor', () => {
       sourceMatchesCurrentText: true,
       canOpenEditor: true,
     })).toBe(false)
+
+    expect(shouldOpenSingleCaptureInEditor({
+      tasks: [{ title: 'Mãe' }],
+      directories: [],
+      timeBlocks: [],
+      draft: { ...simpleDraft, title: 'Mãe', needsClarification: true },
+      sourceMatchesCurrentText: true,
+      canOpenEditor: true,
+    })).toBe(false)
   })
 })
 

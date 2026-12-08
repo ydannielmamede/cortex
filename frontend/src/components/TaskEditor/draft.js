@@ -225,6 +225,10 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
     sectionIsNew: Boolean(!isProject && !isReminder && directoryName && !directory),
     invalidDateExpression,
     invalidDateWarning: invalidDateExpression ? 'Data não entendida; defina manualmente.' : '',
+    needsClarification: Boolean(!isProject && task.needs_clarification),
+    clarificationHint: !isProject && task.needs_clarification
+      ? (task.clarification_hint?.trim() || 'Defina a próxima ação concreta.')
+      : '',
     recurrence: recurrence ? {
       mode: recurrenceMode,
       interval: String(recurrence.interval || 1),

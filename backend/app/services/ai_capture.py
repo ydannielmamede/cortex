@@ -1,5 +1,6 @@
 import json
 import re
+import unicodedata
 from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -94,6 +95,44 @@ _CONTEXT_STOP_WORDS = {
     "em", "na", "nas", "no", "nos", "o", "os", "para", "por", "que", "tem",
     "um", "uma",
 }
+_DEFAULT_CLARIFICATION_HINT = "Defina a próxima ação concreta."
+_ACTION_VERB_STARTS = {
+    "abrir", "acompanhar", "adicionar", "agendar", "ajustar", "alinhar", "alugar",
+    "analisar", "anotar", "aplicar", "aprender", "arquivar", "arrumar", "assinar",
+    "assistir", "atualizar", "avaliar", "avisar", "baixar", "buscar", "cadastrar",
+    "calcular", "cancelar", "carregar", "chamar", "checar", "cobrar", "colocar",
+    "combinar", "comecar", "comparar", "compartilhar", "completar", "comprar",
+    "concluir", "conferir", "configurar", "confirmar", "consertar", "consultar",
+    "contatar", "contratar", "conversar", "copiar", "correr", "corrigir", "cortar",
+    "cotar", "cozinhar", "criar", "cuidar", "definir", "delegar", "depositar",
+    "desenvolver", "devolver", "digitalizar", "documentar", "editar", "eliminar",
+    "emitir", "encontrar", "entregar", "enviar", "escrever", "estudar", "executar",
+    "falar", "fazer", "fechar", "filtrar", "finalizar", "formatar", "gerar",
+    "gravar", "guardar", "implementar", "imprimir", "iniciar", "inscrever",
+    "instalar", "investigar", "ir", "jogar", "lavar", "ler", "levantar", "levar",
+    "liberar", "ligar", "limpar", "listar", "mandar", "manter", "mapear", "marcar",
+    "medir", "melhorar", "migrar", "montar", "mudar", "negociar", "obter", "olhar",
+    "orcar", "organizar", "pagar", "passar", "pedir", "pegar", "pesquisar",
+    "planejar", "postar", "praticar", "preencher", "preparar", "procurar",
+    "programar", "publicar", "puxar", "reagendar", "receber", "refatorar", "regar",
+    "registrar", "remarcar", "remover", "renovar", "reparar", "repassar", "reservar",
+    "resolver", "responder", "restaurar", "retirar", "retornar", "revisar", "rodar",
+    "sair", "salvar", "selecionar", "separar", "solicitar", "subir", "substituir",
+    "terminar", "testar", "tirar", "tomar", "trabalhar", "transferir", "trazer",
+    "treinar", "trocar", "usar", "validar", "vender", "ver", "verificar", "visitar",
+}
+_APPOINTMENT_NOUNS = {
+    "apresentacao", "aula", "consulta", "dentista", "entrevista", "evento",
+    "exame", "festa", "fisioterapia", "medica", "medico", "palestra", "prova",
+    "retorno", "reuniao", "sessao", "terapia", "viagem", "voo",
+}
+
+
+def _strip_accents(value: str) -> str:
+    return "".join(
+        char for char in unicodedata.normalize("NFKD", value)
+        if not unicodedata.combining(char)
+    )
 
 
 def extract_json_object(text: str) -> dict:
@@ -383,6 +422,13 @@ def _normalize_task(value) -> TaskPreview:
             except (TypeError, ValueError, OverflowError):
                 q2_promote_days_before = None
 
+    raw_needs_clarification = raw.get("needs_clarification") is True and not is_project
+    clarification_hint = (
+        _bounded_text(raw.get("clarification_hint"), 140) or None
+        if raw_needs_clarification
+        else None
+    )
+
     return TaskPreview.model_validate({
         "title": title,
         "description": description,
@@ -404,6 +450,8 @@ def _normalize_task(value) -> TaskPreview:
         "estimated_minutes": estimated_minutes,
         "status": status,
         "subtasks": subtasks,
+        "needs_clarification": raw_needs_clarification,
+        "clarification_hint": clarification_hint,
     })
 
 
@@ -700,6 +748,50 @@ def _reconcile_source_context(
             task.is_project = False
 
 
+def _reconcile_gtd_clarification(tasks: list[TaskPreview]) -> None:
+    for task in tasks:
+        if task.is_project or task.recurrence is not None or task.subtasks:
+            task.needs_clarification = False
+            task.clarification_hint = None
+            continue
+
+        words = re.findall(r"[A-Za-zÀ-ÖØ-öø-ÿ0-9]+", task.title)
+        normalized_words = [_strip_accents(word).lower() for word in words]
+        first_word = normalized_words[0] if normalized_words else ""
+        starts_with_action_verb = first_word in _ACTION_VERB_STARTS
+        has_concrete_action = starts_with_action_verb and len(normalized_words) >= 2
+        has_scheduled_appointment = (
+            bool(task.date_reference.expression and _SOURCE_EXPLICIT_TIME.search(task.date_reference.expression))
+            and any(word in _APPOINTMENT_NOUNS for word in normalized_words)
+        )
+
+        if has_concrete_action or has_scheduled_appointment:
+            task.needs_clarification = False
+            task.clarification_hint = None
+            continue
+
+        if task.needs_clarification:
+            if not task.clarification_hint:
+                task.clarification_hint = _DEFAULT_CLARIFICATION_HINT
+            continue
+
+        is_implicit_today = (
+            not task.date_reference.expression
+            or task.date_reference.expression.strip().casefold() == "hoje"
+        )
+        is_single_vague_noun = (
+            len(normalized_words) == 1
+            and not starts_with_action_verb
+            and first_word not in _APPOINTMENT_NOUNS
+            and not task.description
+            and not task.project_name
+            and is_implicit_today
+        )
+        if is_single_vague_noun:
+            task.needs_clarification = True
+            task.clarification_hint = _DEFAULT_CLARIFICATION_HINT
+
+
 def validate_due_dates(response: AIResponse, today: date) -> AIResponse:
     for task in response.tasks:
         if task.due_at:
@@ -761,7 +853,7 @@ async def capture_tasks(
         "Devolva exclusivamente JSON no formato {\"tasks\":[{\"title\",\"description\",\"category\","
         "\"category_color\",\"project_color\",\"item_type\",\"is_project\",\"project_name\",\"directory_name\",\"priority\","
         "\"eisenhower_quadrant\",\"q2_promote_days_before\",\"date_reference\",\"invalid_date\",\"recurrence\","
-        "\"estimated_minutes\",\"status\",\"subtasks\"}],"
+        "\"estimated_minutes\",\"status\",\"subtasks\",\"needs_clarification\",\"clarification_hint\"}],"
         "\"directories\":[{\"project_name\",\"name\"}],"
         "\"time_blocks\":[{\"title\",\"task_title\",\"date_reference\",\"start_time\",\"end_time\","
         "\"duration_minutes\",\"notes\"}]}. "
@@ -866,10 +958,34 @@ async def capture_tasks(
         "tempo para ela. Se for um bloco livre sem tarefa vinculada (como 'Foco profundo', 'Almoço', 'Estudos'), "
         "preencha title e deixe task_title=null. "
         "Use somente os campos listados no formato; não crie campos adicionais. "
-        "Crie títulos curtos usando apenas a ação e os substantivos efetivamente informados. Não "
-        "expanda um substantivo genérico para profissão, especialidade, tipo de consulta, pessoa, "
-        "local, motivo ou outro fato que não tenha sido informado (por exemplo, não transforme "
-        "'consulta' em 'consulta médica' sem essa informação). "
+        "Clareza GTD (próxima ação, sem inventar fatos) — needs_clarification e clarification_hint: "
+        "(1) Ação óbvia sem verbo escrito (needs_clarification=false): quando o texto citar um substantivo "
+        "ou contexto cuja ação usual é evidente, SEMPRE inicie o título com o verbo concreto no infinitivo "
+        "sem inventar detalhes extras — contas/boletos/faturas usam 'Pagar' ('conta de luz amanhã' -> "
+        "'Pagar conta de luz'); serviços ou profissionais SEM data/hora marcada usam 'Agendar' "
+        "('ortopedista' -> 'Agendar ortopedista', 'dentista' sem data -> 'Agendar dentista', "
+        "'troca de óleo do carro' -> 'Agendar troca de óleo do carro'); pessoa + assunto usa 'Falar com' "
+        "('João sobre o contrato' -> 'Falar com João sobre o contrato'). Se a tarefa já tiver verbo claro, "
+        "mantenha natural. "
+        "(2) Compromisso já agendado com data/hora (needs_clarification=false): quando houver data/hora "
+        "marcada ('dentista terça às 15h', 'consulta segunda às 9h', 'reunião amanhã às 14h'), NÃO use "
+        "'Agendar' — mantenha o nome do compromisso ('Dentista', 'Consulta', 'Reunião'). "
+        "(3) Objetivo amplo / multi-etapas (item_type='project', is_project=true, needs_clarification=false): "
+        "metas amplas de melhoria pessoal, organização, estudo contínuo ou reforma sem passos informados "
+        "(como 'melhorar minha organização financeira', 'organizar finanças', 'documentação do carro', "
+        "'aprender violão', 'trabalhar no projeto Cortex') devem virar Projeto sem prazo e sem subtarefas "
+        "inventadas — nunca lembrete. "
+        "(4) Vago demais (needs_clarification=true): use SOMENTE para palavra ou assunto solto sem conta, "
+        "sem serviço/profissional, sem pessoa+assunto, sem data/hora e sem caráter de projeto amplo "
+        "(ex.: 'Mãe', 'Férias', 'Carro'). Nesses casos, NÃO invente ação alguma — preserve o título "
+        "informado (com inicial maiúscula), defina needs_clarification=true e preencha clarification_hint "
+        "com uma orientação curta (até 100 caracteres, ex.: 'Defina a próxima ação concreta.'). "
+        "Para todos os outros itens bem definidos e para todos os projetos, use needs_clarification=false "
+        "e clarification_hint=null. "
+        "Crie títulos curtos e objetivos usando apenas os substantivos e fatos efetivamente informados "
+        "(além do verbo evidente da regra GTD acima). Não expanda um substantivo genérico para profissão, "
+        "especialidade, tipo de consulta, pessoa, local, motivo ou outro fato que não tenha sido informado "
+        "(por exemplo, não transforme 'consulta' em 'consulta médica' nem 'dentista' em 'clínica odontológica'). "
         "Escreva description de forma natural e limpa, sem copiar comandos do usuário "
         "(nunca comece com 'Criar novo projeto para...', 'Me lembra de...', 'Preciso...' ou "
         "'Quero...') e sem apenas repetir o title. Para projetos, resuma o objetivo em uma frase "
@@ -986,6 +1102,7 @@ async def capture_tasks(
         projects,
         default_reminder_due=default_reminder_due,
     )
+    _reconcile_gtd_clarification(response.tasks)
     response = reconcile_time_blocks(
         response,
         existing_tasks=existing_tasks,

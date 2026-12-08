@@ -16,7 +16,7 @@ def _case_by_id(case_id: str):
 def test_all_quality_cases_have_unique_ids_and_dimensions():
     ids = [item.case_id for item in CASES]
     assert len(ids) == len(set(ids))
-    assert {"10", "11", "12", "13", "14", "15", "16", "17"}.issubset(set(ids))
+    assert {"10", "11", "12", "13", "14", "15", "16", "17", "18", "19"}.issubset(set(ids))
     for item in CASES:
         assert item.case_id in CASE_DIMENSIONS
         assert len(item.criteria) > 0
@@ -174,6 +174,29 @@ def test_new_cases_criteria_validate_expected_outputs_offline():
         ],
     }
     assert all(c.check(output17, {}, case17.text) for c in case17.criteria)
+
+    case18 = _case_by_id("18")
+    output18 = {
+        "tasks": [
+            {"title": "Pagar conta de luz", "is_project": False, "is_reminder": True, "due_at": "2026-12-04T00:00:00-03:00", "needs_clarification": False},
+            {"title": "Agendar ortopedista", "is_project": False, "is_reminder": True, "due_at": "2026-12-03T00:00:00-03:00", "needs_clarification": False},
+            {"title": "Dentista", "is_project": False, "is_reminder": True, "due_at": "2026-12-08T15:00:00-03:00", "needs_clarification": False},
+            {"title": "Falar com João sobre o contrato", "is_project": False, "is_reminder": True, "due_at": "2026-12-03T00:00:00-03:00", "needs_clarification": False},
+            {"title": "Consulta", "is_project": False, "is_reminder": True, "due_at": "2026-12-07T09:00:00-03:00", "needs_clarification": False},
+        ],
+    }
+    assert all(c.check(output18, {}, case18.text) for c in case18.criteria)
+
+    case19 = _case_by_id("19")
+    output19 = {
+        "tasks": [
+            {"title": "Organização financeira", "is_project": True, "is_reminder": False, "due_at": None, "subtasks": [], "needs_clarification": False},
+            {"title": "Cortex", "is_project": True, "is_reminder": False, "due_at": None, "subtasks": [], "needs_clarification": False},
+            {"title": "Mãe", "is_project": False, "is_reminder": True, "due_at": "2026-12-03T00:00:00-03:00", "needs_clarification": True, "clarification_hint": "Defina a próxima ação concreta."},
+            {"title": "Férias", "is_project": False, "is_reminder": True, "due_at": "2026-12-03T00:00:00-03:00", "needs_clarification": True, "clarification_hint": "Defina a próxima ação concreta."},
+        ],
+    }
+    assert all(c.check(output19, {}, case19.text) for c in case19.criteria)
 
 
 def test_scores_markdown_panel_and_jsonl_history(tmp_path):

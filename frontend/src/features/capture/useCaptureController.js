@@ -21,7 +21,8 @@ export function shouldOpenSingleCaptureInEditor({
       && timeBlocks.length === 0
       && draft
       && !draft.projectIsNew
-      && !draft.sectionIsNew,
+      && !draft.sectionIsNew
+      && !draft.needsClarification,
   )
 }
 

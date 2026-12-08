@@ -5,7 +5,17 @@ from zoneinfo import ZoneInfo
 
 import dateparser
 
-from backend.app.schemas.capture import InvalidDatePreview, RecurrencePreview, TaskPreview
+from backend.app.schemas.capture import InvalidDatePreview, RecurrencePreview, TaskPreview, TimeBlockPreview
+from backend.app.schemas.time_blocks import MIN_BLOCK_DURATION_MINUTES, MINUTES_PER_DAY
+
+
+_TIME_RANGE = re.compile(
+    r"(?:das?\s+|de\s+)?(?P<start>\d{1,2}(?:h(?:\d{2})?|:\d{2}))"
+    r"\s*(?:às|as|a|até|ate|-|–)\s*"
+    r"(?P<end>\d{1,2}(?:h(?:\d{2})?|:\d{2}))",
+    re.IGNORECASE,
+)
+DEFAULT_TIME_BLOCK_MINUTES = 60
 
 
 _EXPLICIT_TIME = re.compile(
@@ -374,3 +384,137 @@ def _resolve_task_date(task: TaskPreview, local_now: datetime) -> None:
     parsed_date = parsed.date()
     due_date = local_now.date() if parsed_date < local_now.date() else parsed_date
     task.due_at = datetime.combine(due_date, explicit_time, tzinfo=local_now.tzinfo)
+
+
+def parse_time_to_minutes(value: str | None, *, allow_midnight_end: bool = False) -> int | None:
+    if not isinstance(value, str):
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    match = re.fullmatch(
+        r"(?:às?\s*)?(?P<hour>\d{1,2})(?:h(?P<minute>\d{2})?|:(?P<minute_colon>\d{2}))",
+        cleaned,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        return None
+    hour = int(match.group("hour"))
+    minute = int(match.group("minute") or match.group("minute_colon") or 0)
+    if allow_midnight_end and hour == 24 and minute == 0:
+        return MINUTES_PER_DAY
+    if hour < 0 or hour > 23 or minute < 0 or minute > 59:
+        return None
+    return hour * 60 + minute
+
+
+def format_minutes_to_hhmm(minutes: int) -> str:
+    if minutes == MINUTES_PER_DAY:
+        return "24:00"
+    hours, mins = divmod(minutes, 60)
+    return f"{hours:02d}:{mins:02d}"
+
+
+def resolve_time_block_schedules(
+    time_blocks: list[TimeBlockPreview],
+    tasks: list[TaskPreview],
+    now: datetime,
+    timezone: str,
+) -> None:
+    local_now = now.astimezone(ZoneInfo(timezone))
+    tasks_by_title = {
+        task.title.strip().casefold(): task
+        for task in tasks
+        if not task.is_project
+    }
+
+    for block in time_blocks:
+        linked_task = (
+            tasks_by_title.get(block.task_title.strip().casefold())
+            if block.task_title
+            else None
+        )
+        expression = (block.date_reference.expression or "").strip()
+
+        if expression and _has_impossible_date(expression):
+            block.block_date = None
+            block.invalid_time = block.invalid_time or expression[:120]
+        elif block.block_date is None:
+            if expression:
+                date_only_expr = _TIME_RANGE.sub("", expression).strip()
+                parsed = _parse_expression(date_only_expr or expression, local_now)
+                if parsed is not None:
+                    parsed_date = parsed.date()
+                    block.block_date = local_now.date() if parsed_date < local_now.date() else parsed_date
+                else:
+                    block.block_date = (
+                        linked_task.due_at.astimezone(local_now.tzinfo).date()
+                        if linked_task and linked_task.due_at
+                        else local_now.date()
+                    )
+            else:
+                block.block_date = (
+                    linked_task.due_at.astimezone(local_now.tzinfo).date()
+                    if linked_task and linked_task.due_at
+                    else local_now.date()
+                )
+
+        if block.invalid_time:
+            block.start_minute = None
+            block.end_minute = None
+            continue
+
+        start_minute = (
+            block.start_minute
+            if block.start_minute is not None
+            else parse_time_to_minutes(block.start_time)
+        )
+        end_minute = (
+            block.end_minute
+            if block.end_minute is not None
+            else parse_time_to_minutes(block.end_time, allow_midnight_end=True)
+        )
+
+        if (start_minute is None or end_minute is None) and expression:
+            range_match = _TIME_RANGE.search(expression)
+            if range_match:
+                if start_minute is None:
+                    start_minute = parse_time_to_minutes(range_match.group("start"))
+                if end_minute is None:
+                    end_minute = parse_time_to_minutes(range_match.group("end"), allow_midnight_end=True)
+            elif start_minute is None and _EXPLICIT_TIME.search(expression):
+                extracted = _explicit_time(expression)
+                start_minute = extracted.hour * 60 + extracted.minute
+
+        if start_minute is None:
+            block.start_minute = None
+            block.end_minute = None
+            block.invalid_time = block.invalid_time or "Horário de início não informado"
+            continue
+
+        if end_minute is None:
+            duration = block.duration_minutes
+            if not duration or duration < MIN_BLOCK_DURATION_MINUTES:
+                if linked_task and linked_task.estimated_minutes >= MIN_BLOCK_DURATION_MINUTES:
+                    duration = min(linked_task.estimated_minutes, MINUTES_PER_DAY - start_minute)
+                else:
+                    duration = DEFAULT_TIME_BLOCK_MINUTES
+            end_minute = min(MINUTES_PER_DAY, start_minute + duration)
+
+        if (
+            start_minute < 0
+            or start_minute >= MINUTES_PER_DAY
+            or end_minute <= start_minute
+            or end_minute > MINUTES_PER_DAY
+            or (end_minute - start_minute) < MIN_BLOCK_DURATION_MINUTES
+        ):
+            block.start_minute = None
+            block.end_minute = None
+            block.invalid_time = f"{format_minutes_to_hhmm(max(0, min(start_minute, MINUTES_PER_DAY - 1)))}–{format_minutes_to_hhmm(max(0, min(end_minute, MINUTES_PER_DAY)))}"
+            continue
+
+        block.start_minute = start_minute
+        block.end_minute = end_minute
+        block.start_time = format_minutes_to_hhmm(start_minute)
+        block.end_time = format_minutes_to_hhmm(end_minute)
+        block.duration_minutes = end_minute - start_minute

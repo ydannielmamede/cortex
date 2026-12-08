@@ -278,6 +278,7 @@ describe('editorDraftToCaptureTask', () => {
       directory_name: 'Preparação',
       priority: 'alta',
       eisenhower_quadrant: null,
+      q2_promote_days_before: null,
       due_at: '2026-12-04T00:00:00',
       estimated_minutes: 45,
       status: 'Em andamento',
@@ -405,5 +406,29 @@ describe('getDraftSuggestedFields', () => {
     const q4Task = taskDraftToInitialTask({}, { eisenhowerQuadrant: 'Q4', itemKind: 'reminder' }, [])
     expect(q4Task.eisenhower_quadrant).toBe('Q4')
     expect(q4Task.priority).toBe('baixa')
+  })
+
+  it('preserves q2_promote_days_before only for Q2 items across capture draft round-trip', () => {
+    const draft = captureTaskToEditorDraft({
+      title: 'Estudar arquitetura limpa',
+      item_type: 'reminder',
+      priority: 'média',
+      eisenhower_quadrant: 'Q2',
+      q2_promote_days_before: 3,
+      due_at: '2026-12-15T00:00:00',
+    }, categories, [])
+
+    expect(draft.eisenhowerQuadrant).toBe('Q2')
+    expect(draft.q2PromoteDaysBefore).toBe(3)
+    expect(draft.aiSuggestedFields).toContain('q2PromoteDaysBefore')
+
+    const initialTask = taskDraftToInitialTask(draft, {}, categories)
+    expect(initialTask.q2_promote_days_before).toBe(3)
+
+    const payload = editorDraftToCaptureTask(draft, [])
+    expect(payload.q2_promote_days_before).toBe(3)
+
+    const movedToQ1 = editorDraftToCaptureTask({ ...draft, eisenhowerQuadrant: 'Q1' }, [])
+    expect(movedToQ1.q2_promote_days_before).toBeNull()
   })
 })

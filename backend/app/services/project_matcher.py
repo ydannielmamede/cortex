@@ -330,4 +330,8 @@ def reconcile_project_hierarchy(
         if task.is_project or task.project_name:
             task.category = None
             task.category_color = None
-    return AIResponse(tasks=final_tasks, directories=reconciled_directories)
+    return AIResponse(
+        tasks=final_tasks,
+        directories=reconciled_directories,
+        time_blocks=response.time_blocks,
+    )

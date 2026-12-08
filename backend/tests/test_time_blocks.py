@@ -156,3 +156,100 @@ def test_time_block_validation_rejects_short_duration_and_missing_title(client):
         },
     )
     assert missing_title.status_code == 422
+
+
+def test_capture_preview_and_confirm_persists_time_blocks_and_q2_lead_time(client, monkeypatch):
+    from backend.app.schemas.capture import AIResponse
+
+    project = client.post("/api/v1/projects", json={"title": "Cortex"}).json()
+    existing = client.post(
+        f"/api/v1/projects/{project['id']}/tasks",
+        json={"title": "Ajustar rotas REST"},
+    ).json()["tasks"][0]
+
+    async def fake_capture(text, categories, projects, existing_tasks=None):
+        assert any(item["title"] == "Ajustar rotas REST" for item in (existing_tasks or []))
+        return AIResponse.model_validate({
+            "tasks": [{
+                "title": "Estudar arquitetura limpa",
+                "item_type": "task",
+                "project_name": "Cortex",
+                "priority": "média",
+                "eisenhower_quadrant": "Q2",
+                "q2_promote_days_before": 3,
+                "status": "Em andamento",
+                "due_at": "2026-12-15T00:00:00",
+            }],
+            "directories": [],
+            "time_blocks": [
+                {
+                    "title": "Foco profundo",
+                    "block_date": "2026-12-08",
+                    "start_time": "09:00",
+                    "end_time": "11:00",
+                    "start_minute": 540,
+                    "end_minute": 660,
+                    "duration_minutes": 120,
+                    "notes": "Sem distrações",
+                },
+                {
+                    "task_title": "Estudar arquitetura limpa",
+                    "block_date": "2026-12-08",
+                    "start_time": "14:00",
+                    "end_time": "15:30",
+                    "start_minute": 840,
+                    "end_minute": 930,
+                    "duration_minutes": 90,
+                },
+                {
+                    "task_title": "Ajustar rotas REST",
+                    "block_date": "2026-12-08",
+                    "start_time": "16:00",
+                    "end_time": "17:00",
+                    "start_minute": 960,
+                    "end_minute": 1020,
+                    "duration_minutes": 60,
+                },
+                {
+                    "title": "Curto demais",
+                    "block_date": "2026-12-08",
+                    "start_time": "18:00",
+                    "end_time": "18:10",
+                    "start_minute": 1080,
+                    "end_minute": 1090,
+                },
+            ],
+        })
+
+    monkeypatch.setattr("backend.app.api.v1.capture.capture_tasks", fake_capture)
+    preview = client.post(
+        "/api/v1/capture/preview",
+        json={"text": "Bloquear horários e estudar arquitetura limpa"},
+    )
+    assert preview.status_code == 200
+    preview_data = preview.json()
+    assert len(preview_data["time_blocks"]) == 4
+    assert preview_data["time_blocks"][2]["task_id"] == existing["id"]
+    # Nada deve ser salvo na prévia
+    assert client.get("/api/v1/time-blocks?date=2026-12-08").json() == []
+
+    confirm = client.post("/api/v1/capture/confirm", json=preview_data)
+    assert confirm.status_code == 200
+    confirm_data = confirm.json()
+    assert confirm_data["saved"] == 4  # 1 tarefa + 3 blocos válidos
+    assert confirm_data["tasks"][0]["saved"] is True
+    assert [item["saved"] for item in confirm_data["time_blocks"]] == [True, True, True, False]
+    assert confirm_data["time_blocks"][3]["error"] is not None
+
+    tasks_by_title = {item["title"]: item for item in client.get("/api/v1/tasks").json()}
+    created_task = tasks_by_title["Estudar arquitetura limpa"]
+    assert created_task["status"] == "Em andamento"
+    assert created_task["eisenhower_quadrant"] == "Q2"
+    assert created_task["q2_promote_days_before"] == 3
+
+    saved_blocks = client.get("/api/v1/time-blocks?date=2026-12-08").json()
+    assert len(saved_blocks) == 3
+    assert saved_blocks[0]["display_title"] == "Foco profundo"
+    assert saved_blocks[0]["task"] is None
+    assert saved_blocks[1]["task"]["id"] == created_task["id"]
+    assert saved_blocks[2]["task"]["id"] == existing["id"]

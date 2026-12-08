@@ -35,6 +35,7 @@ class QualityCase:
     dimension: str = "Geral"
     categories: tuple[str, ...] | None = None
     projects: tuple[dict, ...] = ()
+    existing_tasks: tuple[dict, ...] = ()
 
 
 CASE_DIMENSIONS: dict[str, str] = {
@@ -54,6 +55,9 @@ CASE_DIMENSIONS: dict[str, str] = {
     "12": "Projetos e seções",
     "13": "Lembretes × Tarefas × Projetos",
     "14": "Projetos e seções",
+    "15": "Matriz de Eisenhower",
+    "16": "Kanban e Status",
+    "17": "Time Blocking",
 }
 
 
@@ -68,6 +72,24 @@ class KnownLimitation:
 
 def all_tasks(output: dict) -> list[dict]:
     return output.get("tasks", [])
+
+
+def all_time_blocks(output: dict) -> list[dict]:
+    return output.get("time_blocks", [])
+
+
+def find_time_block(output: dict, *terms: str) -> dict | None:
+    for block in all_time_blocks(output):
+        haystack = " ".join(
+            [
+                str(block.get("title") or ""),
+                str(block.get("task_title") or ""),
+                str(block.get("notes") or ""),
+            ]
+        ).casefold()
+        if all(term.casefold() in haystack for term in terms):
+            return block
+    return None
 
 
 def find_task(output: dict, *terms: str) -> dict | None:
@@ -829,6 +851,182 @@ def case14() -> QualityCase:
     )
 
 
+def case15() -> QualityCase:
+    text = (
+        "Consertar vazamento na pia urgentemente hoje, estudar arquitetura limpa "
+        "(importante e estratégico, promover para Q1 3 dias antes do prazo dia 15), "
+        "delegar revisão de planilhas para o Lucas amanhã, baixar papel de parede novo "
+        "(baixa prioridade, pode eliminar se não der tempo), comprar pilhas amanhã, "
+        "e quero iniciar um projeto chamado Blog Pessoal."
+    )
+    return QualityCase(
+        "15",
+        "Matriz de Eisenhower e promoção Q2",
+        text,
+        (
+            criterion("vazamento na pia vai para Q1 com prioridade alta", "P0", lambda o, r, t: (
+                (task := find_task(o, "vazamento") or find_task(o, "pia")) is not None
+                and task.get("eisenhower_quadrant") == "Q1"
+                and task.get("priority") == "alta"
+            )),
+            criterion("estudar arquitetura limpa vai para Q2 com prazo 15/12 e antecedência de 3 dias", "P0", lambda o, r, t: (
+                (task := find_task(o, "arquitetura")) is not None
+                and task.get("eisenhower_quadrant") == "Q2"
+                and task_date(task) == date(2026, 12, 15)
+                and task.get("q2_promote_days_before") == 3
+            )),
+            criterion("revisão de planilhas vai para Q3 (delegar)", "P0", lambda o, r, t: (
+                (task := find_task(o, "planilha") or find_task(o, "lucas")) is not None
+                and task.get("eisenhower_quadrant") == "Q3"
+            )),
+            criterion("comprar pilhas fica na Caixa de entrada (eisenhower_quadrant=null)", "P0", lambda o, r, t: (
+                (task := find_task(o, "pilha")) is not None
+                and task.get("eisenhower_quadrant") is None
+            )),
+            criterion("projeto Blog Pessoal não tem quadrante nem prazo", "P0", lambda o, r, t: (
+                (proj := find_task(o, "blog")) is not None
+                and proj.get("is_project") is True
+                and proj.get("eisenhower_quadrant") is None
+                and task_date(proj) is None
+            )),
+            criterion("papel de parede vai para Q4 com prioridade baixa", "P1", lambda o, r, t: (
+                (task := find_task(o, "papel")) is not None
+                and task.get("eisenhower_quadrant") == "Q4"
+                and task.get("priority") == "baixa"
+            )),
+        ),
+        dimension="Matriz de Eisenhower",
+        categories=("Casa", "Estudos", "Trabalho"),
+        projects=(),
+    )
+
+
+def case16() -> QualityCase:
+    text = (
+        "Já comecei a refatorar a autenticação do Cortex, preciso também escrever testes "
+        "do calendário do Cortex depois, estou trabalhando agora na revisão do TCC, "
+        "e ontem já terminei de enviar os documentos do seguro."
+    )
+    projects = (
+        {
+            "name": "Cortex",
+            "directories": ["Backend", "Frontend"],
+            "description": "App pessoal de tarefas em FastAPI e React",
+            "sample_tasks": ["Ajustar rotas REST"],
+        },
+        {
+            "name": "TCC",
+            "directories": ["Revisão", "Escrita"],
+            "description": "Trabalho de conclusão de curso",
+            "sample_tasks": ["Escrever capítulo 2"],
+        },
+    )
+    return QualityCase(
+        "16",
+        "Kanban e status de execução",
+        text,
+        (
+            criterion("refatorar autenticação entra como Em andamento no projeto Cortex", "P0", lambda o, r, t: (
+                (task := find_task(o, "autentica")) is not None
+                and task.get("status") == "Em andamento"
+                and task.get("project_name") == "Cortex"
+            )),
+            criterion("escrever testes do calendário entra como A fazer no projeto Cortex", "P0", lambda o, r, t: (
+                (task := find_task(o, "calend")) is not None
+                and task.get("status") == "A fazer"
+                and task.get("project_name") == "Cortex"
+            )),
+            criterion("revisão do TCC entra como Em andamento no projeto TCC", "P0", lambda o, r, t: (
+                (task := find_task(o, "revis")) is not None
+                and task.get("status") == "Em andamento"
+                and task.get("project_name") == "TCC"
+            )),
+            criterion("ação já concluída (documentos do seguro) não vira tarefa", "P0", lambda o, r, t: (
+                len([item for item in all_tasks(o) if not item.get("is_project")]) == 3
+                and find_task(o, "seguro") is None
+            )),
+            criterion("tarefas de projeto sem prazo não inventam data", "P1", lambda o, r, t: all(
+                task_date(task) is None for task in all_tasks(o) if not task.get("is_project")
+            )),
+        ),
+        dimension="Kanban e Status",
+        categories=("Casa", "Estudos"),
+        projects=projects,
+    )
+
+
+def case17() -> QualityCase:
+    text = (
+        "Bloquear hoje das 9h às 11h para foco profundo, reservar amanhã das 14h às 15h30 "
+        "para trabalhar na tarefa Ajustar rotas REST, separar 1h hoje a partir das 16h para "
+        "estudar Docker no projeto Cortex, e dentista terça às 10h."
+    )
+    projects = (
+        {
+            "name": "Cortex",
+            "directories": ["Backend", "Frontend"],
+            "description": "App pessoal de tarefas em FastAPI e React",
+            "sample_tasks": ["Ajustar rotas REST"],
+        },
+    )
+    existing_tasks = (
+        {
+            "id": 42,
+            "title": "Ajustar rotas REST",
+            "project_name": "Cortex",
+        },
+    )
+    return QualityCase(
+        "17",
+        "Time Blocking (blocos livres e vinculados)",
+        text,
+        (
+            criterion("bloco livre Foco profundo hoje das 09:00 às 11:00 sem tarefa vinculada", "P0", lambda o, r, t: (
+                (block := find_time_block(o, "foco")) is not None
+                and str(block.get("block_date")) == "2026-12-03"
+                and block.get("start_minute") == 540
+                and block.get("end_minute") == 660
+                and not block.get("task_title")
+                and not block.get("task_id")
+            )),
+            criterion("bloco amanhã das 14:00 às 15:30 vinculado à tarefa existente Ajustar rotas REST", "P0", lambda o, r, t: (
+                (block := find_time_block(o, "rotas")) is not None
+                and str(block.get("block_date")) == "2026-12-04"
+                and block.get("start_minute") == 840
+                and block.get("end_minute") == 930
+                and block.get("task_id") == 42
+            )),
+            criterion("bloco hoje das 16:00 às 17:00 para estudar Docker", "P0", lambda o, r, t: (
+                (block := find_time_block(o, "docker")) is not None
+                and str(block.get("block_date")) == "2026-12-03"
+                and block.get("start_minute") == 960
+                and block.get("end_minute") == 1020
+            )),
+            criterion("dentista terça às 10:00 vira lembrete em tasks e não bloco de tempo", "P0", lambda o, r, t: (
+                (task := find_task(o, "dentista")) is not None
+                and task.get("is_reminder") is True
+                and task_date(task) == date(2026, 12, 8)
+                and task_time(task) == "10:00"
+                and find_time_block(o, "dentista") is None
+            )),
+            criterion("nenhum bloco tenta vincular o projeto raiz Cortex como task_title", "P1", lambda o, r, t: all(
+                str(block.get("task_title") or "").casefold() != "cortex"
+                for block in all_time_blocks(o)
+            )),
+            criterion("tarefa estudar Docker criada no projeto Cortex e vinculada ao bloco das 16h", "P1", lambda o, r, t: (
+                (task := find_task(o, "docker")) is not None
+                and task.get("project_name") == "Cortex"
+                and (block := find_time_block(o, "docker")) is not None
+                and str(block.get("task_title") or "").casefold() == str(task.get("title") or "").casefold()
+            )),
+        ),
+        dimension="Time Blocking",
+        categories=("Saúde", "Trabalho"),
+        projects=projects,
+        existing_tasks=existing_tasks,
+    )
+
+
 CASES = (
     case1(),
     case2(),
@@ -846,6 +1044,9 @@ CASES = (
     case12(),
     case13(),
     case14(),
+    case15(),
+    case16(),
+    case17(),
 )
 
 

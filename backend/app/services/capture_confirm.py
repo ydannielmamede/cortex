@@ -10,14 +10,18 @@ from backend.app.models.models import (
     Task,
     TaskPriority,
     TaskStatus,
+    TimeBlock,
 )
 from backend.app.schemas.capture import CapturePreviewOut
 from backend.app.schemas.recurrence import RecurrenceRuleIn
+from backend.app.schemas.time_blocks import TimeBlockCreate
+from backend.app.services.capture_dates import parse_time_to_minutes
 from backend.app.services.eisenhower import priority_for_quadrant
 from backend.app.services.project_completion import refresh_project_completion
 from backend.app.services.project_matcher import (
     match_directory_name,
     match_project_name,
+    match_structure_name,
     pick_category_color,
 )
 from backend.app.services.recurrence import create_recurrence_rule
@@ -56,7 +60,9 @@ def confirm_capture_preview(db: Session, payload: CapturePreviewOut) -> dict:
     }
     task_results = [{"index": index, "saved": False, "error": None} for index in range(len(payload.tasks))]
     directory_results = [{"index": index, "saved": False, "error": None} for index in range(len(payload.directories))]
+    time_block_results = [{"index": index, "saved": False, "error": None} for index in range(len(payload.time_blocks))]
     linked_project_ids: set[int] = set()
+    created_tasks_by_title: dict[str, Task] = {}
     saved = 0
 
     def get_category(name: str | None, color: str | None = None) -> Category | None:
@@ -187,6 +193,11 @@ def confirm_capture_preview(db: Session, payload: CapturePreviewOut) -> dict:
                     else None
                 )
                 effective_priority = priority_for_quadrant(resolved_quadrant) or TaskPriority(preview.priority)
+                effective_q2_promote = (
+                    preview.q2_promote_days_before
+                    if resolved_quadrant == EisenhowerQuadrant.Q2
+                    else None
+                )
                 task = Task(
                     title=preview.title,
                     description=_description_for(preview),
@@ -195,6 +206,7 @@ def confirm_capture_preview(db: Session, payload: CapturePreviewOut) -> dict:
                     is_reminder=is_reminder,
                     priority=effective_priority,
                     eisenhower_quadrant=resolved_quadrant,
+                    q2_promote_days_before=effective_q2_promote,
                     due_at=effective_due_at,
                     estimated_minutes=preview.estimated_minutes,
                     status=TaskStatus(preview.status),
@@ -225,13 +237,104 @@ def confirm_capture_preview(db: Session, payload: CapturePreviewOut) -> dict:
             if project and created_directory:
                 project.directories.append(created_directory)
                 directory_map[(project.id, canonical_dir_name.casefold())] = created_directory
+            created_tasks_by_title[task.title.casefold()] = task
             task_results[index]["saved"] = True
             task_results[index]["id"] = task.id
             saved += 1
         except Exception as error:
             _fail_result(task_results[index], error, f"task index={index}")
 
+    if payload.time_blocks:
+        existing_linkable_tasks = (
+            db.query(Task)
+            .filter(Task.is_project.is_(False), Task.is_archived.is_(False))
+            .all()
+        )
+        existing_tasks_by_id = {item.id: item for item in existing_linkable_tasks}
+        existing_tasks_by_title = {item.title.casefold(): item for item in existing_linkable_tasks}
+
+        def resolve_block_task_id(block_preview) -> int | None:
+            if block_preview.task_id is not None:
+                matched = existing_tasks_by_id.get(block_preview.task_id)
+                if matched:
+                    return matched.id
+                raise ValueError(f"Tarefa vinculada não encontrada: {block_preview.task_id}")
+            if not block_preview.task_title:
+                return None
+            clean_title = block_preview.task_title.strip()
+            if not clean_title:
+                return None
+            created_match = created_tasks_by_title.get(clean_title.casefold())
+            if created_match:
+                return created_match.id
+            created_fuzzy = match_structure_name(
+                clean_title,
+                [item.title for item in created_tasks_by_title.values()],
+            )
+            if created_fuzzy:
+                return created_tasks_by_title[created_fuzzy.casefold()].id
+            existing_match = existing_tasks_by_title.get(clean_title.casefold())
+            if existing_match:
+                return existing_match.id
+            existing_fuzzy = match_structure_name(
+                clean_title,
+                [item.title for item in existing_linkable_tasks],
+            )
+            if existing_fuzzy:
+                return existing_tasks_by_title[existing_fuzzy.casefold()].id
+            return None
+
+        for index, block_preview in enumerate(payload.time_blocks):
+            try:
+                block_date = block_preview.block_date or today_date
+                start_minute = (
+                    block_preview.start_minute
+                    if block_preview.start_minute is not None
+                    else parse_time_to_minutes(block_preview.start_time)
+                )
+                end_minute = (
+                    block_preview.end_minute
+                    if block_preview.end_minute is not None
+                    else parse_time_to_minutes(block_preview.end_time, allow_midnight_end=True)
+                )
+                if start_minute is None or end_minute is None:
+                    raise ValueError("Informe um horário de início e fim válidos para o bloco")
+                resolved_task_id = resolve_block_task_id(block_preview)
+                resolved_title = (
+                    block_preview.title
+                    or (None if resolved_task_id is not None else block_preview.task_title)
+                )
+                validated = TimeBlockCreate(
+                    block_date=block_date,
+                    start_minute=start_minute,
+                    end_minute=end_minute,
+                    task_id=resolved_task_id,
+                    title=resolved_title,
+                    notes=block_preview.notes,
+                )
+                with db.begin_nested():
+                    block = TimeBlock(
+                        block_date=validated.block_date,
+                        start_minute=validated.start_minute,
+                        end_minute=validated.end_minute,
+                        task_id=validated.task_id,
+                        title=validated.title,
+                        notes=validated.notes,
+                    )
+                    db.add(block)
+                    db.flush()
+                time_block_results[index]["saved"] = True
+                time_block_results[index]["id"] = block.id
+                saved += 1
+            except Exception as error:
+                _fail_result(time_block_results[index], error, f"time_block index={index}")
+
     for project_id in linked_project_ids:
         refresh_project_completion(db, project_id)
     db.commit()
-    return {"saved": saved, "tasks": task_results, "directories": directory_results}
+    return {
+        "saved": saved,
+        "tasks": task_results,
+        "directories": directory_results,
+        "time_blocks": time_block_results,
+    }

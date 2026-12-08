@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
-import { Sparkles, Trash2 } from 'lucide-react'
+import { Clock3, Sparkles, Trash2 } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { EISENHOWER_OPTIONS, PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { captureTaskToEditorDraft, editorDraftToCaptureTask } from '../../components/TaskEditor/draft.js'
@@ -9,12 +9,14 @@ import { IconText } from '../../components/ui/IconText.jsx'
 import { SpinnerIcon } from '../../components/ui/SpinnerIcon.jsx'
 import { getStaggerStyle, usePresence } from '../../motion.js'
 import { api } from '../../services/api.js'
+import { timeStringToMinutes } from '../timeblocks/timeBlocks.js'
 
 export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisibilityChange }) {
   const { openNewTask } = useTaskEditor()
   const [text, setText] = useState('')
   const [preview, setPreview] = useState([])
   const [directoryPreview, setDirectoryPreview] = useState([])
+  const [timeBlockPreview, setTimeBlockPreview] = useState([])
   const [error, setError] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
   const [loading, setLoading] = useState(false)
@@ -26,14 +28,14 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
   const organizeControllerRef = useRef(null)
   const [previewSource, setPreviewSource] = useState(null)
   const [canRetryOrganize, setCanRetryOrganize] = useState(false)
-  const previewIsStale = (preview.length > 0 || directoryPreview.length > 0)
+  const previewIsStale = (preview.length > 0 || directoryPreview.length > 0 || timeBlockPreview.length > 0)
     && previewSource !== null
     && text !== previewSource
 
   useEffect(() => () => organizeControllerRef.current?.abort(), [])
 
-  const hasContent = Boolean(text || preview.length || directoryPreview.length)
-  const hasPreview = preview.length > 0 || directoryPreview.length > 0
+  const hasContent = Boolean(text || preview.length || directoryPreview.length || timeBlockPreview.length)
+  const hasPreview = preview.length > 0 || directoryPreview.length > 0 || timeBlockPreview.length > 0
   const { mounted: saveBarMounted, phase: saveBarPhase, willChangeStyle: saveBarWillChange } = usePresence(hasPreview)
 
   useEffect(() => {
@@ -61,13 +63,15 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
       })
       if (controller.signal.aborted) return
       const directories = result.directories || []
-      if (!result.tasks.length && !directories.length) {
+      const timeBlocks = result.time_blocks || []
+      if (!result.tasks.length && !directories.length && !timeBlocks.length) {
         setPreview([])
         setDirectoryPreview([])
+        setTimeBlockPreview([])
         setPreviewSource(null)
-        setError('A IA não identificou tarefas ou tópicos nesse texto. Revise e tente novamente.')
+        setError('A IA não identificou tarefas, tópicos ou blocos de tempo nesse texto. Revise e tente novamente.')
         setCanRetryOrganize(true)
-      } else if (result.tasks.length === 1 && directories.length === 0 && textRef.current === requestText) {
+      } else if (result.tasks.length === 1 && directories.length === 0 && timeBlocks.length === 0 && textRef.current === requestText) {
         const sourceText = requestText
         const suggestedTask = result.tasks[0]
         const draft = captureTaskToEditorDraft(suggestedTask, categories, projects)
@@ -78,6 +82,7 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
             error: '',
           }])
           setDirectoryPreview([])
+          setTimeBlockPreview([])
           setPreviewSource(requestText)
         } else {
           openNewTask({}, {
@@ -106,6 +111,7 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
           })
           setPreview([])
           setDirectoryPreview([])
+          setTimeBlockPreview([])
           setPreviewSource(null)
         }
       } else {
@@ -115,9 +121,21 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
           error: '',
         })))
         setDirectoryPreview(directories.map((directory) => ({ ...directory, error: '' })))
+        setTimeBlockPreview(timeBlocks.map((block) => ({
+          id: previewIdRef.current++,
+          title: block.title || '',
+          task_title: block.task_title || '',
+          task_id: block.task_id ?? null,
+          block_date: block.block_date || format(new Date(), 'yyyy-MM-dd'),
+          start_time: block.start_time || '',
+          end_time: block.end_time || '',
+          notes: block.notes || '',
+          invalid_time: block.invalid_time || '',
+          error: '',
+        })))
         setPreviewSource(requestText)
       }
-      setError((current) => current && !result.tasks.length && !directories.length ? current : '')
+      setError((current) => current && !result.tasks.length && !directories.length && !timeBlocks.length ? current : '')
     } catch (requestError) {
       if (requestError.name !== 'AbortError') {
         setError(requestError.message)
@@ -140,54 +158,79 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
   }
 
   async function confirm() {
-    if (savingRef.current || (!preview.length && !directoryPreview.length)) return
+    if (savingRef.current || (!preview.length && !directoryPreview.length && !timeBlockPreview.length)) return
     savingRef.current = true
     setSaving(true)
     setError('')
     try {
       const tasks = preview.map(({ draft }) => editorDraftToCaptureTask(draft, projects))
+      const timeBlocks = timeBlockPreview.map((block) => {
+        const startMinute = timeStringToMinutes(block.start_time)
+        const endMinute = block.end_time === '24:00' ? 1440 : timeStringToMinutes(block.end_time)
+        return {
+          title: block.title.trim() || null,
+          task_title: block.task_title.trim() || null,
+          task_id: block.task_id ?? null,
+          block_date: block.block_date || null,
+          start_time: block.start_time || null,
+          end_time: block.end_time || null,
+          start_minute: startMinute,
+          end_minute: endMinute,
+          notes: block.notes.trim() || null,
+        }
+      })
       const result = await api('/api/v1/capture/confirm', {
         method: 'POST',
-        body: JSON.stringify({ tasks, directories: directoryPreview }),
+        body: JSON.stringify({ tasks, directories: directoryPreview, time_blocks: timeBlocks }),
       })
       const taskResults = result.tasks || preview.map((_, index) => ({ index, saved: true, error: null }))
       const directoryResults = result.directories || directoryPreview.map((_, index) => ({ index, saved: true, error: null }))
+      const timeBlockResults = result.time_blocks || timeBlockPreview.map((_, index) => ({ index, saved: true, error: null }))
       const savedTaskCount = taskResults.filter((item) => item.saved).length
+      const savedBlockCount = timeBlockResults.filter((item) => item.saved).length
       const failedTaskCount = taskResults.length - savedTaskCount
       const failedDirectoryCount = directoryResults.filter((item) => !item.saved).length
+      const failedBlockCount = timeBlockResults.length - savedBlockCount
       const remainingTasks = preview
         .map((item, index) => ({ ...item, error: taskResults.find((resultItem) => resultItem.index === index)?.error || '' }))
         .filter((_, index) => !taskResults.find((resultItem) => resultItem.index === index)?.saved)
       const remainingDirectories = directoryPreview
         .map((item, index) => ({ ...item, error: directoryResults.find((resultItem) => resultItem.index === index)?.error || '' }))
         .filter((_, index) => !directoryResults.find((resultItem) => resultItem.index === index)?.saved)
+      const remainingTimeBlocks = timeBlockPreview
+        .map((item, index) => ({ ...item, error: timeBlockResults.find((resultItem) => resultItem.index === index)?.error || '' }))
+        .filter((_, index) => !timeBlockResults.find((resultItem) => resultItem.index === index)?.saved)
       setPreview(remainingTasks)
       setDirectoryPreview(remainingDirectories)
-      if (!remainingTasks.length && !remainingDirectories.length) {
+      setTimeBlockPreview(remainingTimeBlocks)
+      if (!remainingTasks.length && !remainingDirectories.length && !remainingTimeBlocks.length) {
         if (previewSource !== null && textRef.current === previewSource) {
           setText('')
           textRef.current = ''
         }
         setPreviewSource(null)
       }
-      const savedCount = result.saved ?? savedTaskCount
-      let message = savedCount
-        ? `${savedCount} ${savedCount === 1 ? 'tarefa criada' : 'tarefas criadas'}`
+      const savedCount = result.saved ?? (savedTaskCount + savedBlockCount)
+      const messageParts = []
+      if (savedTaskCount) messageParts.push(`${savedTaskCount} ${savedTaskCount === 1 ? 'tarefa' : 'tarefas'}`)
+      if (savedBlockCount) messageParts.push(`${savedBlockCount} ${savedBlockCount === 1 ? 'bloco' : 'blocos'}`)
+      let message = messageParts.length
+        ? `${messageParts.join(' e ')} ${savedCount === 1 ? 'criado' : 'criados'}`
         : 'Sugestões de tópico processadas'
       const projectNames = [...new Set(tasks.map((task) => task.project_name).filter(Boolean))]
       const dueDates = [...new Set(tasks.filter((task) => !task.is_project && task.due_at).map((task) => task.due_at.slice(0, 10)))]
-      if (savedCount && projectNames.length === 1) {
-        message += ` no projeto ${projectNames[0]}`
-      } else if (savedCount && dueDates.length === 1) {
+      if (savedTaskCount && !savedBlockCount && projectNames.length === 1) {
+        message = `${savedTaskCount} ${savedTaskCount === 1 ? 'tarefa criada' : 'tarefas criadas'} no projeto ${projectNames[0]}`
+      } else if (savedTaskCount && !savedBlockCount && dueDates.length === 1) {
         const dueLabel = format(new Date(`${dueDates[0]}T12:00:00`), 'EEE, d MMM', { locale: ptBR })
           .replace(/\./g, '')
           .toLocaleLowerCase('pt-BR')
-        message += ` para ${dueLabel}`
-      } else if (savedCount && tasks.length && tasks.every((task) => task.is_project || !task.due_at)) {
-        message += ' sem prazo'
+        message = `${savedTaskCount} ${savedTaskCount === 1 ? 'tarefa criada' : 'tarefas criadas'} para ${dueLabel}`
+      } else if (savedTaskCount && !savedBlockCount && tasks.length && tasks.every((task) => task.is_project || !task.due_at)) {
+        message = `${savedTaskCount} ${savedTaskCount === 1 ? 'tarefa criada' : 'tarefas criadas'} sem prazo`
       }
-      if (failedTaskCount || failedDirectoryCount) {
-        const failures = failedTaskCount + failedDirectoryCount
+      if (failedTaskCount || failedDirectoryCount || failedBlockCount) {
+        const failures = failedTaskCount + failedDirectoryCount + failedBlockCount
         setSavedMessage(savedCount ? `${message}; ${failures} ${failures === 1 ? 'item permaneceu' : 'itens permaneceram'} para tentar novamente` : '')
         setError(savedCount
           ? 'Alguns itens não foram salvos. Veja o erro em cada linha e tente novamente.'
@@ -228,6 +271,7 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
   function discardPreview() {
     setPreview([])
     setDirectoryPreview([])
+    setTimeBlockPreview([])
     setPreviewSource(null)
     setError('')
     setSavedMessage('')
@@ -265,7 +309,7 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
     </div>
     {error && <p className="error" role="alert">{error} {canRetryOrganize && <button type="button" className="capture-retry-button" onClick={organize} disabled={loading}>Tentar novamente</button>}</p>}
     {savedMessage && <p className="capture-success" role="status" aria-live="polite">{savedMessage}</p>}
-    {(preview.length > 0 || directoryPreview.length > 0) && <div className="capture-preview">
+    {(preview.length > 0 || directoryPreview.length > 0 || timeBlockPreview.length > 0) && <div className="capture-preview">
       <div className="capture-preview-heading">
         <h2>Prévia — nada foi salvo</h2>
         {previewIsStale && <span className="capture-preview-stale" role="status">Prévia desatualizada</span>}
@@ -301,6 +345,7 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
               </span>}
               {priority && <span className="capture-preview-priority" style={{ '--priority-color': priority.color }}>{priority.label}</span>}
               {quadrantOption && <span className="capture-preview-quadrant" style={{ '--quadrant-color': quadrantOption.color }}>{quadrantOption.label}</span>}
+              {!draft.isProject && draft.status === 'Em andamento' && <span className="capture-preview-status">Em andamento</span>}
               {dueDate && <span className="capture-preview-date">{dueDate}{draft.dueTime ? ` · ${draft.dueTime}` : ''}</span>}
               {!draft.isReminder && (selectedProject?.title || draft.projectName) && <span className={`capture-preview-project${isNewProject ? ' is-new' : ''}`}>
                 <span>{selectedProject?.title || draft.projectName}</span>
@@ -329,17 +374,73 @@ export function Capture({ categories, projects, onSaved, inputRef, onPreviewVisi
           <Trash2 className="ui-icon" aria-hidden="true" />
         </button>
       </article>)}
+      {timeBlockPreview.map((block, index) => <article className="capture-preview-time-block stagger-item" style={getStaggerStyle(preview.length + directoryPreview.length + index)} key={block.id}>
+        <div className="capture-preview-time-block-main">
+          <div className="capture-preview-time-block-head">
+            <span className="capture-preview-time-block-badge">
+              <Clock3 className="ui-icon" aria-hidden="true" /> Bloco de tempo
+            </span>
+            {block.task_title && <span className="capture-preview-project">Tarefa: {block.task_title}</span>}
+          </div>
+          <div className="capture-preview-time-block-fields">
+            <input
+              type="text"
+              aria-label="Título do bloco de tempo"
+              placeholder={block.task_title || 'Título do bloco'}
+              value={block.title}
+              disabled={saving}
+              onChange={(event) => setTimeBlockPreview((current) => current.map((item) => item.id === block.id ? { ...item, title: event.target.value, error: '' } : item))}
+            />
+            <input
+              type="date"
+              aria-label="Data do bloco de tempo"
+              value={block.block_date}
+              disabled={saving}
+              onChange={(event) => setTimeBlockPreview((current) => current.map((item) => item.id === block.id ? { ...item, block_date: event.target.value, invalid_time: '', error: '' } : item))}
+            />
+            <input
+              type="time"
+              aria-label="Início do bloco de tempo"
+              value={block.start_time}
+              disabled={saving}
+              onChange={(event) => setTimeBlockPreview((current) => current.map((item) => item.id === block.id ? { ...item, start_time: event.target.value, invalid_time: '', error: '' } : item))}
+            />
+            <span className="capture-preview-time-sep" aria-hidden="true">–</span>
+            <input
+              type="time"
+              aria-label="Fim do bloco de tempo"
+              value={block.end_time}
+              disabled={saving}
+              onChange={(event) => setTimeBlockPreview((current) => current.map((item) => item.id === block.id ? { ...item, end_time: event.target.value, invalid_time: '', error: '' } : item))}
+            />
+          </div>
+          {block.invalid_time && <span className="capture-preview-date-warning" role="status">Horário inválido ({block.invalid_time}); ajuste antes de salvar.</span>}
+          {block.error && <p className="capture-preview-error" role="alert">{block.error}</p>}
+        </div>
+        <button
+          type="button"
+          className="capture-preview-remove"
+          aria-label={`Remover bloco ${block.title || block.task_title || 'de tempo'}`}
+          title="Remover bloco"
+          onClick={() => setTimeBlockPreview((current) => current.filter((item) => item.id !== block.id))}
+          disabled={saving}
+        >
+          <Trash2 className="ui-icon" aria-hidden="true" />
+        </button>
+      </article>)}
     </div>}
     {saveBarMounted && (() => {
       const projectCount = preview.filter(({ draft }) => draft.isProject).length
       const reminderCount = preview.filter(({ draft }) => !draft.isProject && draft.isReminder).length
       const taskCount = preview.length - projectCount - reminderCount
       const sectionCount = directoryPreview.length
+      const blockCount = timeBlockPreview.length
       const parts = []
       if (reminderCount) parts.push(`${reminderCount} ${reminderCount === 1 ? 'lembrete' : 'lembretes'}`)
       if (projectCount) parts.push(`${projectCount} ${projectCount === 1 ? 'projeto' : 'projetos'}`)
       if (taskCount) parts.push(`${taskCount} ${taskCount === 1 ? 'tarefa' : 'tarefas'}`)
       if (sectionCount) parts.push(`${sectionCount} ${sectionCount === 1 ? 'tópico' : 'tópicos'}`)
+      if (blockCount) parts.push(`${blockCount} ${blockCount === 1 ? 'bloco' : 'blocos'}`)
       const saveLabel = parts.length ? `Salvar ${parts.join(', ').replace(/, ([^,]*)$/, ' e $1')}` : 'Salvar sugestões'
       return <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
         <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>

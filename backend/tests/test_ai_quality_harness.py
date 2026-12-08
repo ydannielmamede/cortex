@@ -16,7 +16,7 @@ def _case_by_id(case_id: str):
 def test_all_quality_cases_have_unique_ids_and_dimensions():
     ids = [item.case_id for item in CASES]
     assert len(ids) == len(set(ids))
-    assert {"10", "11", "12", "13", "14"}.issubset(set(ids))
+    assert {"10", "11", "12", "13", "14", "15", "16", "17"}.issubset(set(ids))
     for item in CASES:
         assert item.case_id in CASE_DIMENSIONS
         assert len(item.criteria) > 0
@@ -137,6 +137,43 @@ def test_new_cases_criteria_validate_expected_outputs_offline():
         ]
     }
     assert all(c.check(output14, {}, case14.text) for c in case14.criteria)
+
+    case15 = _case_by_id("15")
+    output15 = {
+        "tasks": [
+            {"title": "Consertar vazamento na pia", "eisenhower_quadrant": "Q1", "priority": "alta", "due_at": "2026-12-03T00:00:00-03:00"},
+            {"title": "Estudar arquitetura limpa", "eisenhower_quadrant": "Q2", "q2_promote_days_before": 3, "priority": "média", "due_at": "2026-12-15T00:00:00-03:00"},
+            {"title": "Delegar revisão de planilhas para o Lucas", "eisenhower_quadrant": "Q3", "priority": "média", "due_at": "2026-12-04T00:00:00-03:00"},
+            {"title": "Baixar papel de parede novo", "eisenhower_quadrant": "Q4", "priority": "baixa", "due_at": None},
+            {"title": "Comprar pilhas", "eisenhower_quadrant": None, "priority": "média", "due_at": "2026-12-04T00:00:00-03:00"},
+            {"title": "Blog Pessoal", "is_project": True, "is_reminder": False, "eisenhower_quadrant": None, "due_at": None},
+        ]
+    }
+    assert all(c.check(output15, {}, case15.text) for c in case15.criteria)
+
+    case16 = _case_by_id("16")
+    output16 = {
+        "tasks": [
+            {"title": "Refatorar autenticação", "is_project": False, "project_name": "Cortex", "status": "Em andamento", "due_at": None},
+            {"title": "Escrever testes do calendário", "is_project": False, "project_name": "Cortex", "status": "A fazer", "due_at": None},
+            {"title": "Revisão do TCC", "is_project": False, "project_name": "TCC", "status": "Em andamento", "due_at": None},
+        ]
+    }
+    assert all(c.check(output16, {}, case16.text) for c in case16.criteria)
+
+    case17 = _case_by_id("17")
+    output17 = {
+        "tasks": [
+            {"title": "Estudar Docker", "is_project": False, "is_reminder": False, "project_name": "Cortex", "due_at": None},
+            {"title": "Dentista", "is_project": False, "is_reminder": True, "due_at": "2026-12-08T10:00:00-03:00"},
+        ],
+        "time_blocks": [
+            {"title": "Foco profundo", "task_title": None, "task_id": None, "block_date": "2026-12-03", "start_minute": 540, "end_minute": 660},
+            {"title": None, "task_title": "Ajustar rotas REST", "task_id": 42, "block_date": "2026-12-04", "start_minute": 840, "end_minute": 930},
+            {"title": None, "task_title": "Estudar Docker", "task_id": None, "block_date": "2026-12-03", "start_minute": 960, "end_minute": 1020},
+        ],
+    }
+    assert all(c.check(output17, {}, case17.text) for c in case17.criteria)
 
 
 def test_scores_markdown_panel_and_jsonl_history(tmp_path):

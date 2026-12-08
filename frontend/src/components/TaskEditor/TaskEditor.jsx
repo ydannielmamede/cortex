@@ -410,6 +410,9 @@ export default function TaskEditor({
         projectColor,
         priority,
         eisenhowerQuadrant: isProjectDraft ? null : (eisenhowerQuadrant || null),
+        q2PromoteDaysBefore: isProjectDraft || eisenhowerQuadrant !== 'Q2'
+          ? null
+          : (q2PromoteDays === 'default' ? null : Number(q2PromoteDays)),
         dueDate,
         dueTime: allDay ? '' : (dueTime || ''),
         estimatedMinutes: isProjectDraft || isReminder ? 0 : taskFields.estimated_minutes,

@@ -75,6 +75,9 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
   const resolvedQuadrant = isProject
     ? null
     : (draft.eisenhowerQuadrant ?? draft.eisenhower_quadrant ?? initialValues.eisenhowerQuadrant ?? null)
+  const resolvedQ2Promote = !isProject && resolvedQuadrant === 'Q2'
+    ? (draft.q2PromoteDaysBefore ?? draft.q2_promote_days_before ?? initialValues.q2PromoteDaysBefore ?? null)
+    : null
   const resolvedPriority = draft.priority
     || initialValues.priority
     || getPriorityForQuadrant(resolvedQuadrant)
@@ -98,6 +101,7 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
       : '',
     priority: resolvedPriority,
     eisenhower_quadrant: resolvedQuadrant,
+    q2_promote_days_before: resolvedQ2Promote,
     due_at: dueDate ? `${dueDate}${dueTime ? `T${dueTime}:00` : ''}` : null,
     estimated_minutes: draft.estimatedMinutes ?? draft.estimated_minutes ?? 0,
     subtasks: (draft.subtasks || []).map((subtask, index) => ({
@@ -187,6 +191,9 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
   if (recurrence) suggestedFields.push('recurrence')
   if (isProject && task.project_color) suggestedFields.push('projectColor')
   if (!isProject && task.eisenhower_quadrant) suggestedFields.push('eisenhowerQuadrant')
+  if (!isProject && task.eisenhower_quadrant === 'Q2' && task.q2_promote_days_before != null) {
+    suggestedFields.push('q2PromoteDaysBefore')
+  }
 
   return {
     isProject,
@@ -202,6 +209,9 @@ export function captureTaskToEditorDraft(task, categories = [], projects = []) {
         : { type: 'new', name: categoryName, color: task.category_color || '#4F46E5' },
     priority: task.priority,
     eisenhowerQuadrant: isProject ? null : (task.eisenhower_quadrant || null),
+    q2PromoteDaysBefore: isProject || task.eisenhower_quadrant !== 'Q2'
+      ? null
+      : (task.q2_promote_days_before ?? null),
     status: task.status || 'A fazer',
     dueDate,
     dueTime,
@@ -287,6 +297,9 @@ export function editorDraftToCaptureTask(draft, projects = []) {
     directory_name: isProject || isReminder ? null : (directory?.name || draft.sectionName || null),
     priority: draft.priority,
     eisenhower_quadrant: isProject ? null : (draft.eisenhowerQuadrant || null),
+    q2_promote_days_before: isProject || draft.eisenhowerQuadrant !== 'Q2'
+      ? null
+      : (draft.q2PromoteDaysBefore ?? null),
     due_at: dueAt,
     estimated_minutes: isProject ? 0 : Number(draft.estimatedMinutes || 0),
     status: draft.status || 'A fazer',

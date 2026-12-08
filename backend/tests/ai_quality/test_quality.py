@@ -415,6 +415,7 @@ def test_organizer_quality_rounds(quality_case, monkeypatch):
         EXISTING_CATEGORIES if quality_case.categories is None else quality_case.categories
     )
     case_projects = [dict(item) for item in quality_case.projects]
+    case_existing_tasks = [dict(item) for item in quality_case.existing_tasks]
     case_result = {
         "case_id": quality_case.case_id,
         "title": quality_case.title,
@@ -491,6 +492,7 @@ def test_organizer_quality_rounds(quality_case, monkeypatch):
                     quality_case.text,
                     case_categories,
                     projects=case_projects,
+                    existing_tasks=case_existing_tasks,
                 ))
                 output = response.model_dump(mode="json")
                 output["_schema_valid"] = True

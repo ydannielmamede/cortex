@@ -62,7 +62,8 @@ A página inicial empilha, em um único fluxo visual centralizado (até `1200 px
 ### 2. Captura Inteligente por IA com Confirmação Parcial
 Escreva de uma só vez frases naturais de até **4.000 caracteres** — desde um lembrete simples até uma lista de entregas da semana ou um novo objetivo amplo:
 
-- **Interpretação rica**: identifica título, descrição, prioridade, estimativa em minutos, checklist de subtarefas, regras de repetição e expressões de tempo validadas pelo backend no seu fuso horário.
+- **Interpretação rica**: identifica título, descrição, prioridade, estimativa em minutos, status no Kanban (`A fazer` ou `Em andamento` quando você indica que já começou), quadrante de Eisenhower (`Q1`–`Q4` ou Caixa de entrada por padrão, inclusive antecedência de promoção `Q2 → Q1`), checklist de subtarefas, regras de repetição e expressões de tempo validadas pelo backend no seu fuso horário.
+- **Blocos de tempo (`Time Blocking`) na captura**: frases com reserva explícita de faixa horária ou sessão de foco (como *"bloquear das 9h às 11h para foco profundo"* ou *"reservar amanhã de 14h às 15h30 para Ajustar rotas REST"*) geram sugestões editáveis de **blocos de tempo** na prévia — tanto livres quanto vinculados a tarefas novas ou já existentes — sem misturar com lembretes pontuais e sem alterar o prazo (`due_at`) das tarefas. Todo cálculo de data, início, fim e duração mínima (15 min) é determinístico no backend.
 - **Lembrete × Tarefa × Projeto**: a IA classifica cada item (`item_type`). *"Dentista terça às 14h"* e *"pagar a luz dia 10"* viram **Lembretes** (com data); *"escrever o capítulo 2 do TCC"* vira **Tarefa** do projeto TCC (sem data); *"avançar no TCC"* vira **Projeto**. Um pedido de lembrete sem dia (*"me lembra de ligar pro contador"*) é agendado para hoje. O backend ainda corrige incoerências (por exemplo, um "projeto" com data vira lembrete, e uma tarefa sem projeto ganha um projeto sugerido na prévia).
 - **Categorias do zero**: não existem categorias pré-cadastradas. Categorias são opcionais e servem somente para lembretes; podem ser criadas no editor do lembrete ou sugeridas pela IA, e só passam a existir após confirmação. Projetos e tarefas de projeto não têm categoria. A cor visual de um projeto é independente e pode ser alterada ao criar ou editar o projeto.
 - **Projetos sem invenção de escopo**: entradas amplas como *"Trabalhar no projeto X"* são apresentadas como **Projeto principal (sem prazo)** sem inventar subtarefas artificiais; se você descrever seções e tarefas explicitamente, elas aparecem na prévia aguardando sua revisão.
@@ -339,7 +340,7 @@ docker compose config
 
 ### Avaliação de qualidade com chamadas reais à IA (opcional)
 
-Os testes que avaliam o comportamento real do modelo configurado ficam marcados com `-m ia` (excluídos da suíte padrão para evitar lentidão e custos acidentais) e cobrem **15 cenários** agrupados em 5 dimensões: *Datas e recorrência*, *Lembretes × Tarefas × Projetos*, *Projetos e seções*, *Robustez e ruído* e *Volume e limites*.
+Os testes que avaliam o comportamento real do modelo configurado ficam marcados com `-m ia` (excluídos da suíte padrão para evitar lentidão e custos acidentais) e cobrem **19 cenários** agrupados em 8 dimensões: *Datas e recorrência*, *Lembretes × Tarefas × Projetos*, *Projetos e seções*, *Robustez e ruído*, *Volume e limites*, *Matriz de Eisenhower*, *Kanban e Status* e *Time Blocking*.
 
 ```bash
 # Modo rápido (1 rodada por caso — ideal para checar mudanças no prompt ou no modelo)

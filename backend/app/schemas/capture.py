@@ -70,6 +70,7 @@ class TaskPreview(BaseModel):
     directory_name: str | None = Field(default=None, max_length=100)
     priority: str = Field(pattern=r"^(baixa|média|alta)$")
     eisenhower_quadrant: Literal["Q1", "Q2", "Q3", "Q4"] | None = None
+    q2_promote_days_before: int | None = Field(default=None, ge=-1, le=90)
     due_at: datetime | None = None
     date_reference: DateReference = Field(default_factory=DateReference)
     invalid_date: InvalidDatePreview | None = None
@@ -89,6 +90,7 @@ class TaskPreview(BaseModel):
             self.project_name = None
             self.directory_name = None
             self.eisenhower_quadrant = None
+            self.q2_promote_days_before = None
         elif self.recurrence is not None:
             self.is_project = False
             self.is_reminder = True
@@ -103,6 +105,8 @@ class TaskPreview(BaseModel):
             self.is_project = False
             self.is_reminder = True
             self.item_type = "reminder"
+        if self.eisenhower_quadrant != "Q2":
+            self.q2_promote_days_before = None
         return self
 
 
@@ -111,9 +115,25 @@ class DirectoryPreview(BaseModel):
     name: str = Field(min_length=1, max_length=100)
 
 
+class TimeBlockPreview(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    task_title: str | None = Field(default=None, max_length=200)
+    task_id: int | None = Field(default=None, gt=0)
+    block_date: date | None = None
+    date_reference: DateReference = Field(default_factory=DateReference)
+    start_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    end_time: str | None = Field(default=None, pattern=r"^(([01]\d|2[0-3]):[0-5]\d|24:00)$")
+    duration_minutes: int | None = Field(default=None, ge=15, le=1440)
+    start_minute: int | None = Field(default=None, ge=0, le=1425)
+    end_minute: int | None = Field(default=None, ge=15, le=1440)
+    notes: str | None = Field(default=None, max_length=2000)
+    invalid_time: str | None = Field(default=None, max_length=120)
+
+
 class AIResponse(BaseModel):
     tasks: list[TaskPreview] = Field(default_factory=list, max_length=100)
     directories: list[DirectoryPreview] = Field(default_factory=list, max_length=50)
+    time_blocks: list[TimeBlockPreview] = Field(default_factory=list, max_length=50)
 
 
 class CaptureRequest(BaseModel):
@@ -123,6 +143,7 @@ class CaptureRequest(BaseModel):
 class CapturePreviewOut(BaseModel):
     tasks: list[TaskPreview]
     directories: list[DirectoryPreview] = Field(default_factory=list)
+    time_blocks: list[TimeBlockPreview] = Field(default_factory=list)
 
 
 class CaptureItemResult(BaseModel):
@@ -136,3 +157,4 @@ class CaptureConfirmOut(BaseModel):
     saved: int = Field(ge=0)
     tasks: list[CaptureItemResult] = Field(default_factory=list)
     directories: list[CaptureItemResult] = Field(default_factory=list)
+    time_blocks: list[CaptureItemResult] = Field(default_factory=list)

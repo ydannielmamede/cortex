@@ -741,3 +741,264 @@ def test_capture_recovers_plural_weekly_recurrence_even_when_ai_omits_recurrence
     assert task.due_at is not None
     assert (task.due_at.hour, task.due_at.minute) == (0, 0)
     assert task.due_at.isoweekday() in {1, 3, 5}
+
+
+def test_capture_prompt_includes_kanban_eisenhower_and_time_blocking(monkeypatch):
+    sent = {}
+    response_body = {
+        "choices": [{
+            "message": {
+                "content": '{"tasks":[],"directories":[],"time_blocks":[]}'
+            },
+            "finish_reason": "stop",
+        }]
+    }
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return response_body
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, *, headers, json):
+            sent.update(payload=json)
+            return FakeResponse()
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+    asyncio.run(
+        ai_capture.capture_tasks(
+            "bloquear das 9h às 11h para foco profundo",
+            ["Trabalho"],
+            projects=[{"name": "Cortex", "directories": ["Backend"]}],
+            existing_tasks=[{"id": 7, "title": "Ajustar rotas REST", "project_name": "Cortex"}],
+        )
+    )
+
+    prompt = sent["payload"]["messages"][0]["content"]
+    assert "Matriz de Eisenhower" in prompt
+    assert "q2_promote_days_before" in prompt
+    assert "Kanban — status" in prompt
+    assert "Time Blocking — time_blocks" in prompt
+    assert "Ajustar rotas REST" in prompt
+
+
+def test_normalize_task_q2_promote_days_and_portuguese_status_aliases():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Estudar arquitetura","eisenhower_quadrant":"Q2","q2_promote_days_before":3,"status":"em progresso"},'
+        '{"title":"Planejar carreira","eisenhower_quadrant":"Q2","q2_promote_days_before":"manual","status":"pendente"},'
+        '{"title":"Apagar incêndio","eisenhower_quadrant":"Q1","q2_promote_days_before":5,"status":"fazendo"},'
+        '{"title":"Projeto Novo","is_project":true,"eisenhower_quadrant":"Q2","q2_promote_days_before":7}'
+        ']}'
+    )
+
+    assert response.tasks[0].eisenhower_quadrant == "Q2"
+    assert response.tasks[0].q2_promote_days_before == 3
+    assert response.tasks[0].status == "Em andamento"
+
+    assert response.tasks[1].eisenhower_quadrant == "Q2"
+    assert response.tasks[1].q2_promote_days_before == -1
+    assert response.tasks[1].status == "A fazer"
+
+    # q2_promote_days_before só vale para Q2
+    assert response.tasks[2].eisenhower_quadrant == "Q1"
+    assert response.tasks[2].priority == "alta"
+    assert response.tasks[2].q2_promote_days_before is None
+    assert response.tasks[2].status == "Em andamento"
+
+    # Projetos nunca têm quadrante nem promoção Q2
+    assert response.tasks[3].is_project is True
+    assert response.tasks[3].eisenhower_quadrant is None
+    assert response.tasks[3].q2_promote_days_before is None
+
+
+def test_capture_resolves_free_linked_existing_and_invalid_time_blocks(monkeypatch):
+    response_body = {
+        "choices": [{
+            "message": {
+                "content": (
+                    '{"tasks":['
+                    '{"title":"Estudar Docker","item_type":"task","project_name":"Cortex",'
+                    '"priority":"média","estimated_minutes":90,"status":"Em andamento"}'
+                    '],"directories":[],"time_blocks":['
+                    '{"title":"Foco profundo","task_title":null,'
+                    '"date_reference":{"expression":"hoje","type":"future"},'
+                    '"start_time":"9h","end_time":"11h","notes":"Sem notificações"},'
+                    '{"title":null,"task_title":"Estudar Docker",'
+                    '"date_reference":{"expression":"hoje","type":"future"},'
+                    '"start_time":"14:00","end_time":null,"duration_minutes":null},'
+                    '{"title":null,"task_title":"Ajustar rotas REST",'
+                    '"date_reference":{"expression":"amanhã","type":"future"},'
+                    '"start_time":"15h","end_time":"16h30"},'
+                    '{"title":null,"task_title":"Cortex",'
+                    '"date_reference":{"expression":"hoje","type":"future"},'
+                    '"start_time":"17:00","end_time":"18:00"},'
+                    '{"title":"Bloco curto demais","task_title":null,'
+                    '"date_reference":{"expression":"hoje","type":"future"},'
+                    '"start_time":"19:00","end_time":"19:10"}'
+                    ']}'
+                )
+            },
+            "finish_reason": "stop",
+        }]
+    }
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            fixed = datetime(2026, 12, 3, 8, 30, tzinfo=ZoneInfo("America/Belem"))
+            return fixed.astimezone(tz) if tz else fixed.replace(tzinfo=None)
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return response_body
+
+    class FakeClient:
+        def __init__(self, *, timeout):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, *args, **kwargs):
+            return FakeResponse()
+
+    monkeypatch.setattr(ai_capture.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(ai_capture, "datetime", FixedDatetime)
+    monkeypatch.setattr(ai_capture.settings, "tz", "America/Belem")
+
+    result = asyncio.run(
+        ai_capture.capture_tasks(
+            "blocos de teste",
+            [],
+            projects=[{"name": "Cortex", "directories": ["Backend"]}],
+            existing_tasks=[{"id": 42, "title": "Ajustar rotas REST", "project_name": "Cortex"}],
+        )
+    )
+
+    assert len(result.time_blocks) == 5
+
+    free_block = result.time_blocks[0]
+    assert free_block.title == "Foco profundo"
+    assert free_block.task_title is None
+    assert free_block.task_id is None
+    assert str(free_block.block_date) == "2026-12-03"
+    assert (free_block.start_minute, free_block.end_minute) == (540, 660)
+    assert (free_block.start_time, free_block.end_time) == ("09:00", "11:00")
+    assert free_block.duration_minutes == 120
+
+    # Bloco vinculado à tarefa nova usa estimated_minutes (90) quando end_time não foi informado
+    new_task_block = result.time_blocks[1]
+    assert new_task_block.task_title == "Estudar Docker"
+    assert new_task_block.task_id is None
+    assert (new_task_block.start_minute, new_task_block.end_minute) == (840, 930)
+    assert (new_task_block.start_time, new_task_block.end_time) == ("14:00", "15:30")
+
+    # Bloco vinculado à tarefa existente resolve task_id
+    existing_task_block = result.time_blocks[2]
+    assert existing_task_block.task_title == "Ajustar rotas REST"
+    assert existing_task_block.task_id == 42
+    assert str(existing_task_block.block_date) == "2026-12-04"
+    assert (existing_task_block.start_minute, existing_task_block.end_minute) == (900, 990)
+
+    # Tentativa de vincular projeto raiz vira bloco livre sem task_title/task_id
+    project_fallback_block = result.time_blocks[3]
+    assert project_fallback_block.title == "Cortex"
+    assert project_fallback_block.task_title is None
+    assert project_fallback_block.task_id is None
+
+    # Bloco com duração < 15 min sinaliza invalid_time sem quebrar a resposta
+    invalid_block = result.time_blocks[4]
+    assert invalid_block.invalid_time is not None
+    assert invalid_block.start_minute is None
+    assert invalid_block.end_minute is None
+
+
+def test_reconcile_source_context_does_not_steal_time_block_schedule_into_task_due_at():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Estudar Docker","item_type":"task","project_name":"Cortex","priority":"média",'
+        '"date_reference":{"expression":null,"type":"none"}},'
+        '{"title":"Estudar arquitetura limpa","item_type":"reminder","priority":"média",'
+        '"description":"Importante e estratégico, promover para Q1 3 dias antes do prazo dia 15",'
+        '"eisenhower_quadrant":null,"date_reference":{"expression":null,"type":"none"}}'
+        '],"time_blocks":['
+        '{"task_title":"Estudar Docker","date_reference":{"expression":"hoje","type":"future"},'
+        '"start_time":"16:00","duration_minutes":60}'
+        ']}'
+    )
+
+    ai_capture._reconcile_source_context(
+        response.tasks,
+        "Separar 1h hoje a partir das 16h para estudar Docker no projeto Cortex. "
+        "Estudar arquitetura limpa (importante e estratégico, promover para Q1 3 dias antes do prazo dia 15).",
+        response.time_blocks,
+    )
+
+    assert response.tasks[0].date_reference.type == "none"
+    assert response.tasks[0].date_reference.expression is None
+    assert response.tasks[1].eisenhower_quadrant == "Q2"
+    assert response.tasks[1].q2_promote_days_before == 3
+    assert response.tasks[1].date_reference.expression == "dia 15"
+
+
+def test_normalize_task_accepts_null_weekdays_and_interval_in_recurrence():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Regar horta","item_type":"reminder","priority":"média",'
+        '"recurrence":{"frequency":"daily","interval":null,"weekdays":null,"day_of_month":null,"end_date":null}},'
+        '{"title":"Pagar aluguel","item_type":"reminder","priority":"média",'
+        '"recurrence":{"frequency":"monthly","interval":1,"weekdays":null,"day_of_month":5,"end_date":null}}'
+        ']}'
+    )
+
+    assert response.tasks[0].recurrence is not None
+    assert response.tasks[0].recurrence.frequency == "daily"
+    assert response.tasks[0].recurrence.interval == 1
+    assert response.tasks[0].recurrence.weekdays == []
+
+    assert response.tasks[1].recurrence is not None
+    assert response.tasks[1].recurrence.frequency == "monthly"
+    assert response.tasks[1].recurrence.day_of_month == 5
+    assert response.tasks[1].recurrence.weekdays == []
+
+
+def test_reconcile_time_blocks_prefers_existing_task_and_deduplicates_echoed_task():
+    response = validate_ai_response(
+        '{"tasks":['
+        '{"title":"Ajustar rotas REST","item_type":"task","project_name":"Cortex","priority":"média"},'
+        '{"title":"Estudar Docker","item_type":"task","project_name":"Cortex","priority":"média"}'
+        '],"time_blocks":['
+        '{"task_title":"Ajustar rotas REST","date_reference":{"expression":"amanhã","type":"future"},'
+        '"start_time":"14:00","end_time":"15:30"},'
+        '{"task_title":"Estudar Docker","date_reference":{"expression":"hoje","type":"future"},'
+        '"start_time":"16:00","duration_minutes":60}'
+        ']}'
+    )
+
+    reconciled = ai_capture.reconcile_time_blocks(
+        response,
+        existing_tasks=[{"id": 42, "title": "Ajustar rotas REST", "project_name": "Cortex"}],
+        existing_projects=[{"name": "Cortex", "directories": ["Backend"]}],
+    )
+
+    assert [task.title for task in reconciled.tasks] == ["Estudar Docker"]
+    assert reconciled.time_blocks[0].task_id == 42
+    assert reconciled.time_blocks[0].task_title == "Ajustar rotas REST"
+    assert reconciled.time_blocks[1].task_id is None
+    assert reconciled.time_blocks[1].task_title == "Estudar Docker"

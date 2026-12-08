@@ -13,6 +13,7 @@ from backend.app.api.v1.categories import router as categories_router
 from backend.app.api.v1.projects import router as projects_router
 from backend.app.api.v1.recurrence import router as recurrence_router
 from backend.app.api.v1.tasks import router as tasks_router
+from backend.app.api.v1.time_blocks import router as time_blocks_router
 from backend.app.core.config import settings
 from backend.app.core.security import derive_session_secret
 from backend.app.db.session import SessionLocal
@@ -74,6 +75,7 @@ app.include_router(tasks_router, prefix="/api/v1")
 app.include_router(capture_router, prefix="/api/v1")
 app.include_router(recurrence_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
+app.include_router(time_blocks_router, prefix="/api/v1")
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 

@@ -134,6 +134,7 @@
   .column-tasks { flex: 1; }
   .board-page { flex: initial; }
   .board-toolbar { flex-direction: column; align-items: stretch; gap: 12px; }
+  .board-toolbar-primary { flex-direction: column; align-items: stretch; gap: 10px; }
   .board-filters { align-items: stretch; flex-direction: column; }
   .board-filter-select { width: 100%; min-width: 0; height: 40px; }
   .board-scope-segments { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }

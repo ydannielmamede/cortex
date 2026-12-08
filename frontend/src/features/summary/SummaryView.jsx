@@ -27,6 +27,7 @@ import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { TaskCard } from '../board/TaskCard.jsx'
+import { findActiveOrNextBlock, formatDurationLabel, minutesToTimeString } from '../timeblocks/timeBlocks.js'
 import {
   buildOrientationMessage,
   computeDayProgress,
@@ -52,6 +53,7 @@ export function SummaryView({
   completedCheckTaskId,
   onNavigate,
   onOpenMatrix,
+  onOpenTimeBlocks,
   onOpenProject,
   onRefreshAll,
   pageWillChange,
@@ -60,6 +62,7 @@ export function SummaryView({
   const { completeTask, moveTaskStatus, saveTask } = useTaskActions()
   const detailsPanelId = useId()
   const [summary, setSummary] = useState(null)
+  const [todayBlocks, setTodayBlocks] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [actionBusyId, setActionBusyId] = useState(null)
@@ -76,18 +79,28 @@ export function SummaryView({
   const loadSummary = useCallback(async () => {
     setError('')
     try {
-      const data = await api('/api/v1/tasks/summary/day')
+      const [data, blocksData] = await Promise.all([
+        api('/api/v1/tasks/summary/day'),
+        api(`/api/v1/time-blocks?date=${encodeURIComponent(today)}`).catch(() => []),
+      ])
       setSummary(data)
+      setTodayBlocks(Array.isArray(blocksData) ? blocksData : [])
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível carregar o resumo.')
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [today])
 
   useEffect(() => {
     void loadSummary()
   }, [loadSummary, tasks])
+
+  const nowMinute = now.getHours() * 60 + now.getMinutes()
+  const nextOrActiveBlock = useMemo(
+    () => findActiveOrNextBlock(todayBlocks, nowMinute),
+    [todayBlocks, nowMinute],
+  )
 
   const focusPlan = useMemo(() => selectFocusPlan(tasks, today), [tasks, today])
   const eisenhowerOverview = useMemo(() => computeEisenhowerOverview(tasks, today), [tasks, today])
@@ -266,6 +279,23 @@ export function SummaryView({
               </div>
             </div>}
           </section>
+
+          {nextOrActiveBlock && <section className="summary-timeblock-banner" aria-label="Bloco de tempo de hoje">
+            <div className="summary-inbox-banner-text">
+              <Clock3 className="ui-icon" aria-hidden="true" />
+              <span>
+                <strong>{nextOrActiveBlock.kind === 'active' ? 'Bloco agora:' : 'Próximo bloco:'}</strong>{' '}
+                {nextOrActiveBlock.block.display_title} ({minutesToTimeString(nextOrActiveBlock.block.start_minute)} – {minutesToTimeString(nextOrActiveBlock.block.end_minute)} · {formatDurationLabel(nextOrActiveBlock.block.duration_minutes)})
+              </span>
+            </div>
+            <button
+              type="button"
+              className="summary-link-button"
+              onClick={() => (onOpenTimeBlocks ? onOpenTimeBlocks() : onNavigate?.('/quadro'))}
+            >
+              Ver agenda do dia <ArrowRight className="ui-icon" aria-hidden="true" />
+            </button>
+          </section>}
 
           {eisenhowerOverview.inboxCount > 0 && <section className="summary-inbox-banner" aria-label="Triagem na Matriz de Eisenhower">
             <div className="summary-inbox-banner-text">

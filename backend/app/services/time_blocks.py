@@ -1,0 +1,206 @@
+from datetime import date
+
+from fastapi import HTTPException
+from sqlalchemy.orm import Session, selectinload
+
+from backend.app.models.models import ProjectDirectory, Task, TimeBlock
+from backend.app.schemas.time_blocks import (
+    MIN_BLOCK_DURATION_MINUTES,
+    MINUTES_PER_DAY,
+    TimeBlockCreate,
+    TimeBlockOut,
+    TimeBlockTaskOut,
+    TimeBlockUpdate,
+)
+from backend.app.services.eisenhower import attach_effective_quadrants
+
+
+def _blocks_overlap(left: TimeBlock, right: TimeBlock) -> bool:
+    return left.start_minute < right.end_minute and right.start_minute < left.end_minute
+
+
+def _validate_time_range(start_minute: int, end_minute: int) -> None:
+    if start_minute < 0 or start_minute >= MINUTES_PER_DAY:
+        raise HTTPException(422, "Horário de início inválido")
+    if end_minute <= start_minute or end_minute > MINUTES_PER_DAY:
+        raise HTTPException(422, "O horário de término deve ser posterior ao início")
+    if end_minute - start_minute < MIN_BLOCK_DURATION_MINUTES:
+        raise HTTPException(422, f"A duração mínima de um bloco é de {MIN_BLOCK_DURATION_MINUTES} minutos")
+
+
+def _load_and_validate_task(db: Session, task_id: int | None) -> Task | None:
+    if task_id is None:
+        return None
+    task = (
+        db.query(Task)
+        .options(selectinload(Task.category))
+        .filter(Task.id == task_id)
+        .first()
+    )
+    if not task:
+        raise HTTPException(404, "Tarefa não encontrada")
+    if task.is_project:
+        raise HTTPException(
+            422,
+            "Projetos não podem ser vinculados diretamente a um bloco; vincule uma tarefa do projeto",
+        )
+    return task
+
+
+def _resolve_project_map(db: Session, tasks: list[Task]) -> dict[int, Task]:
+    directory_ids = {task.directory_id for task in tasks if task.directory_id is not None}
+    directory_project_ids: dict[int, int] = {}
+    if directory_ids:
+        directories = (
+            db.query(ProjectDirectory)
+            .filter(ProjectDirectory.id.in_(directory_ids))
+            .all()
+        )
+        directory_project_ids = {directory.id: directory.project_id for directory in directories}
+
+    project_ids: set[int] = set()
+    task_to_project_id: dict[int, int] = {}
+    for task in tasks:
+        project_id = (
+            directory_project_ids.get(task.directory_id)
+            if task.directory_id is not None
+            else task.parent_task_id
+        )
+        if project_id is not None:
+            project_ids.add(project_id)
+            task_to_project_id[task.id] = project_id
+
+    if not project_ids:
+        return {}
+
+    projects = db.query(Task).filter(Task.id.in_(project_ids)).all()
+    projects_by_id = {project.id: project for project in projects}
+    return {
+        task_id: projects_by_id[project_id]
+        for task_id, project_id in task_to_project_id.items()
+        if project_id in projects_by_id
+    }
+
+
+def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut]:
+    linked_tasks = [block.task for block in blocks if block.task is not None]
+    if linked_tasks:
+        attach_effective_quadrants(db, linked_tasks)
+    project_map = _resolve_project_map(db, linked_tasks)
+
+    conflict_ids: set[int] = set()
+    for index, current in enumerate(blocks):
+        for other in blocks[index + 1:]:
+            if current.block_date == other.block_date and _blocks_overlap(current, other):
+                conflict_ids.add(current.id)
+                conflict_ids.add(other.id)
+
+    serialized: list[TimeBlockOut] = []
+    for block in blocks:
+        task_out = None
+        if block.task is not None:
+            task = block.task
+            project = project_map.get(task.id)
+            effective_quadrant = getattr(task, "effective_eisenhower_quadrant", None) or task.eisenhower_quadrant
+            task_out = TimeBlockTaskOut(
+                id=task.id,
+                title=task.title,
+                is_reminder=task.is_reminder,
+                status=task.status,
+                priority=task.priority,
+                eisenhower_quadrant=task.eisenhower_quadrant,
+                effective_eisenhower_quadrant=effective_quadrant,
+                category_name=task.category.name if task.category else None,
+                category_color=task.category.color if task.category else None,
+                project_title=project.title if project else None,
+                project_color=project.project_color if project else None,
+            )
+
+        display_title = block.title or (block.task.title if block.task else "Bloco sem título")
+        serialized.append(
+            TimeBlockOut(
+                id=block.id,
+                block_date=block.block_date,
+                start_minute=block.start_minute,
+                end_minute=block.end_minute,
+                duration_minutes=block.end_minute - block.start_minute,
+                task_id=block.task_id,
+                title=block.title,
+                display_title=display_title,
+                notes=block.notes,
+                has_conflict=block.id in conflict_ids,
+                created_at=block.created_at,
+                task=task_out,
+            )
+        )
+    return serialized
+
+
+def list_time_blocks_for_date(db: Session, target_date: date) -> list[TimeBlockOut]:
+    blocks = (
+        db.query(TimeBlock)
+        .options(selectinload(TimeBlock.task).selectinload(Task.category))
+        .filter(TimeBlock.block_date == target_date)
+        .order_by(TimeBlock.start_minute.asc(), TimeBlock.end_minute.asc(), TimeBlock.id.asc())
+        .all()
+    )
+    return _serialize_blocks(db, blocks)
+
+
+def create_time_block(db: Session, payload: TimeBlockCreate) -> TimeBlockOut:
+    _validate_time_range(payload.start_minute, payload.end_minute)
+    _load_and_validate_task(db, payload.task_id)
+
+    block = TimeBlock(
+        block_date=payload.block_date,
+        start_minute=payload.start_minute,
+        end_minute=payload.end_minute,
+        task_id=payload.task_id,
+        title=payload.title,
+        notes=payload.notes,
+    )
+    db.add(block)
+    db.commit()
+    db.refresh(block)
+
+    day_blocks = list_time_blocks_for_date(db, block.block_date)
+    return next(item for item in day_blocks if item.id == block.id)
+
+
+def update_time_block(db: Session, block_id: int, payload: TimeBlockUpdate) -> TimeBlockOut:
+    block = db.get(TimeBlock, block_id)
+    if not block:
+        raise HTTPException(404, "Bloco de tempo não encontrado")
+
+    fields = payload.model_fields_set
+    next_date = payload.block_date if "block_date" in fields and payload.block_date is not None else block.block_date
+    next_start = payload.start_minute if "start_minute" in fields and payload.start_minute is not None else block.start_minute
+    next_end = payload.end_minute if "end_minute" in fields and payload.end_minute is not None else block.end_minute
+    next_task_id = payload.task_id if "task_id" in fields else block.task_id
+    next_title = payload.title if "title" in fields else block.title
+    next_notes = payload.notes if "notes" in fields else block.notes
+
+    _validate_time_range(next_start, next_end)
+    if next_task_id is None and not next_title:
+        raise HTTPException(422, "Informe um título ou vincule uma tarefa ao bloco")
+    if "task_id" in fields:
+        _load_and_validate_task(db, next_task_id)
+
+    block.block_date = next_date
+    block.start_minute = next_start
+    block.end_minute = next_end
+    block.task_id = next_task_id
+    block.title = next_title
+    block.notes = next_notes
+    db.commit()
+
+    day_blocks = list_time_blocks_for_date(db, block.block_date)
+    return next(item for item in day_blocks if item.id == block.id)
+
+
+def delete_time_block(db: Session, block_id: int) -> None:
+    block = db.get(TimeBlock, block_id)
+    if not block:
+        raise HTTPException(404, "Bloco de tempo não encontrado")
+    db.delete(block)
+    db.commit()

@@ -33,6 +33,7 @@ import { EisenhowerMatrix } from './EisenhowerMatrix.jsx'
 import { filterMatrixTasks, getEffectiveQuadrant } from './eisenhower.js'
 import { TaskCard } from './TaskCard.jsx'
 import { TaskDragPreview } from './TaskDragPreview.jsx'
+import { TimeBlockingView } from '../timeblocks/TimeBlockingView.jsx'
 
 function getDragPointerY(event) {
   const activator = event.activatorEvent
@@ -290,12 +291,13 @@ export function BoardView({
   return <>
     <main key="board" className="board-page page-container page-enter" style={pageWillChange}>
       <div className="board-toolbar">
-        <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
-        <div className="board-filters">
+        <div className="board-toolbar-primary">
+          <h1><IconText icon={LayoutDashboard}> Quadro</IconText></h1>
           <div className="board-scope-segments" role="group" aria-label="Modo de visualização do Quadro">
             {[
               { value: 'kanban', label: 'Kanban' },
               { value: 'matrix', label: 'Matriz' },
+              { value: 'day', label: 'Dia' },
             ].map((option) => <button
               key={option.value}
               type="button"
@@ -313,6 +315,8 @@ export function BoardView({
               {option.value === 'matrix' && matrixInboxCount > 0 && <span className="board-view-badge" aria-hidden="true">{matrixInboxCount}</span>}
             </button>)}
           </div>
+        </div>
+        <div className="board-filters">
           {boardViewMode === 'kanban'
             ? <div className="board-scope-segments" role="group" aria-label="Filtrar tarefas no Kanban">
               {[
@@ -328,7 +332,7 @@ export function BoardView({
                 onClick={() => setBoardScope(option.value)}
               >{option.label}</button>)}
             </div>
-            : !isRemindersOnly && !selectedBoardProject && <div className="board-scope-segments" role="group" aria-label="Filtrar matriz por tipo">
+            : boardViewMode === 'matrix' && !isRemindersOnly && !selectedBoardProject && <div className="board-scope-segments" role="group" aria-label="Filtrar matriz por tipo">
               {[
                 { value: 'all', label: 'Tudo' },
                 { value: 'tasks', label: 'Tarefas' },
@@ -364,7 +368,13 @@ export function BoardView({
           </select>}
         </div>
       </div>
-      {boardViewMode === 'matrix'
+      {boardViewMode === 'day'
+        ? <TimeBlockingView
+          tasks={tasks}
+          queueTasks={boardTasks}
+          onMoveError={onMoveError}
+        />
+        : boardViewMode === 'matrix'
         ? <EisenhowerMatrix
           key={`matrix-${effectiveMatrixTypeFilter}-${boardProjectId}`}
           tasks={tasks}

@@ -254,6 +254,11 @@ export default function App() {
     navigateTo('/quadro')
   }
 
+  function openTimeBlockingDay() {
+    setBoardViewMode('day')
+    navigateTo('/quadro')
+  }
+
   if (authenticated === null) return <div className="app">
     <header>
       <div className="app-header-content page-container">
@@ -387,6 +392,7 @@ export default function App() {
             completedCheckTaskId={completedCheckTaskId}
             onNavigate={navigateTo}
             onOpenMatrix={openEisenhowerMatrix}
+            onOpenTimeBlocks={openTimeBlockingDay}
             onOpenProject={openProject}
             onRefreshAll={load}
             pageWillChange={pageWillChange}

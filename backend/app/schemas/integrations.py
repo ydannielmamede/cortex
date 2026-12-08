@@ -50,10 +50,22 @@ class TelegramIntegrationOut(BaseModel):
     runtime: TelegramRuntimeStatusOut
 
 
+class CalendarIntegrationOut(BaseModel):
+    enabled: bool
+    configured: bool
+    secret_hint: str | None = None
+    include_reminders: bool = True
+    include_time_blocks: bool = True
+    include_project_tasks: bool = True
+    include_completed: bool = False
+    alarm_minutes_before: int | None = 15
+
+
 class IntegrationsOverviewOut(BaseModel):
     vault: VaultStatusOut
     ai: AIIntegrationsOut
     telegram: TelegramIntegrationOut
+    calendar: CalendarIntegrationOut
 
 
 class SaveAIProviderIn(BaseModel):
@@ -98,3 +110,18 @@ class IntegrationTestResultOut(BaseModel):
     ok: bool
     message: str
     username: str | None = None
+
+
+class SaveCalendarIn(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    enabled: bool = True
+    include_reminders: bool = True
+    include_time_blocks: bool = True
+    include_project_tasks: bool = True
+    include_completed: bool = False
+    alarm_minutes_before: int | None = Field(default=15, ge=1, le=1440)
+
+
+class CalendarActionOut(BaseModel):
+    overview: IntegrationsOverviewOut
+    feed_path: str | None = None

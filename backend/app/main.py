@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse
 from starlette.middleware.sessions import SessionMiddleware
 
 from backend.app.api.v1.auth import router as auth_router
+from backend.app.api.v1.calendar import router as calendar_router
 from backend.app.api.v1.capture import router as capture_router
 from backend.app.api.v1.categories import router as categories_router
 from backend.app.api.v1.integrations import router as integrations_router
@@ -89,6 +90,7 @@ app.include_router(projects_router, prefix="/api/v1")
 app.include_router(time_blocks_router, prefix="/api/v1")
 app.include_router(integrations_router, prefix="/api/v1")
 app.include_router(pomodoro_router, prefix="/api/v1")
+app.include_router(calendar_router, prefix="/api/v1")
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 

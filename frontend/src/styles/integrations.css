@@ -90,6 +90,11 @@
   color: #229ed9;
 }
 
+.provider-icon-wrap.is-calendar {
+  background: rgba(99, 102, 241, 0.14);
+  color: var(--accent);
+}
+
 /* Modal estilo tela de login */
 .integrations-auth-modal {
   max-width: 470px;
@@ -233,6 +238,78 @@
 .integrations-vault-footnote .ui-icon {
   flex: 0 0 auto;
   margin-top: 1px;
+}
+
+/* Calendário (.ics) */
+.integrations-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+.integrations-checkbox-group legend {
+  padding: 0 4px;
+  color: var(--text-subtle);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.integrations-calendar-link-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: var(--accent-soft);
+}
+.integrations-calendar-link-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--accent-text);
+  font-size: 0.84rem;
+}
+.integrations-calendar-link-box input {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.78rem;
+}
+
+.integrations-calendar-guide {
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+.integrations-calendar-guide strong {
+  color: var(--text-primary);
+}
+.integrations-calendar-guide ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.integrations-calendar-guide code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--bg-muted);
+  font-size: 0.76rem;
 }
 
 /* Tela de detalhes do provedor dentro da modal */

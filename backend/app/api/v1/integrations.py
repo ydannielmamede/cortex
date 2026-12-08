@@ -10,10 +10,12 @@ from backend.app.core.security import verify_password
 from backend.app.db.session import get_db
 from backend.app.schemas.integrations import (
     AIProviderId,
+    CalendarActionOut,
     DeleteIntegrationIn,
     IntegrationsOverviewOut,
     IntegrationTestResultOut,
     SaveAIProviderIn,
+    SaveCalendarIn,
     SaveTelegramIn,
     SetActiveAIProviderIn,
     TestAIProviderIn,
@@ -28,11 +30,15 @@ from backend.app.services.ai_providers import (
 )
 from backend.app.services.integrations import (
     delete_ai_provider_config,
+    delete_calendar_config,
     delete_telegram_config,
     get_integrations_overview,
     resolve_ai_config_for_provider,
     resolve_telegram_config,
+    reveal_calendar_feed_path,
+    rotate_calendar_token,
     save_ai_provider_config,
+    save_calendar_config,
     save_telegram_config,
     set_active_ai_provider,
 )
@@ -265,4 +271,83 @@ async def test_telegram_integration(
         ok=True,
         message=f"Bot autenticado com sucesso no Telegram: {label}.",
         username=username,
+    )
+
+
+@router.put("/calendar", response_model=CalendarActionOut)
+def update_calendar_integration(
+    payload: SaveCalendarIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _require_step_up_password(request, payload.current_password)
+    try:
+        feed_path = save_calendar_config(
+            db,
+            enabled=payload.enabled,
+            include_reminders=payload.include_reminders,
+            include_time_blocks=payload.include_time_blocks,
+            include_project_tasks=payload.include_project_tasks,
+            include_completed=payload.include_completed,
+            alarm_minutes_before=payload.alarm_minutes_before,
+        )
+    except (SecretVaultError, ValueError) as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
+
+    overview = get_integrations_overview(
+        db,
+        telegram_runtime_status=_telegram_runtime_status(request),
+    )
+    return CalendarActionOut(overview=overview, feed_path=feed_path if payload.enabled else None)
+
+
+@router.post("/calendar/reveal", response_model=CalendarActionOut)
+def reveal_calendar_integration_link(
+    payload: DeleteIntegrationIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _require_step_up_password(request, payload.current_password)
+    try:
+        feed_path = reveal_calendar_feed_path(db)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error))
+
+    overview = get_integrations_overview(
+        db,
+        telegram_runtime_status=_telegram_runtime_status(request),
+    )
+    return CalendarActionOut(overview=overview, feed_path=feed_path)
+
+
+@router.post("/calendar/rotate", response_model=CalendarActionOut)
+def rotate_calendar_integration_link(
+    payload: DeleteIntegrationIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _require_step_up_password(request, payload.current_password)
+    try:
+        feed_path = rotate_calendar_token(db)
+    except (SecretVaultError, ValueError) as error:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
+
+    overview = get_integrations_overview(
+        db,
+        telegram_runtime_status=_telegram_runtime_status(request),
+    )
+    return CalendarActionOut(overview=overview, feed_path=feed_path)
+
+
+@router.post("/calendar/delete", response_model=IntegrationsOverviewOut)
+def remove_calendar_integration(
+    payload: DeleteIntegrationIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _require_step_up_password(request, payload.current_password)
+    delete_calendar_config(db)
+    return get_integrations_overview(
+        db,
+        telegram_runtime_status=_telegram_runtime_status(request),
     )

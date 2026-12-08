@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import json
 import logging
+import secrets
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 AI_ACTIVE_KEY = "ai_active"
 TELEGRAM_BOT_KEY = "telegram_bot"
+CALENDAR_ICS_KEY = "calendar_ics"
 
 
 def _ai_provider_key(provider: str) -> str:
@@ -66,6 +68,18 @@ class ResolvedTelegramConfig:
     poll_timeout_seconds: int
     preview_ttl_seconds: float
     source: str  # "ui" | "env" | "none"
+
+
+@dataclass(frozen=True)
+class ResolvedCalendarConfig:
+    enabled: bool
+    configured: bool
+    token: str
+    include_reminders: bool
+    include_time_blocks: bool
+    include_project_tasks: bool
+    include_completed: bool
+    alarm_minutes_before: int | None
 
 
 def resolve_ai_config_for_provider(db: Session | None, provider: str) -> ResolvedAIConfig | None:
@@ -310,6 +324,115 @@ def delete_telegram_config(db: Session) -> None:
         db.commit()
 
 
+def _calendar_feed_path(token: str) -> str:
+    return f"/api/v1/calendar/feed/{token}.ics"
+
+
+def resolve_calendar_config(db: Session) -> ResolvedCalendarConfig:
+    record = _get_record(db, CALENDAR_ICS_KEY)
+    if record is None:
+        return ResolvedCalendarConfig(
+            enabled=False,
+            configured=False,
+            token="",
+            include_reminders=True,
+            include_time_blocks=True,
+            include_project_tasks=True,
+            include_completed=False,
+            alarm_minutes_before=15,
+        )
+
+    meta = _load_json(record.config_json)
+    token = ""
+    if record.encrypted_secret:
+        try:
+            token = decrypt_secret(record.encrypted_secret, CALENDAR_ICS_KEY)
+        except SecretVaultError:
+            logger.warning("Não foi possível decifrar o token do feed de calendário salvo no cofre.")
+            token = ""
+
+    raw_alarm = meta.get("alarm_minutes_before", 15)
+    alarm_minutes = int(raw_alarm) if raw_alarm is not None else None
+
+    return ResolvedCalendarConfig(
+        enabled=bool(record.is_enabled) and bool(token),
+        configured=bool(token),
+        token=token,
+        include_reminders=bool(meta.get("include_reminders", True)),
+        include_time_blocks=bool(meta.get("include_time_blocks", True)),
+        include_project_tasks=bool(meta.get("include_project_tasks", True)),
+        include_completed=bool(meta.get("include_completed", False)),
+        alarm_minutes_before=alarm_minutes,
+    )
+
+
+def save_calendar_config(
+    db: Session,
+    *,
+    enabled: bool,
+    include_reminders: bool = True,
+    include_time_blocks: bool = True,
+    include_project_tasks: bool = True,
+    include_completed: bool = False,
+    alarm_minutes_before: int | None = 15,
+) -> str:
+    if enabled and not (include_reminders or include_time_blocks or include_project_tasks):
+        raise ValueError("Selecione pelo menos um tipo de item para exportar no calendário.")
+    if alarm_minutes_before is not None and (alarm_minutes_before < 1 or alarm_minutes_before > 1440):
+        raise ValueError("O alarme deve ficar entre 1 e 1440 minutos antes do evento.")
+
+    record = _upsert_record(db, CALENDAR_ICS_KEY)
+    token = ""
+    if record.encrypted_secret:
+        try:
+            token = decrypt_secret(record.encrypted_secret, CALENDAR_ICS_KEY)
+        except SecretVaultError:
+            token = ""
+    if not token:
+        token = secrets.token_urlsafe(32)
+        record.encrypted_secret = encrypt_secret(token, CALENDAR_ICS_KEY)
+        record.secret_hint = mask_secret_hint(token)
+
+    record.is_enabled = bool(enabled)
+    record.config_json = json.dumps(
+        {
+            "include_reminders": bool(include_reminders),
+            "include_time_blocks": bool(include_time_blocks),
+            "include_project_tasks": bool(include_project_tasks),
+            "include_completed": bool(include_completed),
+            "alarm_minutes_before": alarm_minutes_before,
+        },
+        ensure_ascii=False,
+    )
+    db.commit()
+    return _calendar_feed_path(token)
+
+
+def rotate_calendar_token(db: Session) -> str:
+    record = _get_record(db, CALENDAR_ICS_KEY)
+    if record is None:
+        raise ValueError("Configure o calendário .ics antes de rotacionar o link.")
+    new_token = secrets.token_urlsafe(32)
+    record.encrypted_secret = encrypt_secret(new_token, CALENDAR_ICS_KEY)
+    record.secret_hint = mask_secret_hint(new_token)
+    db.commit()
+    return _calendar_feed_path(new_token)
+
+
+def reveal_calendar_feed_path(db: Session) -> str:
+    resolved = resolve_calendar_config(db)
+    if not resolved.configured or not resolved.token:
+        raise ValueError("O calendário .ics ainda não foi configurado.")
+    return _calendar_feed_path(resolved.token)
+
+
+def delete_calendar_config(db: Session) -> None:
+    record = _get_record(db, CALENDAR_ICS_KEY)
+    if record is not None:
+        db.delete(record)
+        db.commit()
+
+
 def get_integrations_overview(
     db: Session,
     *,
@@ -425,6 +548,32 @@ def get_integrations_overview(
             "runtime": telegram_runtime_status or {"state": "stopped", "username": None, "error": None},
         }
 
+    cal_record = _get_record(db, CALENDAR_ICS_KEY)
+    if cal_record is not None:
+        cal_meta = _load_json(cal_record.config_json)
+        raw_alarm = cal_meta.get("alarm_minutes_before", 15)
+        calendar_out = {
+            "enabled": bool(cal_record.is_enabled) and bool(cal_record.encrypted_secret),
+            "configured": bool(cal_record.encrypted_secret),
+            "secret_hint": cal_record.secret_hint if cal_record.encrypted_secret else None,
+            "include_reminders": bool(cal_meta.get("include_reminders", True)),
+            "include_time_blocks": bool(cal_meta.get("include_time_blocks", True)),
+            "include_project_tasks": bool(cal_meta.get("include_project_tasks", True)),
+            "include_completed": bool(cal_meta.get("include_completed", False)),
+            "alarm_minutes_before": int(raw_alarm) if raw_alarm is not None else None,
+        }
+    else:
+        calendar_out = {
+            "enabled": False,
+            "configured": False,
+            "secret_hint": None,
+            "include_reminders": True,
+            "include_time_blocks": True,
+            "include_project_tasks": True,
+            "include_completed": False,
+            "alarm_minutes_before": 15,
+        }
+
     return {
         "vault": vault_status(),
         "ai": {
@@ -434,4 +583,5 @@ def get_integrations_overview(
             "providers": providers_out,
         },
         "telegram": telegram_out,
+        "calendar": calendar_out,
     }

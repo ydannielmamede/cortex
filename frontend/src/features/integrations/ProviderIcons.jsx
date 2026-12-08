@@ -53,6 +53,22 @@ export function TelegramIcon({ className = 'provider-brand-icon' }) {
   )
 }
 
+export function CalendarFeedIcon({ className = 'provider-brand-icon' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="17" rx="2.5" />
+      <line x1="8" y1="2.5" x2="8" y2="6" />
+      <line x1="16" y1="2.5" x2="16" y2="6" />
+      <line x1="3" y1="9.5" x2="21" y2="9.5" />
+      <circle cx="8.5" cy="14" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="14" r="1" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none" />
+      <circle cx="8.5" cy="17.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="17.5" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
 export function ProviderBrandBadge({ provider, size = 'md' }) {
   const iconClass = `provider-brand-icon is-${size}`
   const wrapClass = `provider-icon-wrap is-${provider} is-${size}`
@@ -68,6 +84,9 @@ export function ProviderBrandBadge({ provider, size = 'md' }) {
   }
   if (provider === 'telegram') {
     return <span className={wrapClass}><TelegramIcon className={iconClass} /></span>
+  }
+  if (provider === 'calendar') {
+    return <span className={wrapClass}><CalendarFeedIcon className={iconClass} /></span>
   }
   return <span className={wrapClass}><CustomServerIcon className={iconClass} /></span>
 }

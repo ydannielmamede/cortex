@@ -22,6 +22,7 @@ import { ProjectDetailPage, ProjectsView } from './features/projects/ProjectsVie
 import { SummaryView } from './features/summary/SummaryView.jsx'
 import { useIsMobileViewport } from './hooks/useIsMobileViewport.js'
 import { useTaskActionsController } from './hooks/useTaskActions.js'
+import { BOARD_FILTER_REMINDERS } from './boardFilters.js'
 import { prefersReducedMotion, usePresence, useTemporaryWillChange } from './motion.js'
 import { api } from './services/api.js'
 
@@ -49,7 +50,7 @@ export default function App() {
   const [completedCheckTaskId, setCompletedCheckTaskId] = useState(null)
   const [route, setRoute] = useState(() => routeFromPathname(window.location.pathname))
   const { page, projectId } = route
-  const [boardProjectId, setBoardProjectId] = useState('')
+  const [boardProjectId, setBoardProjectId] = useState(BOARD_FILTER_REMINDERS)
   const [boardViewMode, setBoardViewMode] = useState('kanban')
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -304,7 +305,7 @@ export default function App() {
               className="app-brand-button"
               aria-label="Cortex — Ir para Início"
               onClick={() => {
-                setBoardProjectId('')
+                setBoardProjectId(BOARD_FILTER_REMINDERS)
                 navigateTo('/')
               }}
             >
@@ -324,11 +325,11 @@ export default function App() {
             {mobileMenuOpen ? <X className="ui-icon" aria-hidden="true" /> : <Menu className="ui-icon" aria-hidden="true" />}
           </button>
           <nav className="desktop-nav" aria-label="Navegação principal">
-            <button type="button" className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/') }}>
+            <button type="button" className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/') }}>
               {page === 'capture' && <span className="nav-active-indicator" aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
             </button>
-            <button type="button" className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/quadro') }}>
+            <button type="button" className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/quadro') }}>
               {page === 'board' && <span className="nav-active-indicator" aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={LayoutDashboard}> Quadro</IconText></span>
             </button>
@@ -354,10 +355,10 @@ export default function App() {
             style={mobileMenuWillChange}
             aria-label="Navegação mobile"
           >
-            <button type="button" className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/') }}>
+            <button type="button" className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/') }}>
               <IconText icon={House}> Início</IconText>
             </button>
-            <button type="button" className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(''); navigateTo('/quadro') }}>
+            <button type="button" className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/quadro') }}>
               <IconText icon={LayoutDashboard}> Quadro</IconText>
             </button>
             <button type="button" className={page === 'projects' || page === 'project' ? 'active' : ''} aria-current={page === 'projects' || page === 'project' ? 'page' : undefined} onClick={() => navigateTo('/projetos')}>

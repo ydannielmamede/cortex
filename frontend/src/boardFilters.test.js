@@ -1,6 +1,11 @@
 import { addDays, format } from 'date-fns'
 import { describe, expect, it } from 'vitest'
-import { isBoardTaskVisible, isCompletedTaskVisible } from './boardFilters.js'
+import {
+  BOARD_FILTER_REMINDERS,
+  filterBoardSourceTasks,
+  isBoardTaskVisible,
+  isCompletedTaskVisible,
+} from './boardFilters.js'
 
 const today = '2026-06-20'
 
@@ -88,5 +93,35 @@ describe('isBoardTaskVisible', () => {
       { id: 6, status: 'A fazer', due_at: '2026-06-21T09:00:00', eisenhower_quadrant: 'Q2' },
       { ...baseContext, scope: 'week' },
     )).toBe(true)
+  })
+})
+
+describe('filterBoardSourceTasks', () => {
+  const items = [
+    { id: 1, title: 'Projeto', is_project: true, is_reminder: false },
+    { id: 2, title: 'Lembrete avulso', is_project: false, is_reminder: true },
+    { id: 3, title: 'Tarefa do projeto A', is_project: false, is_reminder: false },
+    { id: 4, title: 'Tarefa do projeto B', is_project: false, is_reminder: false },
+  ]
+
+  it('retorna apenas lembretes quando BOARD_FILTER_REMINDERS está selecionado', () => {
+    expect(
+      filterBoardSourceTasks(items, { boardProjectId: BOARD_FILTER_REMINDERS }).map((item) => item.id),
+    ).toEqual([2])
+  })
+
+  it('retorna lembretes e tarefas de projeto quando o filtro está vazio', () => {
+    expect(
+      filterBoardSourceTasks(items, { boardProjectId: '' }).map((item) => item.id),
+    ).toEqual([2, 3, 4])
+  })
+
+  it('retorna somente tarefas do projeto selecionado', () => {
+    expect(
+      filterBoardSourceTasks(items, {
+        boardProjectId: '1',
+        selectedProjectTaskIds: new Set([3]),
+      }).map((item) => item.id),
+    ).toEqual([3])
   })
 })

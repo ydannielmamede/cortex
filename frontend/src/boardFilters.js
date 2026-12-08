@@ -1,5 +1,17 @@
 import { addDays, format } from 'date-fns'
 
+export const BOARD_FILTER_REMINDERS = '__reminders__'
+
+export function filterBoardSourceTasks(tasks = [], { boardProjectId = '', selectedProjectTaskIds = null } = {}) {
+  if (boardProjectId === BOARD_FILTER_REMINDERS) {
+    return tasks.filter((task) => !task.is_project && Boolean(task.is_reminder))
+  }
+  if (selectedProjectTaskIds) {
+    return tasks.filter((task) => selectedProjectTaskIds.has(task.id))
+  }
+  return tasks.filter((task) => !task.is_project)
+}
+
 function getLocalDateFromApiTimestamp(timestamp) {
   const parsedDate = new Date(/[zZ]|[+-]\d{2}:\d{2}$/.test(timestamp) ? timestamp : `${timestamp}Z`)
   return Number.isNaN(parsedDate.getTime()) ? null : format(parsedDate, 'yyyy-MM-dd')

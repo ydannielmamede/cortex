@@ -13,7 +13,7 @@ import {
   resolveBoardDrop,
   sortBoardTasks,
 } from '../../boardDropActions.js'
-import { isBoardTaskVisible } from '../../boardFilters.js'
+import { BOARD_FILTER_REMINDERS, filterBoardSourceTasks, isBoardTaskVisible } from '../../boardFilters.js'
 import { isCompletedTaskBeforeToday } from '../../completedHistory.js'
 import { STATUSES } from '../../components/TaskEditor/constants.js'
 import { IconText } from '../../components/ui/IconText.jsx'
@@ -87,18 +87,27 @@ export function BoardView({
   const today = format(new Date(), 'yyyy-MM-dd')
   const weekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd')
   const weekEnd = format(endOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd')
-  const selectedBoardProject = projects.find((project) => String(project.id) === boardProjectId)
+  const isRemindersOnly = boardProjectId === BOARD_FILTER_REMINDERS
+  const selectedBoardProject = isRemindersOnly
+    ? null
+    : projects.find((project) => String(project.id) === boardProjectId) || null
   const selectedProjectTaskIds = selectedBoardProject
     ? new Set([
       ...selectedBoardProject.tasks.map((task) => task.id),
       ...selectedBoardProject.directories.flatMap((directory) => directory.tasks.map((task) => task.id)),
     ])
     : null
-  const boardTasks = selectedProjectTaskIds
-    ? tasks.filter((task) => selectedProjectTaskIds.has(task.id))
-    : tasks.filter((task) => !task.is_project)
+  const boardTasks = filterBoardSourceTasks(tasks, { boardProjectId, selectedProjectTaskIds })
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
-  const matrixInboxCount = filterMatrixTasks(tasks, { typeFilter: 'all', selectedProjectTaskIds })
+  const effectiveMatrixTypeFilter = isRemindersOnly
+    ? 'reminders'
+    : selectedBoardProject
+      ? 'tasks'
+      : matrixTypeFilter
+  const matrixInboxCount = filterMatrixTasks(tasks, {
+    typeFilter: effectiveMatrixTypeFilter,
+    selectedProjectTaskIds,
+  })
     .filter((task) => !getEffectiveQuadrant(task))
     .length
 
@@ -299,7 +308,7 @@ export function BoardView({
                 >{option.label}</button>)}
               </div>
             </div>
-            : <div className="board-scope-control">
+            : !isRemindersOnly && !selectedBoardProject && <div className="board-scope-control">
               <span className="board-filter-label">Tipo</span>
               <div className="board-scope-segments" role="group" aria-label="Filtrar matriz por tipo">
                 {[
@@ -315,8 +324,9 @@ export function BoardView({
                 >{option.label}</button>)}
               </div>
             </div>}
-          <label className="board-project-filter">Projeto<select value={boardProjectId} onChange={(event) => onBoardProjectIdChange(event.target.value)}>
-            <option value="">Todos os projetos</option>
+          <label className="board-project-filter">Filtro<select value={boardProjectId} onChange={(event) => onBoardProjectIdChange(event.target.value)}>
+            <option value={BOARD_FILTER_REMINDERS}>Apenas lembretes</option>
+            <option value="">Todos (lembretes e projetos)</option>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
           </select></label>
           {boardViewMode === 'kanban' && <label className="board-order-filter">Ordenar<select
@@ -333,13 +343,13 @@ export function BoardView({
       </div>
       {boardViewMode === 'matrix'
         ? <EisenhowerMatrix
-          key={`matrix-${matrixTypeFilter}-${boardProjectId}`}
+          key={`matrix-${effectiveMatrixTypeFilter}-${boardProjectId}`}
           tasks={tasks}
           setTasks={setTasks}
           projectContexts={projectContexts}
           selectedBoardProject={selectedBoardProject}
           selectedProjectTaskIds={selectedProjectTaskIds}
-          typeFilter={matrixTypeFilter}
+          typeFilter={effectiveMatrixTypeFilter}
           completedCheckTaskId={completedCheckTaskId}
           onRefresh={onRefresh}
           onMoveError={onMoveError}
@@ -386,7 +396,7 @@ export function BoardView({
             activeSourceColumnId={activeSourceColumnId}
             newTaskContext={{
               projectId: selectedBoardProject?.id ?? null,
-              itemKind: 'task',
+              itemKind: isRemindersOnly ? 'reminder' : 'task',
               status: 'A fazer',
               source: 'board',
             }}

@@ -53,6 +53,11 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
   const [tgBotToken, setTgBotToken] = useState('')
   const [tgAllowedIds, setTgAllowedIds] = useState('')
   const [tgPollTimeout, setTgPollTimeout] = useState('25')
+  const [tgMorningEnabled, setTgMorningEnabled] = useState(true)
+  const [tgMorningTime, setTgMorningTime] = useState('08:00')
+  const [tgAlertsEnabled, setTgAlertsEnabled] = useState(true)
+  const [tgAlertMinutes, setTgAlertMinutes] = useState('15')
+  const [sendingSummary, setSendingSummary] = useState(false)
 
   const [calEnabled, setCalEnabled] = useState(true)
   const [calIncludeReminders, setCalIncludeReminders] = useState(true)
@@ -120,6 +125,10 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
       setTgEnabled(overview.telegram.configured ? overview.telegram.enabled : true)
       setTgAllowedIds(overview.telegram.allowed_user_ids || '')
       setTgPollTimeout(String(overview.telegram.poll_timeout_seconds || 25))
+      setTgMorningEnabled(overview.telegram.morning_summary_enabled ?? true)
+      setTgMorningTime(overview.telegram.morning_summary_time || '08:00')
+      setTgAlertsEnabled(overview.telegram.reminder_alerts_enabled ?? true)
+      setTgAlertMinutes(String(overview.telegram.alert_minutes_before ?? 15))
       setTgBotToken('')
       return
     }
@@ -151,6 +160,10 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
       setTgEnabled(updated.telegram.configured ? updated.telegram.enabled : true)
       setTgAllowedIds(updated.telegram.allowed_user_ids || '')
       setTgPollTimeout(String(updated.telegram.poll_timeout_seconds || 25))
+      setTgMorningEnabled(updated.telegram.morning_summary_enabled ?? true)
+      setTgMorningTime(updated.telegram.morning_summary_time || '08:00')
+      setTgAlertsEnabled(updated.telegram.reminder_alerts_enabled ?? true)
+      setTgAlertMinutes(String(updated.telegram.alert_minutes_before ?? 15))
     } else if (nextView !== 'list') {
       const info = updated.ai.providers.find((item) => item.provider === nextView)
       if (info) {
@@ -289,6 +302,21 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
     }
   }
 
+  async function handleSendTelegramSummaryNow() {
+    setSendingSummary(true)
+    setFeedback(null)
+    try {
+      const result = await api('/api/v1/integrations/telegram/send-summary', {
+        method: 'POST',
+      })
+      setFeedback({ type: result.ok ? 'success' : 'error', text: result.message })
+    } catch (error) {
+      setFeedback({ type: 'error', text: error.message || 'Falha ao enviar o resumo no Telegram.' })
+    } finally {
+      setSendingSummary(false)
+    }
+  }
+
   async function handleSaveTelegram(event) {
     event.preventDefault()
     if (!confirmPassword.trim()) {
@@ -306,6 +334,10 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
           bot_token: tgBotToken.trim() || null,
           allowed_user_ids: tgAllowedIds.trim(),
           poll_timeout_seconds: Number(tgPollTimeout) || 25,
+          morning_summary_enabled: tgMorningEnabled,
+          morning_summary_time: tgMorningTime || '08:00',
+          reminder_alerts_enabled: tgAlertsEnabled,
+          alert_minutes_before: Number(tgAlertMinutes),
         }),
       })
       applyUpdatedOverview(
@@ -853,6 +885,57 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
               </label>
             </div>
 
+            <fieldset className="integrations-checkbox-group">
+              <legend>Notificações proativas</legend>
+              <label className="integrations-checkbox">
+                <input
+                  type="checkbox"
+                  checked={tgMorningEnabled}
+                  onChange={(event) => setTgMorningEnabled(event.target.checked)}
+                  disabled={busy}
+                />
+                <span>Enviar resumo matinal (atrasadas, lembretes e blocos do dia)</span>
+              </label>
+              {tgMorningEnabled && (
+                <label className="integrations-field">
+                  <span>Horário do resumo matinal</span>
+                  <input
+                    type="time"
+                    value={tgMorningTime}
+                    onChange={(event) => setTgMorningTime(event.target.value)}
+                    disabled={busy}
+                    required
+                  />
+                </label>
+              )}
+              <label className="integrations-checkbox">
+                <input
+                  type="checkbox"
+                  checked={tgAlertsEnabled}
+                  onChange={(event) => setTgAlertsEnabled(event.target.checked)}
+                  disabled={busy}
+                />
+                <span>Avisar lembretes com horário e blocos de tempo (com botões Concluir / Adiar)</span>
+              </label>
+              {tgAlertsEnabled && (
+                <label className="integrations-field">
+                  <span>Antecedência do aviso</span>
+                  <select
+                    value={tgAlertMinutes}
+                    onChange={(event) => setTgAlertMinutes(event.target.value)}
+                    disabled={busy}
+                  >
+                    <option value="0">Na hora exata</option>
+                    <option value="5">5 minutos antes</option>
+                    <option value="10">10 minutos antes</option>
+                    <option value="15">15 minutos antes</option>
+                    <option value="30">30 minutos antes</option>
+                    <option value="60">1 hora antes</option>
+                  </select>
+                </label>
+              )}
+            </fieldset>
+
             <label className="integrations-field integrations-password-confirm">
               <span><IconText icon={Lock}> Confirme sua senha do Cortex para salvar</IconText></span>
               <input
@@ -875,9 +958,19 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
               <button type="submit" className="integrations-btn primary" disabled={busy}>
                 {busy ? 'Salvando…' : 'Salvar e aplicar'}
               </button>
-              <button type="button" className="integrations-btn" onClick={() => void handleTestTelegram()} disabled={testing || busy}>
+              <button type="button" className="integrations-btn" onClick={() => void handleTestTelegram()} disabled={testing || sendingSummary || busy}>
                 {testing ? 'Testando…' : 'Testar conexão'}
               </button>
+              {data.telegram.configured && (
+                <button
+                  type="button"
+                  className="integrations-btn"
+                  onClick={() => void handleSendTelegramSummaryNow()}
+                  disabled={sendingSummary || testing || busy}
+                >
+                  {sendingSummary ? 'Enviando…' : 'Enviar resumo agora'}
+                </button>
+              )}
               {data.telegram.source === 'ui' && (
                 confirmDelete ? (
                   <button type="button" className="integrations-btn danger" onClick={() => void handleDeleteTelegram()} disabled={busy}>

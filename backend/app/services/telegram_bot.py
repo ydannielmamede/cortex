@@ -18,6 +18,15 @@ from backend.app.services.ai_capture import AICaptureError
 from backend.app.services.capture_confirm import confirm_capture_preview
 from backend.app.services.capture_dates import format_minutes_to_hhmm
 from backend.app.services.task_scheduling import local_now
+from backend.app.services.telegram_notifications import (
+    DEFAULT_ALERT_MINUTES_BEFORE,
+    DEFAULT_MORNING_SUMMARY_TIME,
+    NOTIFY_CALLBACK_PREFIX,
+    TelegramNotificationConfig,
+    execute_notification_action,
+    format_morning_summary,
+    run_telegram_notification_tick,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -405,6 +414,7 @@ def _help_message() -> str:
         "Envie qualquer mensagem em texto livre para capturar lembretes, tarefas ou projetos com IA. "
         "Eu vou mostrar uma prévia com botões para você <b>Confirmar</b> ou <b>Cancelar</b> antes de salvar.\n\n"
         "<b>Comandos disponíveis:</b>\n"
+        "• <code>/resumo</code> — mostra o resumo do dia (atrasadas, lembretes e agenda)\n"
         "• <code>/lembrete título</code> — cria prévia manual de lembrete para hoje (sem usar IA)\n"
         "• <code>/cancelar</code> — descarta prévias pendentes\n"
         "• <code>/ajuda</code> — mostra esta mensagem"
@@ -502,6 +512,15 @@ class TelegramCaptureBot:
             await self._client.send_message(chat_id, _help_message())
             return
 
+        if command in {"/resumo", "/hoje"}:
+            db = self._session_factory()
+            try:
+                summary_text = format_morning_summary(db)
+            finally:
+                db.close()
+            await self._client.send_message(chat_id, summary_text)
+            return
+
         if command == "/cancelar":
             cleared = self._preview_store.clear_for_chat(chat_id, user_id)
             if cleared:
@@ -591,6 +610,10 @@ class TelegramCaptureBot:
             logger.warning("Telegram: callback ignorado de user_id não autorizado (%s)", user_id)
             return
 
+        if data.startswith(NOTIFY_CALLBACK_PREFIX):
+            await self._handle_notification_callback(callback_id, chat_id, message_id, data)
+            return
+
         if not data.startswith(CALLBACK_PREFIX):
             await self._client.answer_callback_query(callback_id)
             return
@@ -656,6 +679,43 @@ class TelegramCaptureBot:
             except TelegramAPIError:
                 logger.warning("Não foi possível editar mensagem de confirmação no Telegram; enviando nova mensagem.")
         await self._client.send_message(chat_id, final_text)
+
+    async def _handle_notification_callback(
+        self,
+        callback_id: str,
+        chat_id: int,
+        message_id: Any,
+        data: str,
+    ) -> None:
+        parts = data[len(NOTIFY_CALLBACK_PREFIX) :].split(":", 1)
+        if len(parts) != 2:
+            await self._client.answer_callback_query(callback_id, "Ação inválida.")
+            return
+        action, raw_id = parts
+        try:
+            item_id = int(raw_id)
+        except ValueError:
+            await self._client.answer_callback_query(callback_id, "Identificador inválido.")
+            return
+
+        db = self._session_factory()
+        try:
+            _, toast, result_html = execute_notification_action(db, action, item_id)
+        except Exception:
+            logger.exception("Erro ao executar ação rápida de notificação no Telegram")
+            await self._client.answer_callback_query(callback_id, "Erro ao atualizar no Cortex.")
+            return
+        finally:
+            db.close()
+
+        await self._client.answer_callback_query(callback_id, toast)
+        if isinstance(message_id, int):
+            try:
+                await self._client.edit_message_text(chat_id, message_id, result_html)
+                return
+            except TelegramAPIError:
+                logger.debug("Não foi possível editar mensagem de notificação no Telegram")
+        await self._client.send_message(chat_id, result_html)
 
     async def run_forever(self) -> None:
         offset: int | None = None
@@ -731,6 +791,7 @@ class TelegramBotManager:
         self._lock = asyncio.Lock()
         self._client: TelegramBotClient | None = None
         self._task: asyncio.Task | None = None
+        self._notify_task: asyncio.Task | None = None
         self._state: str = "stopped"
         self._username: str | None = None
         self._error: str | None = None
@@ -746,21 +807,43 @@ class TelegramBotManager:
 
     async def _stop_locked(self) -> None:
         task = self._task
+        notify_task = self._notify_task
         client = self._client
         self._task = None
+        self._notify_task = None
         self._client = None
         self._state = "stopped"
         self._username = None
-        if task is not None:
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
-            except Exception:
-                logger.debug("Task anterior do Telegram encerrou com erro durante parada")
+        for running_task in (notify_task, task):
+            if running_task is not None:
+                running_task.cancel()
+                try:
+                    await running_task
+                except asyncio.CancelledError:
+                    pass
+                except Exception:
+                    logger.debug("Task anterior do Telegram encerrou com erro durante parada")
         if client is not None:
             await client.close()
+
+    async def _run_notifications_loop(
+        self,
+        client: TelegramBotClient,
+        config: TelegramNotificationConfig,
+        interval_seconds: float = 30.0,
+    ) -> None:
+        while True:
+            try:
+                db = self._session_factory()
+                try:
+                    await run_telegram_notification_tick(db, client, config)
+                finally:
+                    db.close()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Erro no ciclo de notificações proativas do Telegram")
+            await asyncio.sleep(interval_seconds)
 
     async def stop(self) -> None:
         async with self._lock:
@@ -808,5 +891,20 @@ class TelegramBotManager:
             client, bot = runtime
             self._client = client
             self._task = asyncio.create_task(bot.run_forever())
+            notify_config = TelegramNotificationConfig(
+                allowed_user_ids=resolved.allowed_user_ids or parse_allowed_user_ids(
+                    getattr(effective_settings, "telegram_allowed_user_ids", "") or ""
+                ),
+                morning_summary_enabled=resolved.morning_summary_enabled,
+                morning_summary_time=resolved.morning_summary_time or DEFAULT_MORNING_SUMMARY_TIME,
+                reminder_alerts_enabled=resolved.reminder_alerts_enabled,
+                alert_minutes_before=resolved.alert_minutes_before,
+            )
+            if notify_config.allowed_user_ids and (
+                notify_config.morning_summary_enabled or notify_config.reminder_alerts_enabled
+            ):
+                self._notify_task = asyncio.create_task(
+                    self._run_notifications_loop(client, notify_config)
+                )
             self._state = "running"
             return self.status()

@@ -44,6 +44,7 @@ from backend.app.services.integrations import (
 )
 from backend.app.services.secret_vault import SecretVaultError
 from backend.app.services.telegram_bot import TelegramAPIError, TelegramBotClient
+from backend.app.services.telegram_notifications import format_morning_summary
 
 router = APIRouter(prefix="/integrations", tags=["integrations"], dependencies=[Depends(require_auth)])
 
@@ -219,6 +220,10 @@ async def update_telegram_integration(
             bot_token=payload.bot_token,
             allowed_user_ids=payload.allowed_user_ids,
             poll_timeout_seconds=payload.poll_timeout_seconds,
+            morning_summary_enabled=payload.morning_summary_enabled,
+            morning_summary_time=payload.morning_summary_time,
+            reminder_alerts_enabled=payload.reminder_alerts_enabled,
+            alert_minutes_before=payload.alert_minutes_before,
         )
     except (SecretVaultError, ValueError) as error:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(error))
@@ -271,6 +276,49 @@ async def test_telegram_integration(
         ok=True,
         message=f"Bot autenticado com sucesso no Telegram: {label}.",
         username=username,
+    )
+
+
+@router.post("/telegram/send-summary", response_model=IntegrationTestResultOut)
+async def send_telegram_summary_now(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    _enforce_rate_limit(request, "test")
+    resolved = resolve_telegram_config(db)
+    if not resolved.token:
+        return IntegrationTestResultOut(
+            ok=False,
+            message="Salve o token do bot do Telegram antes de enviar o resumo.",
+        )
+    if not resolved.allowed_user_ids:
+        return IntegrationTestResultOut(
+            ok=False,
+            message="Configure pelo menos um ID numérico autorizado antes de enviar o resumo.",
+        )
+
+    summary_text = format_morning_summary(db)
+    client = TelegramBotClient(token=resolved.token, poll_timeout_seconds=10)
+    sent = 0
+    last_error = ""
+    try:
+        for uid in sorted(resolved.allowed_user_ids):
+            try:
+                await client.send_message(uid, summary_text)
+                sent += 1
+            except TelegramAPIError as error:
+                last_error = str(error)
+    finally:
+        await client.close()
+
+    if sent == 0:
+        return IntegrationTestResultOut(
+            ok=False,
+            message=last_error or "Não foi possível enviar o resumo no Telegram.",
+        )
+    return IntegrationTestResultOut(
+        ok=True,
+        message=f"Resumo enviado agora no Telegram ({sent} destinatário(s)).",
     )
 
 

@@ -279,3 +279,12 @@ class PomodoroSession(Base):
     task: Mapped[Task | None] = relationship(foreign_keys=[task_id])
     project: Mapped[Task | None] = relationship(foreign_keys=[project_id])
     time_block: Mapped[TimeBlock | None] = relationship(foreign_keys=[time_block_id])
+
+
+class TelegramNotificationLog(Base):
+    __tablename__ = "telegram_notification_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    dedup_key: Mapped[str] = mapped_column(String(160), unique=True, nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False, index=True)

@@ -22,6 +22,11 @@ from backend.app.services.secret_vault import (
     vault_status,
 )
 from backend.app.services.telegram_bot import parse_allowed_user_ids
+from backend.app.services.telegram_notifications import (
+    DEFAULT_ALERT_MINUTES_BEFORE,
+    DEFAULT_MORNING_SUMMARY_TIME,
+    validate_hhmm,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +73,10 @@ class ResolvedTelegramConfig:
     poll_timeout_seconds: int
     preview_ttl_seconds: float
     source: str  # "ui" | "env" | "none"
+    morning_summary_enabled: bool = True
+    morning_summary_time: str = DEFAULT_MORNING_SUMMARY_TIME
+    reminder_alerts_enabled: bool = True
+    alert_minutes_before: int = DEFAULT_ALERT_MINUTES_BEFORE
 
 
 @dataclass(frozen=True)
@@ -160,6 +169,12 @@ def resolve_telegram_config(db: Session | None = None) -> ResolvedTelegramConfig
             elif env_token:
                 token = env_token
 
+            morning_enabled = bool(meta.get("morning_summary_enabled", True))
+            morning_time = str(meta.get("morning_summary_time") or DEFAULT_MORNING_SUMMARY_TIME).strip()
+            alerts_enabled = bool(meta.get("reminder_alerts_enabled", True))
+            raw_alert_lead = meta.get("alert_minutes_before", DEFAULT_ALERT_MINUTES_BEFORE)
+            alert_lead = int(raw_alert_lead) if raw_alert_lead is not None else DEFAULT_ALERT_MINUTES_BEFORE
+
             return ResolvedTelegramConfig(
                 enabled=bool(record.is_enabled),
                 token=token,
@@ -168,6 +183,10 @@ def resolve_telegram_config(db: Session | None = None) -> ResolvedTelegramConfig
                 poll_timeout_seconds=poll_timeout,
                 preview_ttl_seconds=float(settings.telegram_preview_ttl_seconds),
                 source="ui",
+                morning_summary_enabled=morning_enabled,
+                morning_summary_time=morning_time,
+                reminder_alerts_enabled=alerts_enabled,
+                alert_minutes_before=alert_lead,
             )
 
     if env_token:
@@ -287,6 +306,10 @@ def save_telegram_config(
     allowed_user_ids: str,
     bot_token: str | None = None,
     poll_timeout_seconds: int | None = None,
+    morning_summary_enabled: bool = True,
+    morning_summary_time: str = DEFAULT_MORNING_SUMMARY_TIME,
+    reminder_alerts_enabled: bool = True,
+    alert_minutes_before: int = DEFAULT_ALERT_MINUTES_BEFORE,
 ) -> None:
     cleaned_allowed = allowed_user_ids.strip()
     parsed_ids = parse_allowed_user_ids(cleaned_allowed)
@@ -296,6 +319,11 @@ def save_telegram_config(
     timeout = int(poll_timeout_seconds if poll_timeout_seconds is not None else settings.telegram_poll_timeout_seconds)
     if timeout < 5 or timeout > 60:
         raise ValueError("O timeout de polling do Telegram deve ficar entre 5 e 60 segundos.")
+
+    clean_morning_time = validate_hhmm(morning_summary_time)
+    clean_alert_lead = int(alert_minutes_before)
+    if clean_alert_lead < 0 or clean_alert_lead > 60:
+        raise ValueError("A antecedência do alerta deve ficar entre 0 e 60 minutos.")
 
     record = _upsert_record(db, TELEGRAM_BOT_KEY)
     cleaned_token = (bot_token or "").strip()
@@ -311,6 +339,10 @@ def save_telegram_config(
         {
             "allowed_user_ids": normalized_ids,
             "poll_timeout_seconds": timeout,
+            "morning_summary_enabled": bool(morning_summary_enabled),
+            "morning_summary_time": clean_morning_time,
+            "reminder_alerts_enabled": bool(reminder_alerts_enabled),
+            "alert_minutes_before": clean_alert_lead,
         },
         ensure_ascii=False,
     )
@@ -525,6 +557,14 @@ def get_integrations_overview(
             "poll_timeout_seconds": int(
                 tg_meta.get("poll_timeout_seconds") or settings.telegram_poll_timeout_seconds
             ),
+            "morning_summary_enabled": bool(tg_meta.get("morning_summary_enabled", True)),
+            "morning_summary_time": str(tg_meta.get("morning_summary_time") or DEFAULT_MORNING_SUMMARY_TIME),
+            "reminder_alerts_enabled": bool(tg_meta.get("reminder_alerts_enabled", True)),
+            "alert_minutes_before": int(
+                tg_meta.get("alert_minutes_before")
+                if tg_meta.get("alert_minutes_before") is not None
+                else DEFAULT_ALERT_MINUTES_BEFORE
+            ),
             "runtime": telegram_runtime_status or {"state": "stopped", "username": None, "error": None},
         }
     elif env_tg_token:
@@ -535,6 +575,10 @@ def get_integrations_overview(
             "secret_hint": mask_secret_hint(env_tg_token),
             "allowed_user_ids": env_tg_allowed,
             "poll_timeout_seconds": int(settings.telegram_poll_timeout_seconds),
+            "morning_summary_enabled": True,
+            "morning_summary_time": DEFAULT_MORNING_SUMMARY_TIME,
+            "reminder_alerts_enabled": True,
+            "alert_minutes_before": DEFAULT_ALERT_MINUTES_BEFORE,
             "runtime": telegram_runtime_status or {"state": "stopped", "username": None, "error": None},
         }
     else:
@@ -545,6 +589,10 @@ def get_integrations_overview(
             "secret_hint": None,
             "allowed_user_ids": "",
             "poll_timeout_seconds": int(settings.telegram_poll_timeout_seconds),
+            "morning_summary_enabled": True,
+            "morning_summary_time": DEFAULT_MORNING_SUMMARY_TIME,
+            "reminder_alerts_enabled": True,
+            "alert_minutes_before": DEFAULT_ALERT_MINUTES_BEFORE,
             "runtime": telegram_runtime_status or {"state": "stopped", "username": None, "error": None},
         }
 

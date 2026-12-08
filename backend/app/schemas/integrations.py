@@ -47,6 +47,10 @@ class TelegramIntegrationOut(BaseModel):
     secret_hint: str | None = None
     allowed_user_ids: str
     poll_timeout_seconds: int
+    morning_summary_enabled: bool = True
+    morning_summary_time: str = "08:00"
+    reminder_alerts_enabled: bool = True
+    alert_minutes_before: int = 15
     runtime: TelegramRuntimeStatusOut
 
 
@@ -100,6 +104,10 @@ class SaveTelegramIn(BaseModel):
     bot_token: str | None = Field(default=None, max_length=512)
     allowed_user_ids: str = Field(default="", max_length=512)
     poll_timeout_seconds: int | None = Field(default=None, ge=5, le=60)
+    morning_summary_enabled: bool = True
+    morning_summary_time: str = Field(default="08:00", max_length=5)
+    reminder_alerts_enabled: bool = True
+    alert_minutes_before: int = Field(default=15, ge=0, le=60)
 
 
 class TestTelegramIn(BaseModel):

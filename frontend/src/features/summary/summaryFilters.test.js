@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildOrientationMessage,
   computeDayProgress,
+  computeEisenhowerOverview,
   formatEstimatedMinutes,
   getDayGreeting,
   getOverdueTasks,
@@ -93,5 +94,43 @@ describe('summaryFilters', () => {
   it('formata minutos estimados', () => {
     expect(formatEstimatedMinutes(45)).toBe('45 min')
     expect(formatEstimatedMinutes(95)).toBe('1h 35m')
+  })
+
+  it('prioriza itens em Q1 (incluindo Q2 promovida hoje) no Foco principal mesmo sem prazo', () => {
+    const tasksWithQ1 = [
+      { id: 10, title: 'Tarefa comum hoje', is_project: false, is_reminder: true, status: 'A fazer', priority: 'média', due_at: '2026-12-06T14:00:00', eisenhower_quadrant: 'Q2' },
+      { id: 11, title: 'Estudar Django', is_project: false, is_reminder: true, status: 'A fazer', priority: 'média', due_at: null, eisenhower_quadrant: 'Q2', effective_eisenhower_quadrant: 'Q1', promoted_for_today: true },
+      { id: 12, title: 'Resolver bloqueio crítico', is_project: false, is_reminder: false, status: 'A fazer', priority: 'alta', due_at: null, eisenhower_quadrant: 'Q1' },
+    ]
+    const plan = selectFocusPlan(tasksWithQ1, '2026-12-06')
+    expect(plan.primary?.task.id).toBe(11)
+    expect(plan.primary?.reason).toContain('Q2 promovida para Q1 hoje')
+    expect(plan.alternatives.map((item) => item.task.id)).toEqual([12, 10])
+    expect(isDayCompletelyFree({ overdue: 0, dueTodayOpen: 0, inProgress: 0, q1Open: 1 })).toBe(false)
+  })
+
+  it('calcula visão geral do Eisenhower com Caixa de entrada e equilíbrio Q1 × Q2 dos últimos 7 dias', () => {
+    const overview = computeEisenhowerOverview([
+      { id: 1, title: 'Projeto', is_project: true, status: 'A fazer', eisenhower_quadrant: null },
+      { id: 2, title: 'Sem triagem', is_project: false, status: 'A fazer', eisenhower_quadrant: null },
+      { id: 3, title: 'Urgente aberta', is_project: false, status: 'A fazer', eisenhower_quadrant: 'Q1' },
+      { id: 4, title: 'Recorrente Q2 hoje', is_project: false, status: 'A fazer', eisenhower_quadrant: 'Q2', effective_eisenhower_quadrant: 'Q1', promoted_for_today: true },
+      { id: 5, title: 'Planejada Q2', is_project: false, status: 'A fazer', eisenhower_quadrant: 'Q2' },
+      { id: 6, title: 'Concluída Q2 recente', is_project: false, status: 'Concluído', eisenhower_quadrant: 'Q2', completed_at: '2026-12-05T15:00:00' },
+      { id: 7, title: 'Concluída Q2 recente 2', is_project: false, status: 'Concluído', eisenhower_quadrant: 'Q2', completed_at: '2026-12-06T10:00:00' },
+      { id: 8, title: 'Concluída Q1 recente', is_project: false, status: 'Concluído', eisenhower_quadrant: 'Q1', completed_at: '2026-12-03T11:00:00' },
+      { id: 9, title: 'Concluída Q1 antiga', is_project: false, status: 'Concluído', eisenhower_quadrant: 'Q1', completed_at: '2026-11-20T11:00:00' },
+    ], '2026-12-06')
+
+    expect(overview).toEqual({
+      inboxCount: 1,
+      q1Open: 2,
+      q2Open: 1,
+      promotedTodayCount: 1,
+      completedQ1Last7: 1,
+      completedQ2Last7: 2,
+      totalQ1Q2Last7: 3,
+      q2SharePercent: 67,
+    })
   })
 })

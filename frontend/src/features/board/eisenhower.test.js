@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   EISENHOWER_INBOX_ID,
+  Q1_OVERLOAD_THRESHOLD,
   filterMatrixTasks,
   getEffectiveQuadrant,
   getMatrixDropId,
@@ -114,5 +115,11 @@ describe('eisenhower matrix helpers', () => {
     const grouped = groupMatrixTasks([recurringToday])
     expect(grouped.Q1.map((item) => item.id)).toEqual([77])
     expect(grouped.Q2).toEqual([])
+  })
+
+  it('define rótulo adaptado para uso pessoal em Q3 e limite saudável de Q1', () => {
+    const q3 = getQuadrantMeta('Q3')
+    expect(q3.title).toContain('resolver rápido')
+    expect(Q1_OVERLOAD_THRESHOLD).toBe(5)
   })
 })

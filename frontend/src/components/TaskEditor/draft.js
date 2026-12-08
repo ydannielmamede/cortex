@@ -1,3 +1,5 @@
+import { getPriorityForQuadrant } from '../../features/board/eisenhower.js'
+
 export const NEW_CATEGORY_ID = '__new_category__'
 
 export function getCategoryOptions(categories = [], { includeUncategorized = true, newCategoryName = '', newCategoryColor = '' } = {}) {
@@ -70,6 +72,14 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
       ))
       : null
 
+  const resolvedQuadrant = isProject
+    ? null
+    : (draft.eisenhowerQuadrant ?? draft.eisenhower_quadrant ?? initialValues.eisenhowerQuadrant ?? null)
+  const resolvedPriority = draft.priority
+    || initialValues.priority
+    || getPriorityForQuadrant(resolvedQuadrant)
+    || 'média'
+
   return {
     id: null,
     title: draft.title || '',
@@ -86,10 +96,8 @@ export function taskDraftToInitialTask(draft = {}, initialValues = {}, categorie
     new_category_color: categoryIsNew && categoryName
       ? categoryObject?.color ?? draft.newCategoryColor ?? draft.new_category_color ?? '#4F46E5'
       : '',
-    priority: draft.priority || 'média',
-    eisenhower_quadrant: isProject
-      ? null
-      : (draft.eisenhowerQuadrant ?? draft.eisenhower_quadrant ?? initialValues.eisenhowerQuadrant ?? null),
+    priority: resolvedPriority,
+    eisenhower_quadrant: resolvedQuadrant,
     due_at: dueDate ? `${dueDate}${dueTime ? `T${dueTime}:00` : ''}` : null,
     estimated_minutes: draft.estimatedMinutes ?? draft.estimated_minutes ?? 0,
     subtasks: (draft.subtasks || []).map((subtask, index) => ({

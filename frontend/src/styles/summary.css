@@ -487,6 +487,64 @@
 }
 .summary-empty-calm p { margin: 0; }
 
+/* Banner de Caixa de entrada + equilíbrio Q1 × Q2 */
+.summary-inbox-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--bg-surface));
+  color: var(--text-primary);
+  font-size: 13.5px;
+}
+.summary-inbox-banner-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.summary-inbox-banner-text .ui-icon {
+  flex: 0 0 auto;
+  color: var(--accent-text);
+}
+.summary-eisenhower-balance {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+.summary-eisenhower-balance-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+.summary-eisenhower-balance-header strong { color: var(--text-primary); font-weight: 650; }
+.summary-eisenhower-balance-header span { color: var(--text-secondary); }
+.summary-eisenhower-bar {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--bg-muted);
+  gap: 2px;
+}
+.summary-eisenhower-bar > span { display: block; height: 100%; }
+.summary-eisenhower-bar > .is-q2 { background: var(--accent); }
+.summary-eisenhower-bar > .is-q1 { background: var(--danger-text, #ef4444); }
+.summary-eisenhower-balance-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
 @media (max-width: 760px) {
   .summary-hero { padding: 18px; }
   .summary-hero h1 { font-size: 24px; }

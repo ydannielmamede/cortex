@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Flame,
   Folder,
+  Inbox,
   Play,
   TriangleAlert,
 } from 'lucide-react'
@@ -17,16 +18,19 @@ import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.js
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { AnimatedCount } from '../../components/ui/AnimatedCount.jsx'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
+import { QuadrantBadge } from '../../components/ui/QuadrantBadge.jsx'
 import { getOverdueRescheduleDueAt } from '../../deadlineActions.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getStaggerStyle } from '../../motion.js'
 import { api } from '../../services/api.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
+import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { TaskCard } from '../board/TaskCard.jsx'
 import {
   buildOrientationMessage,
   computeDayProgress,
+  computeEisenhowerOverview,
   formatEstimatedMinutes,
   getDayGreeting,
   getOverdueTasks,
@@ -47,6 +51,7 @@ export function SummaryView({
   projects,
   completedCheckTaskId,
   onNavigate,
+  onOpenMatrix,
   onOpenProject,
   onRefreshAll,
   pageWillChange,
@@ -85,6 +90,7 @@ export function SummaryView({
   }, [loadSummary, tasks])
 
   const focusPlan = useMemo(() => selectFocusPlan(tasks, today), [tasks, today])
+  const eisenhowerOverview = useMemo(() => computeEisenhowerOverview(tasks, today), [tasks, today])
   const overdueTasks = useMemo(() => getOverdueTasks(tasks, today), [tasks, today])
   const attentionProjects = useMemo(
     () => selectAttentionProjects(summary?.projects || [], 3),
@@ -104,12 +110,14 @@ export function SummaryView({
     overdue: overdueCount,
     dueTodayOpen,
     inProgress: inProgressCount,
+    q1Open: eisenhowerOverview.q1Open,
   })
   const orientationMessage = buildOrientationMessage({
     highPriority: summary?.high_priority ?? 0,
     overdue: overdueCount,
     dueTodayOpen,
     inProgress: inProgressCount,
+    q1Open: eisenhowerOverview.q1Open,
     completedToday: progress.completed,
     estimatedMinutesRemaining: remainingMinutes,
   })
@@ -259,6 +267,22 @@ export function SummaryView({
             </div>}
           </section>
 
+          {eisenhowerOverview.inboxCount > 0 && <section className="summary-inbox-banner" aria-label="Triagem na Matriz de Eisenhower">
+            <div className="summary-inbox-banner-text">
+              <Inbox className="ui-icon" aria-hidden="true" />
+              <span>
+                <strong>{eisenhowerOverview.inboxCount}</strong> {eisenhowerOverview.inboxCount === 1 ? 'item aguarda triagem' : 'itens aguardam triagem'} na Caixa de entrada da Matriz.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="summary-link-button"
+              onClick={() => (onOpenMatrix ? onOpenMatrix() : onNavigate?.('/quadro'))}
+            >
+              Abrir Matriz <ArrowRight className="ui-icon" aria-hidden="true" />
+            </button>
+          </section>}
+
           {/* 2. Foco principal + até 2 alternativas */}
           <section className="summary-section" aria-labelledby="summary-focus-heading">
             <div className="summary-section-header">
@@ -283,6 +307,11 @@ export function SummaryView({
                 >
                   <div className="summary-focus-reason-row">
                     <span className={`summary-reason-pill tone-${primary.tone}`}>{primary.reason}</span>
+                    <QuadrantBadge
+                      quadrant={getEffectiveQuadrant(primaryTask)}
+                      promotedForToday={Boolean(primaryTask.promoted_for_today)}
+                      autoPromoted={Boolean(primaryTask.auto_promoted_at)}
+                    />
                     {primaryPriority && <span className="summary-focus-priority" style={{ '--priority-color': primaryPriority.color }}>
                       <Flame className="ui-icon" aria-hidden="true" /> Prioridade {primaryPriority.label.toLowerCase()}
                     </span>}
@@ -490,6 +519,29 @@ export function SummaryView({
                 <strong>{rhythm.previous_7_days_total}</strong>
               </div>
             </div>
+            {(eisenhowerOverview.q1Open + eisenhowerOverview.q2Open > 0 || eisenhowerOverview.totalQ1Q2Last7 > 0) && <div className="summary-eisenhower-balance">
+              <div className="summary-eisenhower-balance-header">
+                <strong>Equilíbrio Q1 × Q2</strong>
+                <span>
+                  {eisenhowerOverview.totalQ1Q2Last7 > 0
+                    ? `${eisenhowerOverview.completedQ2Last7} Q2 e ${eisenhowerOverview.completedQ1Last7} Q1 concluídas nos últimos 7 dias`
+                    : `${eisenhowerOverview.q1Open} em Q1 e ${eisenhowerOverview.q2Open} em Q2 abertas agora`}
+                </span>
+              </div>
+              {eisenhowerOverview.totalQ1Q2Last7 > 0 && <div className="summary-eisenhower-bar" aria-hidden="true">
+                {eisenhowerOverview.completedQ2Last7 > 0 && <span
+                  className="is-q2"
+                  style={{ width: `${eisenhowerOverview.q2SharePercent}%` }}
+                />}
+                {eisenhowerOverview.completedQ1Last7 > 0 && <span
+                  className="is-q1"
+                  style={{ width: `${100 - eisenhowerOverview.q2SharePercent}%` }}
+                />}
+              </div>}
+              <p className="summary-eisenhower-balance-hint">
+                {eisenhowerOverview.q1Open} {eisenhowerOverview.q1Open === 1 ? 'item aberto em Q1' : 'itens abertos em Q1'} · {eisenhowerOverview.q2Open} em Q2 — avançar em Q2 evita urgências em Q1.
+              </p>
+            </div>}
           </section>
 
           {/* 5. Projetos que precisam de atenção (máx. 3) */}

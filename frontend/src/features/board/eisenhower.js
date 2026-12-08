@@ -34,8 +34,8 @@ export const EISENHOWER_QUADRANTS = [
     value: 'Q3',
     apiValue: 'Q3',
     code: 'Q3',
-    title: 'Delegar / Reduzir',
-    subtitle: 'Urgente, pouco importante',
+    title: 'Delegar ou resolver rápido',
+    subtitle: 'Urgente, pouco importante — faça em bloco rápido ou delegue',
     tone: 'q3',
   },
   {
@@ -48,6 +48,8 @@ export const EISENHOWER_QUADRANTS = [
     tone: 'q4',
   },
 ]
+
+export const Q1_OVERLOAD_THRESHOLD = 5
 
 const VALID_QUADRANT_IDS = new Set(EISENHOWER_QUADRANTS.map((quadrant) => quadrant.id))
 

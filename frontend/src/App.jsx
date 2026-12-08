@@ -50,6 +50,7 @@ export default function App() {
   const [route, setRoute] = useState(() => routeFromPathname(window.location.pathname))
   const { page, projectId } = route
   const [boardProjectId, setBoardProjectId] = useState('')
+  const [boardViewMode, setBoardViewMode] = useState('kanban')
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [captureSaveBarVisible, setCaptureSaveBarVisible] = useState(false)
@@ -242,6 +243,13 @@ export default function App() {
 
   function openProjectOnBoard(targetProjectId) {
     setBoardProjectId(String(targetProjectId))
+    setBoardViewMode('kanban')
+    navigateTo('/quadro')
+  }
+
+  function openEisenhowerMatrix() {
+    setBoardProjectId('')
+    setBoardViewMode('matrix')
     navigateTo('/quadro')
   }
 
@@ -377,6 +385,7 @@ export default function App() {
             projects={projectContexts}
             completedCheckTaskId={completedCheckTaskId}
             onNavigate={navigateTo}
+            onOpenMatrix={openEisenhowerMatrix}
             onOpenProject={openProject}
             onRefreshAll={load}
             pageWillChange={pageWillChange}
@@ -397,6 +406,8 @@ export default function App() {
                 projectContexts={projectContexts}
                 boardProjectId={boardProjectId}
                 onBoardProjectIdChange={setBoardProjectId}
+                boardViewMode={boardViewMode}
+                onBoardViewModeChange={setBoardViewMode}
                 newlyCreatedBoardTaskIds={newlyCreatedBoardTaskIds}
                 completedCheckTaskId={completedCheckTaskId}
                 onRefresh={load}

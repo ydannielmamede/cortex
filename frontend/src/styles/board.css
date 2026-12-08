@@ -586,6 +586,12 @@
 .eisenhower-code-badge.tone-q2 { background: var(--accent-badge-bg); color: var(--accent-text); }
 .eisenhower-code-badge.tone-q3 { background: var(--warning-bg); color: var(--warning-text); }
 .eisenhower-code-badge.tone-q4 { background: var(--bg-muted); color: var(--text-subtle); }
+.eisenhower-zone-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
 .eisenhower-inbox-add {
   display: inline-flex;
   flex: 0 0 auto;
@@ -601,6 +607,55 @@
   font-weight: 650;
 }
 .eisenhower-inbox-add:hover { border-color: var(--accent-border-hover); background: var(--accent-soft-hover); }
+.eisenhower-quadrant-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+}
+.eisenhower-quadrant-add:hover {
+  border-color: var(--accent-border-hover);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.eisenhower-clear-q4 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  font-size: 12px;
+  font-weight: 650;
+}
+.eisenhower-clear-q4:hover:not(:disabled) {
+  border-color: var(--danger-border-hover);
+  background: var(--danger-bg-hover);
+  color: var(--danger-text-strong);
+}
+.eisenhower-clear-q4:disabled { opacity: 0.6; cursor: not-allowed; }
+.eisenhower-overload-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border, var(--danger-border));
+  border-radius: 9px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.eisenhower-overload-banner .ui-icon { flex: 0 0 auto; }
 .eisenhower-inbox-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
@@ -608,7 +663,53 @@
   align-items: start;
 }
 .eisenhower-inbox-cards .task-card { margin-bottom: 0; }
+.eisenhower-inbox-cards .task-card-layout.has-quick-triage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .eisenhower-inbox-cards .task-card-layout.dragging-placeholder::after { inset: 0; }
+.eisenhower-quick-triage {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.eisenhower-triage-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.eisenhower-triage-btn.tone-q1:hover:not(:disabled) {
+  border-color: var(--danger-border-hover);
+  background: var(--danger-bg-hover);
+  color: var(--danger-text-strong);
+}
+.eisenhower-triage-btn.tone-q2:hover:not(:disabled) {
+  border-color: var(--accent-border-hover);
+  background: var(--accent-badge-bg);
+  color: var(--accent-text);
+}
+.eisenhower-triage-btn.tone-q3:hover:not(:disabled) {
+  border-color: var(--warning-border, var(--border-input-hover));
+  background: var(--warning-bg);
+  color: var(--warning-text);
+}
+.eisenhower-triage-btn.tone-q4:hover:not(:disabled) {
+  border-color: var(--border-input-hover);
+  background: var(--bg-muted);
+  color: var(--text-primary);
+}
+.eisenhower-triage-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 .eisenhower-zone-cards {
   display: flex;
   min-height: 0;

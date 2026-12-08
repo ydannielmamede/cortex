@@ -396,4 +396,14 @@ describe('getDraftSuggestedFields', () => {
       .toEqual(['dueDate', 'category', 'due_at', 'dueTime'])
     expect(getDraftSuggestedFields({ ai_suggested_fields: ['estimated_minutes'] }).has('estimate')).toBe(true)
   })
+
+  it('derives initial priority from initialValues.eisenhowerQuadrant when adding directly to a quadrant', () => {
+    const q1Task = taskDraftToInitialTask({}, { eisenhowerQuadrant: 'Q1', itemKind: 'reminder' }, [])
+    expect(q1Task.eisenhower_quadrant).toBe('Q1')
+    expect(q1Task.priority).toBe('alta')
+
+    const q4Task = taskDraftToInitialTask({}, { eisenhowerQuadrant: 'Q4', itemKind: 'reminder' }, [])
+    expect(q4Task.eisenhower_quadrant).toBe('Q4')
+    expect(q4Task.priority).toBe('baixa')
+  })
 })

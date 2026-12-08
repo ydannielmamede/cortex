@@ -1,4 +1,5 @@
 import { addDays, differenceInCalendarDays, format } from 'date-fns'
+import { getEffectiveQuadrant } from '../board/eisenhower.js'
 
 export function getDayGreeting(date = new Date()) {
   const hour = date.getHours()
@@ -28,8 +29,8 @@ export function computeDayProgress({ completedToday = 0, remainingToday = 0 }) {
   }
 }
 
-export function isDayCompletelyFree({ overdue = 0, dueTodayOpen = 0, inProgress = 0 }) {
-  return overdue === 0 && dueTodayOpen === 0 && inProgress === 0
+export function isDayCompletelyFree({ overdue = 0, dueTodayOpen = 0, inProgress = 0, q1Open = 0 }) {
+  return overdue === 0 && dueTodayOpen === 0 && inProgress === 0 && q1Open === 0
 }
 
 export function buildOrientationMessage({
@@ -37,17 +38,20 @@ export function buildOrientationMessage({
   overdue = 0,
   dueTodayOpen = 0,
   inProgress = 0,
+  q1Open = 0,
   completedToday = 0,
   estimatedMinutesRemaining = 0,
 }) {
-  if (isDayCompletelyFree({ overdue, dueTodayOpen, inProgress })) {
+  if (isDayCompletelyFree({ overdue, dueTodayOpen, inProgress, q1Open })) {
     return completedToday > 0
       ? `Dia livre e missão cumprida: você concluiu ${completedToday} ${completedToday === 1 ? 'tarefa' : 'tarefas'} hoje.`
       : 'Dia livre: sem tarefas atrasadas, previstas para hoje ou em andamento.'
   }
 
   const parts = []
-  if (highPriority > 0) {
+  if (q1Open > 0) {
+    parts.push(`${q1Open} em Q1`)
+  } else if (highPriority > 0) {
     parts.push(`${highPriority} ${highPriority === 1 ? 'prioridade alta' : 'prioridades altas'}`)
   }
   if (overdue > 0) {
@@ -87,12 +91,17 @@ function classifyFocusCandidate(task, today) {
   const isToday = Boolean(dueDate && dueDate === today)
   const isInProgress = !task.is_reminder && task.status === 'Em andamento'
   const isHigh = task.priority === 'alta'
+  const effectiveQuadrant = getEffectiveQuadrant(task)
+  const isQ1 = effectiveQuadrant === 'Q1'
+  const promotedToday = Boolean(task.promoted_for_today)
 
-  if (isOverdue && isHigh) {
+  if (isOverdue && (isQ1 || isHigh)) {
     return {
       rank: 0,
-      reason: `${describeOverdueDays(dueDate, today)} · prioridade alta`,
-      shortReason: 'Atrasada · alta',
+      reason: isQ1
+        ? `${describeOverdueDays(dueDate, today)} · Q1`
+        : `${describeOverdueDays(dueDate, today)} · prioridade alta`,
+      shortReason: isQ1 ? 'Atrasada · Q1' : 'Atrasada · alta',
       tone: 'danger',
     }
   }
@@ -101,16 +110,36 @@ function classifyFocusCandidate(task, today) {
       rank: 1,
       reason: isOverdue
         ? `Já iniciada e ${describeOverdueDays(dueDate, today).toLowerCase()}`
-        : isHigh
-          ? 'Já iniciada no Quadro · prioridade alta'
-          : 'Já iniciada no Quadro',
-      shortReason: 'Já iniciada',
-      tone: 'accent',
+        : isQ1
+          ? promotedToday
+            ? 'Já iniciada no Quadro · Q2 em Q1 hoje'
+            : 'Já iniciada no Quadro · Q1'
+          : isHigh
+            ? 'Já iniciada no Quadro · prioridade alta'
+            : 'Já iniciada no Quadro',
+      shortReason: isQ1 ? 'Em andamento · Q1' : 'Já iniciada',
+      tone: isQ1 ? 'danger' : 'accent',
+    }
+  }
+  if (isQ1 && isToday) {
+    return {
+      rank: 2,
+      reason: promotedToday ? 'Q2 promovida para Q1 hoje' : 'Q1 · prevista para hoje',
+      shortReason: promotedToday ? 'Q1 hoje (Q2)' : 'Q1 · hoje',
+      tone: 'danger',
+    }
+  }
+  if (isQ1) {
+    return {
+      rank: 3,
+      reason: promotedToday ? 'Q2 promovida para Q1 hoje' : 'Q1 · fazer agora',
+      shortReason: promotedToday ? 'Q1 hoje (Q2)' : 'Q1',
+      tone: 'danger',
     }
   }
   if (isOverdue) {
     return {
-      rank: 2,
+      rank: 4,
       reason: describeOverdueDays(dueDate, today),
       shortReason: 'Atrasada',
       tone: 'danger',
@@ -118,7 +147,7 @@ function classifyFocusCandidate(task, today) {
   }
   if (isToday && isHigh) {
     return {
-      rank: 3,
+      rank: 5,
       reason: 'Prevista para hoje · prioridade alta',
       shortReason: 'Hoje · alta',
       tone: 'warning',
@@ -126,7 +155,7 @@ function classifyFocusCandidate(task, today) {
   }
   if (isToday) {
     return {
-      rank: 4,
+      rank: 6,
       reason: 'Prevista para hoje',
       shortReason: 'Hoje',
       tone: 'accent',
@@ -134,13 +163,54 @@ function classifyFocusCandidate(task, today) {
   }
   if (isHigh) {
     return {
-      rank: 5,
+      rank: 7,
       reason: 'Prioridade alta em aberto',
       shortReason: 'Prioridade alta',
       tone: 'warning',
     }
   }
   return null
+}
+
+export function computeEisenhowerOverview(tasks = [], today) {
+  const windowStart = format(addDays(new Date(`${today}T12:00:00`), -6), 'yyyy-MM-dd')
+  let inboxCount = 0
+  let q1Open = 0
+  let q2Open = 0
+  let promotedTodayCount = 0
+  let completedQ1Last7 = 0
+  let completedQ2Last7 = 0
+
+  for (const task of tasks) {
+    if (task.is_project) continue
+    if (task.status !== 'Concluído') {
+      const effectiveQuadrant = getEffectiveQuadrant(task)
+      if (!effectiveQuadrant) inboxCount += 1
+      else if (effectiveQuadrant === 'Q1') q1Open += 1
+      else if (effectiveQuadrant === 'Q2') q2Open += 1
+      if (task.promoted_for_today) promotedTodayCount += 1
+      continue
+    }
+
+    const completedDate = task.completed_at?.slice(0, 10) || null
+    if (!completedDate || completedDate < windowStart || completedDate > today) continue
+    if (task.eisenhower_quadrant === 'Q1') completedQ1Last7 += 1
+    else if (task.eisenhower_quadrant === 'Q2') completedQ2Last7 += 1
+  }
+
+  const totalQ1Q2Last7 = completedQ1Last7 + completedQ2Last7
+  const q2SharePercent = totalQ1Q2Last7 > 0 ? Math.round((completedQ2Last7 / totalQ1Q2Last7) * 100) : null
+
+  return {
+    inboxCount,
+    q1Open,
+    q2Open,
+    promotedTodayCount,
+    completedQ1Last7,
+    completedQ2Last7,
+    totalQ1Q2Last7,
+    q2SharePercent,
+  }
 }
 
 export function selectFocusPlan(tasks, today) {

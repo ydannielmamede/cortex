@@ -37,8 +37,8 @@ export const EISENHOWER_OPTIONS = [
   {
     value: 'Q3',
     code: 'Q3',
-    label: 'Q3 · Delegar',
-    shortTitle: 'Delegar',
+    label: 'Q3 · Delegar ou resolver rápido',
+    shortTitle: 'Delegar / Rápido',
     subtitle: 'Urgente, pouco importante',
     tone: 'q3',
     color: '#d97706',

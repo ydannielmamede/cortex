@@ -49,6 +49,8 @@ export function BoardView({
   projectContexts,
   boardProjectId,
   onBoardProjectIdChange,
+  boardViewMode: controlledBoardViewMode,
+  onBoardViewModeChange,
   newlyCreatedBoardTaskIds,
   completedCheckTaskId,
   onRefresh,
@@ -56,7 +58,9 @@ export function BoardView({
   pageWillChange,
 }) {
   const shouldReduceMotion = usePrefersReducedMotion()
-  const [boardViewMode, setBoardViewMode] = useState('kanban')
+  const [localBoardViewMode, setLocalBoardViewMode] = useState('kanban')
+  const boardViewMode = controlledBoardViewMode ?? localBoardViewMode
+  const setBoardViewMode = onBoardViewModeChange ?? setLocalBoardViewMode
   const [matrixTypeFilter, setMatrixTypeFilter] = useState('all')
   const [boardSortMode, setBoardSortMode] = useState('priority')
   const [boardScope, setBoardScope] = useState('relevant')
@@ -337,6 +341,7 @@ export function BoardView({
           selectedProjectTaskIds={selectedProjectTaskIds}
           typeFilter={matrixTypeFilter}
           completedCheckTaskId={completedCheckTaskId}
+          onRefresh={onRefresh}
           onMoveError={onMoveError}
         />
         : <DndContext

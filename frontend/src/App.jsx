@@ -16,6 +16,7 @@ import { Login } from './features/auth/Login.jsx'
 import { BoardView } from './features/board/BoardView.jsx'
 import { CalendarView } from './features/calendar/CalendarView.jsx'
 import { Capture } from './features/capture/Capture.jsx'
+import { useCaptureController } from './features/capture/useCaptureController.js'
 import { HomeProjectCarousel } from './features/home/HomeProjectCarousel.jsx'
 import { HomeToday } from './features/home/HomeToday.jsx'
 import { ProjectDetailPage, ProjectsView } from './features/projects/ProjectsView.jsx'
@@ -217,6 +218,13 @@ export default function App() {
     onTaskReopened: handleTaskReopened,
   })
 
+  const captureController = useCaptureController({
+    categories,
+    projects: projectContexts,
+    onSaved: load,
+    authenticated,
+  })
+
   async function undoTaskStatusChange() {
     if (!taskStatusUndo || taskStatusUndo.undoing) return
     const undoingTaskId = taskStatusUndo.id
@@ -400,7 +408,7 @@ export default function App() {
           : page === 'capture'
             ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}>
               <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
-              <Capture categories={categories} projects={projectContexts} onSaved={load} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} />
+              <Capture categories={categories} projects={projectContexts} capture={captureController} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} />
               <HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} onCreateProject={() => navigateTo('/projetos')} />
               <CalendarView tasks={tasks} />
             </main>

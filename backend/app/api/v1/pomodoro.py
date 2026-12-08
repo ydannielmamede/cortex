@@ -12,6 +12,7 @@ from backend.app.schemas.pomodoro import (
     PomodoroSettingsUpdate,
     PomodoroStartRequest,
     PomodoroStateOut,
+    PomodoroTaskResetOut,
     PomodoroWeeklyFocusSummary,
 )
 from backend.app.services.pomodoro import (
@@ -21,6 +22,7 @@ from backend.app.services.pomodoro import (
     get_pomodoro_state,
     list_pomodoro_history,
     pause_pomodoro,
+    reset_task_pomodoro_cycles,
     resume_pomodoro,
     start_pomodoro,
     update_pomodoro_settings,
@@ -86,3 +88,13 @@ def read_focus_summary(
     db: Session = Depends(get_db),
 ):
     return build_weekly_focus_summary(db, days=days)
+
+
+@router.delete(
+    "/tasks/{task_id}/sessions",
+    response_model=PomodoroTaskResetOut,
+    dependencies=[Depends(require_auth)],
+)
+def reset_task_sessions(task_id: int, db: Session = Depends(get_db)):
+    deleted = reset_task_pomodoro_cycles(db, task_id)
+    return PomodoroTaskResetOut(task_id=task_id, deleted_sessions=deleted)

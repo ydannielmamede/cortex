@@ -163,6 +163,11 @@ class PomodoroWeeklyFocusSummary(BaseModel):
     by_task: list[PomodoroFocusTaskStat] = Field(default_factory=list)
 
 
+class PomodoroTaskResetOut(BaseModel):
+    task_id: int
+    deleted_sessions: int
+
+
 class PomodoroTodaySummary(BaseModel):
     date: str
     completed_focus_cycles: int

@@ -873,6 +873,36 @@ def cancel_pomodoro(db: Session, now: datetime | None = None) -> PomodoroStateOu
     return get_pomodoro_state(db, now=now_utc)
 
 
+def reset_task_pomodoro_cycles(db: Session, task_id: int) -> int:
+    task = _load_and_validate_task(db, task_id)
+    assert task is not None
+
+    active_for_task = (
+        db.query(PomodoroSession.id)
+        .filter(
+            PomodoroSession.task_id == task.id,
+            PomodoroSession.status.in_(ACTIVE_STATUSES),
+        )
+        .first()
+    )
+    if active_for_task is not None:
+        raise HTTPException(
+            409,
+            "Encerre ou descarte a sessão Pomodoro ativa nesta tarefa antes de zerar os ciclos.",
+        )
+
+    deleted_count = (
+        db.query(PomodoroSession)
+        .filter(
+            PomodoroSession.task_id == task.id,
+            PomodoroSession.status.in_((PomodoroSessionStatus.COMPLETED, PomodoroSessionStatus.CANCELLED)),
+        )
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return int(deleted_count or 0)
+
+
 def list_pomodoro_history(
     db: Session,
     target_date: date | None = None,

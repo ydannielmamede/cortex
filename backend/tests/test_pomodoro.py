@@ -475,3 +475,71 @@ def test_pomodoro_weekly_focus_summary_and_day_summary_integration(client):
     direct_summary = client.get("/api/v1/pomodoro/summary?days=7").json()
     assert direct_summary["focused_minutes"] == 110
     assert direct_summary["completed_cycles"] == 5
+
+
+def test_pomodoro_reset_task_cycles_and_active_conflict(client):
+    project = client.post("/api/v1/projects", json={"title": "Projeto Reset"}).json()
+    project_id = project["id"]
+    task_id = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": "Tarefa com ciclos"},
+    ).json()["tasks"][0]["id"]
+    other_project_resp = client.post(
+        f"/api/v1/projects/{project_id}/tasks",
+        json={"title": "Outra tarefa"},
+    ).json()
+    other_task_id = next(item["id"] for item in other_project_resp["tasks"] if item["title"] == "Outra tarefa")
+
+    now_utc = datetime.now(timezone.utc)
+    db = SessionLocal()
+    try:
+        # 2 ciclos na tarefa alvo + 1 ciclo na outra tarefa
+        for offset in (3, 2):
+            start_pomodoro(
+                db,
+                PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=task_id),
+                now=now_utc - timedelta(hours=offset),
+            )
+            complete_pomodoro(
+                db,
+                PomodoroCompleteRequest(),
+                now=now_utc - timedelta(hours=offset) + timedelta(minutes=25),
+            )
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=other_task_id),
+            now=now_utc - timedelta(hours=1),
+        )
+        complete_pomodoro(
+            db,
+            PomodoroCompleteRequest(),
+            now=now_utc - timedelta(hours=1) + timedelta(minutes=25),
+        )
+    finally:
+        db.close()
+
+    # Inicia sessão ativa na tarefa -> não permite zerar enquanto ativa (409)
+    assert client.post("/api/v1/pomodoro/start", json={"task_id": task_id}).status_code == 200
+    assert client.delete(f"/api/v1/pomodoro/tasks/{task_id}/sessions").status_code == 409
+
+    # Cancela a sessão ativa e agora zera os ciclos da tarefa
+    assert client.post("/api/v1/pomodoro/cancel").status_code == 200
+    reset_resp = client.delete(f"/api/v1/pomodoro/tasks/{task_id}/sessions")
+    assert reset_resp.status_code == 200
+    assert reset_resp.json() == {"task_id": task_id, "deleted_sessions": 3}
+
+    # Tarefa alvo volta para 0 ciclos; outra tarefa do projeto permanece intacta
+    tasks_after = {item["id"]: item for item in client.get("/api/v1/tasks").json()}
+    assert tasks_after[task_id]["focused_cycles"] == 0
+    assert tasks_after[task_id]["focused_minutes"] == 0
+    assert tasks_after[other_task_id]["focused_cycles"] == 1
+    assert tasks_after[other_task_id]["focused_minutes"] == 25
+
+    # Projeto e Resumo refletem apenas a outra tarefa
+    summary = client.get("/api/v1/pomodoro/summary").json()
+    assert summary["completed_cycles"] == 1
+    assert summary["focused_minutes"] == 25
+
+    # Erros para ID inexistente e para projeto raiz
+    assert client.delete("/api/v1/pomodoro/tasks/999999/sessions").status_code == 404
+    assert client.delete(f"/api/v1/pomodoro/tasks/{project_id}/sessions").status_code == 422

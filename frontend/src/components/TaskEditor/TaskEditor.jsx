@@ -104,6 +104,8 @@ export default function TaskEditor({
   const [saving, setSaving] = useState(false)
   const [transitioningStatus, setTransitioningStatus] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [resettingCycles, setResettingCycles] = useState(false)
+  const [cyclesCleared, setCyclesCleared] = useState(false)
   const [error, setError] = useState(initialError)
   const [nextSubtaskKey, setNextSubtaskKey] = useState(0)
   const [suggestedFields, setSuggestedFields] = useState(() => getDraftSuggestedFields(draft))
@@ -893,12 +895,46 @@ export default function TaskEditor({
         suggestedField="estimate"
         onEdit={markFieldEdited}
       />}
-      {!isCreating && !isProjectDraft && task?.focused_cycles > 0 && <div className="task-editor-focus-summary" role="status">
-        <Timer className="ui-icon" aria-hidden="true" />
-        <span>
-          <strong>Tempo focado:</strong> {formatCycleCount(task.focused_cycles)} ({formatFocusedMinutes(task.focused_minutes)})
-          {Number(estimatedMinutes) > 0 && <> · estimado: {formatFocusedMinutes(Number(estimatedMinutes))}</>}
-        </span>
+      {!isCreating && !isProjectDraft && !cyclesCleared && task?.focused_cycles > 0 && <div className="task-editor-focus-summary" role="status">
+        <div className="task-editor-focus-summary-text">
+          <Timer className="ui-icon" aria-hidden="true" />
+          <span>
+            <strong>Tempo focado:</strong> {formatCycleCount(task.focused_cycles)} ({formatFocusedMinutes(task.focused_minutes)})
+            {Number(estimatedMinutes) > 0 && <> · estimado: {formatFocusedMinutes(Number(estimatedMinutes))}</>}
+          </span>
+        </div>
+        {saveBehavior === 'persist' && <button
+          type="button"
+          className="task-editor-reset-cycles-btn"
+          disabled={resettingCycles || deleting || saving || transitioningStatus}
+          onClick={() => setConfirmState({
+            title: `Zerar ciclos de "${title.trim() || task.title}"?`,
+            message: `Os ${formatCycleCount(task.focused_cycles)} (${formatFocusedMinutes(task.focused_minutes)}) registrados nesta tarefa serão removidos do histórico e do Resumo.`,
+            confirmLabel: 'Zerar ciclos',
+            danger: true,
+            onConfirm: async () => {
+              setConfirmState(null)
+              setResettingCycles(true)
+              setError('')
+              try {
+                await api(`/api/v1/pomodoro/tasks/${task.id}/sessions`, { method: 'DELETE' })
+                setCyclesCleared(true)
+                await Promise.all([
+                  onRefresh?.(),
+                  pomodoro?.refresh?.(),
+                  pomodoro?.refreshTodayBlocks?.(),
+                ])
+              } catch (requestError) {
+                setError(requestError.message || 'Não foi possível zerar os ciclos da tarefa.')
+              } finally {
+                setResettingCycles(false)
+              }
+            },
+          })}
+        >
+          <RotateCcw className="ui-icon" aria-hidden="true" />
+          <span>{resettingCycles ? 'Zerando…' : 'Zerar ciclos'}</span>
+        </button>}
       </div>}
       {!isProjectDraft && <section className="project-task-editor-section" aria-labelledby={`${formId}-checklist-heading`}>
         <div className="project-task-checklist-heading">

@@ -96,20 +96,37 @@
   height: 100%;
   flex-direction: column;
   overflow-y: auto;
-  padding: 10px;
-  border-radius: 12px;
-  background: var(--bg-column);
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg-column) 88%, var(--bg-surface));
+  transition: border-color var(--duracao-rapida) var(--easing-padrao),
+    background-color var(--duracao-rapida) var(--easing-padrao),
+    box-shadow var(--duracao-rapida) var(--easing-padrao);
 }
 .column.over {
-  outline: 2px solid var(--accent-focus);
-  outline-offset: -2px;
+  border-color: var(--accent-focus);
   background: var(--bg-column-hover);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent-focus) 18%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-focus) 16%, transparent);
 }
 .column-heading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.column h2 { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+.column h2 { display: flex; min-width: 0; align-items: center; gap: 8px; margin: 0; font-size: 14.5px; font-weight: 650; }
 .column-status-dot { width: 9px; height: 9px; flex: 0 0 9px; border-radius: 50%; background: var(--status-color); }
 .column-hidden-count { flex: 0 0 auto; color: var(--text-muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.column-wip-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border, var(--danger-border));
+  border-radius: 9px;
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.column-wip-banner .ui-icon { flex: 0 0 auto; }
 .column-tasks { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .board-drop-indicator {
   height: 0;
@@ -122,18 +139,28 @@
 }
 .column-empty-drop-hint {
   display: grid;
-  min-height: 130px;
+  min-height: 100px;
   flex: 1;
   place-items: center;
-  padding: 16px;
-  border: 1px dashed var(--border-input-hover);
-  border-radius: 9px;
+  padding: 14px;
+  border: 1px dashed transparent;
+  border-radius: 10px;
   color: var(--text-muted);
-  font-size: 13px;
+  opacity: 0.68;
+  font-size: 12.5px;
   text-align: center;
-  transition: transform var(--duracao-rapida) var(--easing-padrao), border-color var(--duracao-rapida) var(--easing-padrao);
+  transition: border-color var(--duracao-rapida) var(--easing-padrao),
+    background-color var(--duracao-rapida) var(--easing-padrao),
+    color var(--duracao-rapida) var(--easing-padrao),
+    opacity var(--duracao-rapida) var(--easing-padrao);
 }
-.column.over .column-empty-drop-hint { border-color: var(--accent-focus); color: var(--accent-text); transform: scale(1.01); }
+.column.is-drag-active .column-empty-drop-hint { border-color: var(--border-input-hover); opacity: 1; }
+.column.over .column-empty-drop-hint {
+  border-color: var(--accent-focus);
+  background: color-mix(in srgb, var(--accent-soft) 45%, transparent);
+  color: var(--accent-text);
+  opacity: 1;
+}
 .column-empty-message { padding: 16px 8px; color: var(--text-muted); font-size: 13px; text-align: center; }
 .column-history-link {
   position: sticky;
@@ -510,8 +537,8 @@
   flex-basis: 6px;
 }
 
-/* Cards minimalistas na Matriz de Eisenhower */
-.task-card.is-matrix {
+/* Cards minimalistas unificados (Kanban e Matriz de Eisenhower) */
+.task-card.is-board-card {
   padding: 11px 13px;
   margin-bottom: 8px;
   border-left: 3px solid var(--category-color, #64748b);
@@ -519,12 +546,20 @@
   background: color-mix(in srgb, var(--bg-surface) 92%, var(--bg-column));
   box-shadow: inset 0 0 0 1px var(--border-subtle);
 }
-.task-card.is-matrix:hover,
-.task-card.is-matrix:focus-visible {
+.task-card.is-board-card:hover,
+.task-card.is-board-card:focus-visible {
   background: var(--bg-surface);
   box-shadow: inset 0 0 0 1px var(--border-default), var(--shadow-sm);
 }
-.task-card.is-matrix.is-overdue {
+.task-card.is-board-card.is-q1 {
+  background: color-mix(in srgb, var(--danger) 5%, var(--bg-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 22%, transparent);
+}
+.task-card.is-board-card.is-q1:hover,
+.task-card.is-board-card.is-q1:focus-visible {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 32%, transparent), var(--shadow-sm);
+}
+.task-card.is-board-card.is-overdue {
   background: color-mix(in srgb, var(--danger-card-bg) 75%, var(--bg-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-border) 75%, transparent);
 }
@@ -535,7 +570,7 @@
   justify-content: space-between;
   gap: 10px;
 }
-.task-card.is-matrix h3 {
+.task-card.is-board-card h3 {
   display: flex;
   min-width: 0;
   flex: 1;
@@ -546,7 +581,7 @@
   font-weight: 600;
   line-height: 1.35;
 }
-.task-card.is-matrix h3 .task-card-priority {
+.task-card.is-board-card h3 .task-card-priority {
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
@@ -580,6 +615,46 @@
   background: var(--accent-soft);
   color: var(--accent-text);
 }
+
+/* Ações rápidas de status no Kanban mobile */
+.task-card-layout.has-mobile-status-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.task-card-layout.has-mobile-status-actions .task-card { margin-bottom: 0; }
+.kanban-mobile-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.kanban-mobile-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+.kanban-mobile-action-btn .ui-icon { width: 13px; height: 13px; }
+.kanban-mobile-action-btn.is-start:hover:not(:disabled) {
+  border-color: var(--accent-border-hover);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.kanban-mobile-action-btn.is-complete:hover:not(:disabled) {
+  border-color: var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-text);
+}
+.kanban-mobile-action-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 /* Matriz de Eisenhower (com Caixa de entrada) */
 .eisenhower-workspace {

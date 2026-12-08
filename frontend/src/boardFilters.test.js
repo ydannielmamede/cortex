@@ -2,6 +2,7 @@ import { addDays, format } from 'date-fns'
 import { describe, expect, it } from 'vitest'
 import {
   BOARD_FILTER_REMINDERS,
+  KANBAN_WIP_LIMIT,
   filterBoardSourceTasks,
   isBoardTaskVisible,
   isCompletedTaskVisible,
@@ -123,5 +124,9 @@ describe('filterBoardSourceTasks', () => {
         selectedProjectTaskIds: new Set([3]),
       }).map((item) => item.id),
     ).toEqual([3])
+  })
+
+  it('define limite suave de WIP para Em andamento no Kanban', () => {
+    expect(KANBAN_WIP_LIMIT).toBe(3)
   })
 })

@@ -1,6 +1,7 @@
 import { addDays, format } from 'date-fns'
 
 export const BOARD_FILTER_REMINDERS = '__reminders__'
+export const KANBAN_WIP_LIMIT = 3
 
 export function filterBoardSourceTasks(tasks = [], { boardProjectId = '', selectedProjectTaskIds = null } = {}) {
   if (boardProjectId === BOARD_FILTER_REMINDERS) {

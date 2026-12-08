@@ -32,7 +32,7 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false, matrix =
       </h3>
       <span className="completed-task-badges">
         {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} className="completed-task-quadrant" />}
-        <TaskOriginBadge origin={origin} className="completed-task-project" />
+        {!hideOriginBadge && <TaskOriginBadge origin={origin} className="completed-task-project" />}
       </span>
     </article>
   }
@@ -46,45 +46,23 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false, matrix =
     ? `${formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}${overdue ? ' · atrasada' : ''}`
     : null
 
-  if (matrix) {
-    return <article
-      className={`task-card is-matrix task-card-drag-preview${overdue ? ' is-overdue' : ''}`}
-      style={previewStyle}
-      aria-hidden="true"
-    >
-      <div className="task-card-matrix-head">
-        <h3>
-          {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
-          <span className="task-card-title-text">{task.title}</span>
-        </h3>
-        {dueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>{dueLabel}</span>}
-      </div>
-      {((task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0) && <div className="task-card-meta is-matrix-meta">
-        {task.is_reminder && <CategoryBadge category={task.category} />}
-        {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
-        {task.subtasks?.length > 0 && <span>{completedSubtasks}/{task.subtasks.length}</span>}
-      </div>}
-    </article>
-  }
-
   return <article
-    className={`task-card task-card-drag-preview${overdue ? ' is-overdue' : ''}${isQ1Highlight ? ' is-q1' : ''}`}
+    className={`task-card is-board-card${matrix ? ' is-matrix' : ''}${!matrix && isQ1Highlight ? ' is-q1' : ''}${overdue ? ' is-overdue' : ''} task-card-drag-preview`}
     style={previewStyle}
     aria-hidden="true"
   >
-    <h3>
-      {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
-      <span className="task-card-title-text">{task.title}</span>
-    </h3>
-    {task.is_reminder && <CategoryBadge category={task.category} />}
-    {task.description && <p className="task-card-description">{task.description}</p>}
-    <div className="task-card-meta">
-      {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
-      <TaskOriginBadge origin={origin} />
-      {dueLabel && <span className={`task-card-deadline${overdue ? ' overdue' : ''}`}>
-        {dueLabel}
-      </span>}
-      {task.subtasks?.length > 0 && <span>{completedSubtasks}/{task.subtasks.length}</span>}
+    <div className="task-card-matrix-head">
+      <h3>
+        {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
+        <span className="task-card-title-text">{task.title}</span>
+      </h3>
+      {dueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>{dueLabel}</span>}
     </div>
+    {((showQuadrant && effectiveQuadrant) || (task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0) && <div className="task-card-meta is-matrix-meta">
+      {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
+      {task.is_reminder && <CategoryBadge category={task.category} />}
+      {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
+      {task.subtasks?.length > 0 && <span>{completedSubtasks}/{task.subtasks.length}</span>}
+    </div>}
   </article>
 }

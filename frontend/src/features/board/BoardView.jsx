@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection, useSensor, useSensors } from '@dnd-kit/core'
 import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import { endOfWeek, format, startOfWeek } from 'date-fns'
-import { LayoutDashboard } from 'lucide-react'
+import { Check, LayoutDashboard, Play, RotateCcw } from 'lucide-react'
 import {
   applyBoardColumnIds,
   getBoardColumnId,
@@ -13,10 +13,17 @@ import {
   resolveBoardDrop,
   sortBoardTasks,
 } from '../../boardDropActions.js'
-import { BOARD_FILTER_REMINDERS, filterBoardSourceTasks, isBoardTaskVisible } from '../../boardFilters.js'
+import {
+  BOARD_FILTER_REMINDERS,
+  KANBAN_WIP_LIMIT,
+  filterBoardSourceTasks,
+  isBoardTaskVisible,
+} from '../../boardFilters.js'
 import { isCompletedTaskBeforeToday } from '../../completedHistory.js'
 import { STATUSES } from '../../components/TaskEditor/constants.js'
 import { IconText } from '../../components/ui/IconText.jsx'
+import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
+import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getDropAnimationConfig, getStaggerStyle, usePrefersReducedMotion } from '../../motion.js'
 import { api } from '../../services/api.js'
 import { findProjectForTask } from '../../utils/projects.js'
@@ -58,6 +65,8 @@ export function BoardView({
   pageWillChange,
 }) {
   const shouldReduceMotion = usePrefersReducedMotion()
+  const isMobile = useIsMobileViewport()
+  const { completeTask, moveTaskStatus } = useTaskActions()
   const [localBoardViewMode, setLocalBoardViewMode] = useState('kanban')
   const boardViewMode = controlledBoardViewMode ?? localBoardViewMode
   const setBoardViewMode = onBoardViewModeChange ?? setLocalBoardViewMode
@@ -67,6 +76,7 @@ export function BoardView({
   const [activeDraggedTask, setActiveDraggedTask] = useState(null)
   const [boardDropIndicator, setBoardDropIndicator] = useState(null)
   const [recentlyDroppedTaskId, setRecentlyDroppedTaskId] = useState(null)
+  const [quickActionTaskId, setQuickActionTaskId] = useState(null)
   const [boardStaggerActive, setBoardStaggerActive] = useState(true)
   const [completedHistoryColumnId, setCompletedHistoryColumnId] = useState(null)
   const completedHistoryTriggerRef = useRef(null)
@@ -261,6 +271,22 @@ export function BoardView({
     if (trigger?.isConnected) requestAnimationFrame(() => trigger.focus())
   }
 
+  async function handleMobileQuickStatus(task, nextStatus) {
+    if (!task || quickActionTaskId === task.id) return
+    setQuickActionTaskId(task.id)
+    try {
+      if (nextStatus === 'Concluído') {
+        await completeTask(task.id, true)
+      } else {
+        await moveTaskStatus(task.id, nextStatus)
+      }
+    } catch (requestError) {
+      onMoveError?.(task, requestError.message)
+    } finally {
+      setQuickActionTaskId((current) => current === task.id ? null : current)
+    }
+  }
+
   return <>
     <main key="board" className="board-page page-container page-enter" style={pageWillChange}>
       <div className="board-toolbar">
@@ -383,6 +409,9 @@ export function BoardView({
             status
             statusColor={column.statusColor}
             hiddenCount={column.hiddenCount}
+            wipWarning={column.title === 'Em andamento' && column.tasks.length > KANBAN_WIP_LIMIT
+              ? `${column.tasks.length} itens em andamento — conclua um antes de puxar outro.`
+              : ''}
             showDropHint={column.tasks.length === 0 && column.title !== 'Concluído'}
             emptyMessage={column.title === 'Concluído' && column.tasks.length === 0 ? 'Nada concluído ainda hoje.' : ''}
             historyCount={column.historyTasks.length}
@@ -399,29 +428,74 @@ export function BoardView({
               source: 'board',
             }}
           >
-            {column.tasks.map((task, index) => <Fragment key={task.id}>
-              {boardDropIndicator?.columnId === column.id && boardDropIndicator.depois_id === task.id
-                && <div className="board-drop-indicator" aria-hidden="true" />}
-              <div
-                data-board-task-id={task.id}
-                className={`task-card-layout${boardStaggerActive ? ' stagger-item' : ''}${activeDraggedTask?.task?.id === task.id ? ' dragging-placeholder' : ''}${recentlyDroppedTaskId === task.id ? ' is-just-dropped' : ''}`}
-                style={boardStaggerActive ? getStaggerStyle(index) : undefined}
-              >
-                <TaskCard
-                  task={task}
-                  projects={projectContexts}
-                  showQuadrant
-                  compactCompleted={task.status === 'Concluído'}
-                  animateCompletedCheck={task.id === completedCheckTaskId}
-                />
-              </div>
-            </Fragment>)}
+            {column.tasks.map((task, index) => {
+              const showMobileStatusActions = isMobile && task.status !== 'Concluído'
+              return <Fragment key={task.id}>
+                {boardDropIndicator?.columnId === column.id && boardDropIndicator.depois_id === task.id
+                  && <div className="board-drop-indicator" aria-hidden="true" />}
+                <div
+                  data-board-task-id={task.id}
+                  className={`task-card-layout${showMobileStatusActions ? ' has-mobile-status-actions' : ''}${boardStaggerActive ? ' stagger-item' : ''}${activeDraggedTask?.task?.id === task.id ? ' dragging-placeholder' : ''}${recentlyDroppedTaskId === task.id ? ' is-just-dropped' : ''}`}
+                  style={boardStaggerActive ? getStaggerStyle(index) : undefined}
+                >
+                  <TaskCard
+                    task={task}
+                    projects={projectContexts}
+                    showQuadrant
+                    hideOriginBadge={isRemindersOnly && Boolean(task.is_reminder)}
+                    compactCompleted={task.status === 'Concluído'}
+                    animateCompletedCheck={task.id === completedCheckTaskId}
+                  />
+                  {showMobileStatusActions && <div className="kanban-mobile-actions" role="group" aria-label={`Ações rápidas de ${task.title}`}>
+                    {task.status === 'A fazer'
+                      ? <button
+                        type="button"
+                        className="kanban-mobile-action-btn is-start"
+                        disabled={quickActionTaskId === task.id}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void handleMobileQuickStatus(task, 'Em andamento')
+                        }}
+                      >
+                        <Play className="ui-icon" aria-hidden="true" /> Iniciar
+                      </button>
+                      : <button
+                        type="button"
+                        className="kanban-mobile-action-btn"
+                        disabled={quickActionTaskId === task.id}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          void handleMobileQuickStatus(task, 'A fazer')
+                        }}
+                      >
+                        <RotateCcw className="ui-icon" aria-hidden="true" /> A fazer
+                      </button>}
+                    <button
+                      type="button"
+                      className="kanban-mobile-action-btn is-complete"
+                      disabled={quickActionTaskId === task.id}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        void handleMobileQuickStatus(task, 'Concluído')
+                      }}
+                    >
+                      <Check className="ui-icon" aria-hidden="true" /> Concluir
+                    </button>
+                  </div>}
+                </div>
+              </Fragment>
+            })}
             {boardDropIndicator?.columnId === column.id && boardDropIndicator.depois_id === null
               && <div className="board-drop-indicator" aria-hidden="true" />}
           </Column>)}
         </div>
         <DragOverlay dropAnimation={getDropAnimationConfig(shouldReduceMotion)}>
-          {activeDraggedTask && <TaskDragPreview drag={activeDraggedTask} projects={projectContexts} showQuadrant />}
+          {activeDraggedTask && <TaskDragPreview
+            drag={activeDraggedTask}
+            projects={projectContexts}
+            showQuadrant
+            hideOriginBadge={isRemindersOnly && Boolean(activeDraggedTask.task?.is_reminder)}
+          />}
         </DragOverlay>
       </DndContext>}
     </main>

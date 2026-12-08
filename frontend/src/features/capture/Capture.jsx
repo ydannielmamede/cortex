@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Sparkles } from 'lucide-react'
+import { Plug, Sparkles } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
 import { SpinnerIcon } from '../../components/ui/SpinnerIcon.jsx'
 import { getStaggerStyle, usePresence } from '../../motion.js'
+import { api } from '../../services/api.js'
+import { getShortProviderLabel, IntegrationsModal } from '../integrations/IntegrationsModal.jsx'
+import { ProviderBrandBadge } from '../integrations/ProviderIcons.jsx'
 import {
   CapturePreviewRow,
   InlineDirectoryEditor,
@@ -29,6 +32,8 @@ function getShortcutLabel() {
 export function Capture({ categories, projects, capture, inputRef, onPreviewVisibilityChange }) {
   const { openNewTask } = useTaskEditor()
   const [expandedKey, setExpandedKey] = useState(null)
+  const [integrationsOpen, setIntegrationsOpen] = useState(false)
+  const [integrationsSummary, setIntegrationsSummary] = useState(null)
   const expandedRowRef = useRef(null)
   const expandedTriggerRef = useRef(null)
   const textareaRef = useRef(null)
@@ -62,6 +67,16 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
     registerOpenNewTask(openNewTask)
     return () => registerOpenNewTask(null)
   }, [openNewTask, registerOpenNewTask])
+
+  useEffect(() => {
+    let active = true
+    api('/api/v1/integrations')
+      .then((overview) => {
+        if (active) setIntegrationsSummary(overview)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
 
   const collapseExpandedRow = useCallback((restoreFocus = false) => {
     const trigger = expandedTriggerRef.current
@@ -163,6 +178,19 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
         </span>
       )}
       <span className="capture-shortcut-hint" aria-hidden="true">{shortcutLabel}</span>
+      <button
+        type="button"
+        className={`capture-connect-button${integrationsSummary?.ai?.active_provider ? ' is-connected' : ''}`}
+        onClick={() => setIntegrationsOpen(true)}
+        aria-label="Conectar provedores de IA e Bot do Telegram"
+        title="Conectar provedores de IA e Bot do Telegram"
+      >
+        {integrationsSummary?.ai?.active_provider
+          ? <ProviderBrandBadge provider={integrationsSummary.ai.active_provider} size="sm" />
+          : <Plug className="ui-icon" aria-hidden="true" />}
+        <span>{getShortProviderLabel(integrationsSummary?.ai?.active_provider)}</span>
+        {integrationsSummary?.ai?.active_provider && <span className="capture-connect-dot" aria-hidden="true" />}
+      </button>
       <button type="button" className="organize-button" onClick={() => void organize()} disabled={loading || !text.trim()} aria-busy={loading}>
         {loading
           ? <span role="status"><SpinnerIcon tone="icon-tone-violet" /> Organizando...</span>
@@ -170,6 +198,12 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
       </button>
       {loading && <button type="button" className="capture-cancel-organize" onClick={cancelOrganize}>Cancelar</button>}
     </div>
+    <IntegrationsModal
+      open={integrationsOpen}
+      onClose={() => setIntegrationsOpen(false)}
+      initialData={integrationsSummary}
+      onUpdated={setIntegrationsSummary}
+    />
     {error && <p className="error" role="alert">{error} {canRetryOrganize && <button type="button" className="capture-retry-button" onClick={() => void organize()} disabled={loading}>Tentar novamente</button>}</p>}
     {savedMessage && <p className="capture-success" role="status" aria-live="polite">{savedMessage}</p>}
     {hasPreview && <div className="capture-preview">

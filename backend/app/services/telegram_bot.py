@@ -17,7 +17,6 @@ from backend.app.schemas.capture import CapturePreviewOut, TaskPreview
 from backend.app.services.ai_capture import AICaptureError
 from backend.app.services.capture_confirm import confirm_capture_preview
 from backend.app.services.capture_dates import format_minutes_to_hhmm
-from backend.app.services.capture_preview import generate_capture_preview
 from backend.app.services.task_scheduling import local_now
 
 logger = logging.getLogger(__name__)
@@ -432,10 +431,14 @@ class TelegramCaptureBot:
         allowed_user_ids: set[int],
         *,
         session_factory: Callable[[], Session] = SessionLocal,
-        preview_fn: Callable[[Session, str], Awaitable[CapturePreviewOut]] = generate_capture_preview,
+        preview_fn: Callable[[Session, str], Awaitable[CapturePreviewOut]] | None = None,
         confirm_fn: Callable[[Session, CapturePreviewOut], dict[str, Any]] = confirm_capture_preview,
         preview_store: PendingPreviewStore | None = None,
     ):
+        if preview_fn is None:
+            from backend.app.services.capture_preview import generate_capture_preview
+
+            preview_fn = generate_capture_preview
         self._client = client
         self._allowed_user_ids = set(allowed_user_ids)
         self._session_factory = session_factory
@@ -712,3 +715,98 @@ def build_telegram_bot_from_settings(app_settings: Any) -> tuple[TelegramBotClie
         preview_store=store,
     )
     return client, bot
+
+
+class TelegramBotManager:
+    """Gerencia o ciclo de vida e hot-reload do bot Telegram sem reiniciar o servidor."""
+
+    def __init__(
+        self,
+        *,
+        session_factory: Callable[[], Session] = SessionLocal,
+        runtime_builder: Callable[[Any], tuple[TelegramBotClient, TelegramCaptureBot] | None] = build_telegram_bot_from_settings,
+    ):
+        self._session_factory = session_factory
+        self._runtime_builder = runtime_builder
+        self._lock = asyncio.Lock()
+        self._client: TelegramBotClient | None = None
+        self._task: asyncio.Task | None = None
+        self._state: str = "stopped"
+        self._username: str | None = None
+        self._error: str | None = None
+
+    def status(self) -> dict[str, Any]:
+        running = self._task is not None and not self._task.done()
+        state = self._state if running else ("error" if self._error else "stopped")
+        return {
+            "state": state,
+            "username": self._username,
+            "error": self._error,
+        }
+
+    async def _stop_locked(self) -> None:
+        task = self._task
+        client = self._client
+        self._task = None
+        self._client = None
+        self._state = "stopped"
+        self._username = None
+        if task is not None:
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                logger.debug("Task anterior do Telegram encerrou com erro durante parada")
+        if client is not None:
+            await client.close()
+
+    async def stop(self) -> None:
+        async with self._lock:
+            self._error = None
+            await self._stop_locked()
+
+    async def reload(self, app_settings: Any) -> dict[str, Any]:
+        from types import SimpleNamespace
+
+        from backend.app.services.integrations import resolve_telegram_config
+
+        async with self._lock:
+            await self._stop_locked()
+            self._error = None
+
+            db = self._session_factory()
+            try:
+                resolved = resolve_telegram_config(db)
+            except Exception:
+                logger.exception("Erro ao carregar configuração do bot do Telegram do banco")
+                self._error = "Erro ao ler configuração do Telegram no banco."
+                return self.status()
+            finally:
+                db.close()
+
+            if resolved.source == "ui":
+                if not resolved.enabled:
+                    return self.status()
+                if not resolved.token or not resolved.allowed_user_ids:
+                    self._error = "Informe o token do bot e pelo menos um ID autorizado para ativar."
+                    return self.status()
+                effective_settings = SimpleNamespace(
+                    telegram_bot_token=resolved.token,
+                    telegram_allowed_user_ids=resolved.allowed_user_ids_raw,
+                    telegram_poll_timeout_seconds=resolved.poll_timeout_seconds,
+                    telegram_preview_ttl_seconds=resolved.preview_ttl_seconds,
+                )
+            else:
+                effective_settings = app_settings
+
+            runtime = self._runtime_builder(effective_settings)
+            if runtime is None:
+                return self.status()
+
+            client, bot = runtime
+            self._client = client
+            self._task = asyncio.create_task(bot.run_forever())
+            self._state = "running"
+            return self.status()

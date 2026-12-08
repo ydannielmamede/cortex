@@ -23,6 +23,7 @@ Projetado para rodar com leveza desde uma máquina de desenvolvimento até um **
 - [Stack Tecnológica e Estrutura](#stack-tecnológica-e-estrutura)
 - [Desenvolvimento Local](#desenvolvimento-local)
 - [Deploy com Docker e Raspberry Pi](#deploy-com-docker-e-raspberry-pi)
+- [Integrações pela Interface (IA e Bot do Telegram)](#integrações-pela-interface-ia-e-bot-do-telegram)
 - [Bot do Telegram (Captura sem Navegador)](#bot-do-telegram-captura-sem-navegador)
 - [Variáveis de Ambiente](#variáveis-de-ambiente)
 - [Persistência, SQLite WAL e Backups](#persistência-sqlite-wal-e-backups)
@@ -258,6 +259,20 @@ APP_PORT=8001 docker compose up -d
 
 ---
 
+## Integrações pela Interface (IA e Bot do Telegram)
+
+Você pode conectar e alternar **ChatGPT (OpenAI)**, **Claude (Anthropic)**, **Gemini (Google AI)**, **provedores personalizados compatíveis com OpenAI** (9router, Ollama, OpenRouter) e o **Bot do Telegram** diretamente pelo botão ao lado de **Organizar com IA** na tela inicial, que abre uma modal estilo tela de conexão com os ícones de cada provedor — sem precisar editar o `.env`.
+
+### Camadas de segurança aplicadas
+- **Cofre criptografado no SQLite (`AES-256-GCM`)**: todas as chaves e tokens salvos pela interface são cifrados com `AES-256-GCM` (nonce aleatório por registro + AAD vinculado ao provedor). Um backup do arquivo `cortex.db` sozinho não expõe as credenciais em texto puro.
+- **Chave mestre isolada (`CORTEX_MASTER_KEY`)**: opcional no `.env` (recomendada em produção). Se não definida, o cofre deriva a chave automaticamente da configuração atual e exibe um aviso na interface recomendando definir `CORTEX_MASTER_KEY` para não perder as credenciais ao trocar a senha principal.
+- **Segredos somente escrita (*write-only*)**: nenhuma chave ou token volta em texto puro pela API ou para o navegador; a tela exibe apenas os últimos 4 caracteres (`••••4f2a`).
+- **Confirmação de senha (*step-up auth*)**: salvar, ativar ou remover credenciais pela interface exige confirmar sua senha atual do Cortex (com limite de tentativas).
+- **Proteção anti-SSRF**: OpenAI, Anthropic e Gemini usam endpoints oficiais fixos no backend (no Gemini, a chave vai no header `x-goog-api-key`, nunca na URL). No modo Personalizado, URLs com esquemas inválidos, credenciais embutidas ou endereços de metadados de nuvem (`169.254.169.254`) são bloqueados.
+- **Hot-reload e precedência**: alterar ou ativar/desativar o Bot do Telegram recarrega o *long polling* imediatamente sem reiniciar o contêiner. Configurações salvas pela interface têm prioridade; se removidas, o Cortex volta automaticamente ao fallback do `.env`.
+
+---
+
 ## Bot do Telegram (Captura sem Navegador)
 
 O Cortex inclui um bot opcional do **Telegram** integrado ao próprio backend FastAPI, rodando no mesmo contêiner em modo **long polling** (`getUpdates`). Isso significa que o servidor do Cortex **busca** as mensagens no Telegram por conexão de saída — **nenhuma porta pública precisa ser aberta**, preservando o isolamento no Tailscale.
@@ -300,6 +315,7 @@ Todas as configurações são lidas pelo backend a partir do arquivo `.env` na r
 | Variável | Padrão | Descrição |
 | :--- | :--- | :--- |
 | `AUTH_PASSWORD_HASH` | *(obrigatório)* | Hash Argon2 da senha única de acesso. **Deve ficar entre aspas simples** no `.env` por conter `$`. |
+| `CORTEX_MASTER_KEY` | `""` | *(Opcional, recomendado)* Chave mestre dedicada para criptografar (`AES-256-GCM`) as chaves de IA e o token do Telegram salvos pela modal de conexões da interface. Gere com `python -c "import secrets; print(secrets.token_urlsafe(32))"`. |
 | `APP_PORT` | `8000` | Porta exposta na máquina host pelo Docker Compose (`${APP_PORT}:8000`). |
 | `DATABASE_URL` | `sqlite:///./data/cortex.db` | Caminho do banco SQLite local (no Docker Compose é sobrescrito automaticamente para `sqlite:////data/cortex.db`). |
 | `TZ` | `America/Belem` | Fuso horário usado em todos os cálculos determinísticos de hoje, prazos, recorrências e remanejamentos. |
@@ -358,6 +374,7 @@ Todas as rotas da API ficam sob `/api/v1` e exigem autenticação (exceto `/heal
 | **Projetos** | `GET /api/v1/projects`<br>`POST /api/v1/projects`<br>`PATCH /api/v1/projects/{id}/archive`<br>`DELETE /api/v1/projects/{id}`<br>`POST /api/v1/projects/{id}/directories`<br>`POST /api/v1/projects/{id}/tasks`<br>`POST /api/v1/projects/{id}/directories/{dir_id}/tasks`<br>`PATCH /api/v1/projects/{id}/tasks/{task_id}/location` | Gestão de projetos ativos/arquivados, criação de seções (diretórios), adição de tarefas e movimentação entre seções e lista solta. |
 | **Recorrência** | `GET /api/v1/recurrence/occurrences`<br>`PATCH /api/v1/recurrence/occurrences/{id}`<br>`GET /api/v1/recurrence/tasks/{task_id}/rule`<br>`POST /api/v1/recurrence/tasks/{task_id}/rules`<br>`PATCH /api/v1/recurrence/rules/{rule_id}`<br>`DELETE /api/v1/recurrence/rules/{rule_id}` | Listagem do calendário por intervalo (`start`/`end`), edição individual de ocorrências e gerenciamento de regras recorrentes. |
 | **Categorias** | `GET /api/v1/categories`<br>`POST /api/v1/categories`<br>`DELETE /api/v1/categories/{id}` | Lista, cria (nome + cor, sem duplicatas ignorando maiúsculas) e exclui categorias de lembretes. Projetos e tarefas de projeto não usam categorias; excluir uma categoria desvincula somente os lembretes correspondentes. |
+| **Integrações** | `GET /api/v1/integrations`<br>`PUT /api/v1/integrations/ai/{provider}`<br>`POST /api/v1/integrations/ai/active`<br>`POST /api/v1/integrations/ai/{provider}/delete`<br>`POST /api/v1/integrations/ai/test`<br>`PUT /api/v1/integrations/telegram`<br>`POST /api/v1/integrations/telegram/delete`<br>`POST /api/v1/integrations/telegram/test` | Gerencia credenciais criptografadas (`AES-256-GCM`) de ChatGPT, Claude, Gemini, provedor personalizado e Bot do Telegram com confirmação de senha e testes de conexão executados exclusivamente no backend. |
 
 ---
 

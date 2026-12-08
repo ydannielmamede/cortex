@@ -18,6 +18,12 @@ from backend.app.schemas.capture import (
     TimeBlockPreview,
 )
 from backend.app.schemas.time_blocks import MIN_BLOCK_DURATION_MINUTES, MINUTES_PER_DAY
+from backend.app.services.ai_providers import (
+    AIProviderError,
+    ResolvedAIConfig,
+    UnreadableProviderResponseError,
+    call_ai_provider,
+)
 from backend.app.services.capture_dates import (
     format_minutes_to_hhmm,
     parse_time_to_minutes,
@@ -806,8 +812,21 @@ async def capture_tasks(
     categories: list[str],
     projects: list[dict] | None = None,
     existing_tasks: list[dict] | None = None,
+    ai_config: ResolvedAIConfig | None = None,
 ) -> AIResponse:
-    if not settings.ai_base_url or not settings.ai_api_key:
+    active_config = ai_config
+    if active_config is None:
+        if not settings.ai_base_url or not settings.ai_api_key:
+            raise AICaptureError("A captura por IA não está configurada no backend.")
+        active_config = ResolvedAIConfig(
+            provider="custom",
+            base_url=settings.ai_base_url,
+            api_key=settings.ai_api_key,
+            model=settings.ai_model,
+            timeout_seconds=float(settings.ai_timeout_seconds),
+            source="env",
+        )
+    elif not active_config.api_key or not active_config.model:
         raise AICaptureError("A captura por IA não está configurada no backend.")
 
     now = datetime.now(ZoneInfo(settings.tz))
@@ -1056,41 +1075,27 @@ async def capture_tasks(
         "Subtasks deve ser uma lista curta de objetos {\"title\",\"completed\"}."
     )
 
-    headers = {"Authorization": "Bearer " + settings.ai_api_key}
-    payload = {
-        "model": settings.ai_model,
-        "messages": [{"role": "user", "content": prompt + "\nTexto: " + text}],
-        "temperature": 0.1,
-        "max_tokens": 4000,
-        "reasoning_effort": "low",
-        "response_format": {"type": "json_object"},
-        "stream": False,
-    }
-
     response: AIResponse | None = None
     for attempt in range(2):
         try:
-            async with httpx.AsyncClient(timeout=settings.ai_timeout_seconds) as client:
-                result = await client.post(settings.ai_base_url.rstrip("/") + "/chat/completions", headers=headers, json=payload)
-            if result.status_code >= 400:
-                raise AICaptureError("O provedor de IA respondeu com erro HTTP " + str(result.status_code) + ".")
-            try:
-                body = result.json()
-                choice = body.get("choices", [{}])[0]
-                content = choice.get("message", {}).get("content", "")
-            except (json.JSONDecodeError, AttributeError, IndexError, TypeError) as error:
-                raise UnreadableAIResponseError("A resposta do provedor não contém JSON legível.") from error
-            if not isinstance(content, str) or not content.strip():
-                raise UnreadableAIResponseError("A IA não devolveu conteúdo JSON.")
-            if choice.get("finish_reason") == "length":
+            content, finish_reason = await call_ai_provider(
+                active_config,
+                prompt,
+                text,
+                client_factory=httpx.AsyncClient,
+            )
+            if finish_reason == "length":
                 raise UnreadableAIResponseError("A resposta da IA foi cortada pelo limite de saída.")
             response = validate_ai_response(content)
             break
+        except UnreadableProviderResponseError as error:
+            if attempt == 1:
+                raise UnreadableAIResponseError(str(error)) from error
         except UnreadableAIResponseError:
             if attempt == 1:
                 raise
-        except httpx.HTTPError as error:
-            raise AICaptureError("Falha de comunicação com o provedor de IA.") from error
+        except AIProviderError as error:
+            raise AICaptureError(str(error)) from error
 
     if response is None:
         raise AICaptureError("Não foi possível interpretar a captura.")

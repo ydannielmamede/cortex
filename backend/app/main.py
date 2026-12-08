@@ -10,6 +10,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from backend.app.api.v1.auth import router as auth_router
 from backend.app.api.v1.capture import router as capture_router
 from backend.app.api.v1.categories import router as categories_router
+from backend.app.api.v1.integrations import router as integrations_router
 from backend.app.api.v1.projects import router as projects_router
 from backend.app.api.v1.recurrence import router as recurrence_router
 from backend.app.api.v1.tasks import router as tasks_router
@@ -18,7 +19,7 @@ from backend.app.core.config import settings
 from backend.app.core.security import derive_session_secret
 from backend.app.db.session import SessionLocal
 from backend.app.services.task_scheduling import local_now, reschedule_overdue_high_priority_tasks
-from backend.app.services.telegram_bot import build_telegram_bot_from_settings
+from backend.app.services.telegram_bot import TelegramBotManager, build_telegram_bot_from_settings
 
 logger = logging.getLogger(__name__)
 
@@ -52,31 +53,22 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(60)
 
     maintenance_task = asyncio.create_task(maintain_tasks())
-    telegram_runtime = build_telegram_bot_from_settings(settings)
-    telegram_task: asyncio.Task | None = None
-    if telegram_runtime is not None:
-        telegram_client, telegram_bot = telegram_runtime
-        telegram_task = asyncio.create_task(telegram_bot.run_forever())
-    else:
-        telegram_client = None
+    telegram_manager = TelegramBotManager(
+        session_factory=SessionLocal,
+        runtime_builder=lambda cfg: build_telegram_bot_from_settings(cfg),
+    )
+    app.state.telegram_manager = telegram_manager
+    await telegram_manager.reload(settings)
 
     try:
         yield
     finally:
         maintenance_task.cancel()
-        if telegram_task is not None:
-            telegram_task.cancel()
         try:
             await maintenance_task
         except asyncio.CancelledError:
             pass
-        if telegram_task is not None:
-            try:
-                await telegram_task
-            except asyncio.CancelledError:
-                pass
-        if telegram_client is not None:
-            await telegram_client.close()
+        await telegram_manager.stop()
 
 
 app = FastAPI(title="Cortex", lifespan=lifespan)
@@ -94,6 +86,7 @@ app.include_router(capture_router, prefix="/api/v1")
 app.include_router(recurrence_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
 app.include_router(time_blocks_router, prefix="/api/v1")
+app.include_router(integrations_router, prefix="/api/v1")
 
 FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 

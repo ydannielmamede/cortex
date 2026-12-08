@@ -5,9 +5,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.models.models import Category, ProjectDirectory, Task, TaskStatus
 from backend.app.schemas.capture import AIResponse, CapturePreviewOut
-from backend.app.services.ai_capture import capture_tasks, reconcile_time_blocks
+from backend.app.services.ai_capture import AICaptureError, capture_tasks, reconcile_time_blocks
 from backend.app.services.category_matcher import match_category
+from backend.app.services.integrations import resolve_active_ai_config
 from backend.app.services.project_matcher import pick_category_color, reconcile_project_hierarchy
+from backend.app.services.secret_vault import SecretVaultError
 from backend.app.services.task_scheduling import local_now
 
 
@@ -83,17 +85,19 @@ async def generate_capture_preview(
     existing_names, project_context, existing_tasks_context = _build_capture_context(db)
 
     capture_params = inspect.signature(capture_fn).parameters
-    if "existing_tasks" in capture_params or any(
+    accepts_kwargs = any(
         param.kind == inspect.Parameter.VAR_KEYWORD for param in capture_params.values()
-    ):
-        response = await capture_fn(
-            text,
-            existing_names,
-            project_context,
-            existing_tasks=existing_tasks_context,
-        )
-    else:
-        response = await capture_fn(text, existing_names, project_context)
+    )
+    extra_kwargs: dict = {}
+    if "existing_tasks" in capture_params or accepts_kwargs:
+        extra_kwargs["existing_tasks"] = existing_tasks_context
+    if "ai_config" in capture_params or accepts_kwargs:
+        try:
+            extra_kwargs["ai_config"] = resolve_active_ai_config(db)
+        except SecretVaultError as error:
+            raise AICaptureError(str(error)) from error
+
+    response = await capture_fn(text, existing_names, project_context, **extra_kwargs)
 
     now_local = local_now().replace(hour=0, minute=0, second=0, microsecond=0)
     response = reconcile_project_hierarchy(

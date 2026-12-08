@@ -1,10 +1,15 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
 import { SpinnerIcon } from '../../components/ui/SpinnerIcon.jsx'
 import { getStaggerStyle, usePresence } from '../../motion.js'
-import { CapturePreviewRow } from './CapturePreviewRow.jsx'
+import {
+  CapturePreviewRow,
+  InlineDirectoryEditor,
+  InlineTaskEditor,
+  InlineTimeBlockEditor,
+} from './CapturePreviewRow.jsx'
 import {
   buildTaskPreviewDetails,
   computeFirstNewCategoryIds,
@@ -13,6 +18,9 @@ import {
 
 export function Capture({ categories, projects, capture, inputRef, onPreviewVisibilityChange }) {
   const { openNewTask } = useTaskEditor()
+  const [expandedKey, setExpandedKey] = useState(null)
+  const expandedRowRef = useRef(null)
+  const expandedTriggerRef = useRef(null)
   const {
     text,
     setText,
@@ -30,7 +38,9 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
     confirm,
     updatePreview,
     removePreviewTask,
+    updateDirectoryPreview,
     removeDirectoryPreview,
+    updateTimeBlockPreview,
     removeTimeBlockPreview,
     discardPreview,
     registerOpenNewTask,
@@ -40,6 +50,38 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
     registerOpenNewTask(openNewTask)
     return () => registerOpenNewTask(null)
   }, [openNewTask, registerOpenNewTask])
+
+  const collapseExpandedRow = useCallback((restoreFocus = false) => {
+    const trigger = expandedTriggerRef.current
+    setExpandedKey(null)
+    if (restoreFocus && trigger?.isConnected) {
+      requestAnimationFrame(() => trigger.focus())
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!expandedKey) return undefined
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        collapseExpandedRow(true)
+      }
+    }
+
+    function handlePointerDown(event) {
+      if (expandedRowRef.current?.contains(event.target)) return
+      if (event.target instanceof Element && event.target.closest('.capture-preview-edit')) return
+      setExpandedKey(null)
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    document.addEventListener('pointerdown', handlePointerDown)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('pointerdown', handlePointerDown)
+    }
+  }, [collapseExpandedRow, expandedKey])
 
   const previewIsStale = (preview.length > 0 || directoryPreview.length > 0 || timeBlockPreview.length > 0)
     && previewSource !== null
@@ -54,12 +96,8 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
     return () => onPreviewVisibilityChange?.(false)
   }, [onPreviewVisibilityChange, saveBarMounted])
 
-  function openPreviewTask(item) {
-    openNewTask({}, {
-      draft: item.draft,
-      saveBehavior: 'return',
-      onReturn: (draft) => updatePreview(item.id, draft),
-    })
+  function toggleRow(key) {
+    setExpandedKey((current) => (current === key ? null : key))
   }
 
   return <section className={`capture${hasContent ? ' has-content' : ''}`}>
@@ -102,6 +140,8 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
         return <>
           {preview.map((item, index) => {
             const { draft } = item
+            const rowKey = `task:${item.id}`
+            const isExpanded = expandedKey === rowKey
             const kind = draft.isProject ? 'project' : draft.isReminder ? 'reminder' : 'task'
             const details = buildTaskPreviewDetails(draft, {
               projects,
@@ -115,29 +155,63 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
               details={details}
               warning={draft.invalidDateWarning}
               error={item.error}
+              expanded={isExpanded}
               disabled={saving}
               style={getStaggerStyle(index)}
-              onToggle={() => openPreviewTask(item)}
-              onRemove={() => removePreviewTask(item.id)}
+              rowRef={isExpanded ? expandedRowRef : undefined}
+              triggerRef={isExpanded ? expandedTriggerRef : undefined}
+              onToggle={() => toggleRow(rowKey)}
+              onRemove={() => {
+                if (isExpanded) setExpandedKey(null)
+                removePreviewTask(item.id)
+              }}
               removeLabel={`Remover ${draft.title || 'sugestão'}`}
-            />
+            >
+              <InlineTaskEditor
+                draft={draft}
+                categories={categories}
+                projects={projects}
+                disabled={saving}
+                onChange={(nextDraft) => updatePreview(item.id, nextDraft)}
+                onClose={() => collapseExpandedRow(true)}
+              />
+            </CapturePreviewRow>
           })}
-          {directoryPreview.map((directory, index) => <CapturePreviewRow
-            key={`directory-${index}`}
-            kind="directory"
-            title={directory.name}
-            details={[
-              ...(directory.project_name ? [{ text: directory.project_name, tone: 'muted' }] : []),
-              { text: '+ novo tópico', tone: 'accent' },
-            ]}
-            error={directory.error}
-            disabled={saving}
-            style={getStaggerStyle(preview.length + index)}
-            onToggle={() => {}}
-            onRemove={() => removeDirectoryPreview(index)}
-            removeLabel={`Remover sugestão de tópico ${directory.name}`}
-          />)}
+          {directoryPreview.map((directory, index) => {
+            const rowKey = `dir:${index}`
+            const isExpanded = expandedKey === rowKey
+            return <CapturePreviewRow
+              key={`directory-${index}`}
+              kind="directory"
+              title={directory.name}
+              details={[
+                ...(directory.project_name ? [{ text: directory.project_name, tone: 'muted' }] : []),
+                { text: '+ novo tópico', tone: 'accent' },
+              ]}
+              error={directory.error}
+              expanded={isExpanded}
+              disabled={saving}
+              style={getStaggerStyle(preview.length + index)}
+              rowRef={isExpanded ? expandedRowRef : undefined}
+              triggerRef={isExpanded ? expandedTriggerRef : undefined}
+              onToggle={() => toggleRow(rowKey)}
+              onRemove={() => {
+                if (isExpanded) setExpandedKey(null)
+                removeDirectoryPreview(index)
+              }}
+              removeLabel={`Remover sugestão de tópico ${directory.name}`}
+            >
+              <InlineDirectoryEditor
+                directory={directory}
+                disabled={saving}
+                onChange={(patch) => updateDirectoryPreview(index, patch)}
+                onClose={() => collapseExpandedRow(true)}
+              />
+            </CapturePreviewRow>
+          })}
           {timeBlockPreview.map((block, index) => {
+            const rowKey = `block:${block.id}`
+            const isExpanded = expandedKey === rowKey
             const displayTitle = block.title || block.task_title || 'Bloco de tempo'
             const detailText = formatTimeBlockDetail(block.block_date, block.start_time, block.end_time)
             const details = []
@@ -154,12 +228,25 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
               details={details}
               warning={block.invalid_time ? `Horário inválido (${block.invalid_time}); ajuste antes de salvar.` : ''}
               error={block.error}
+              expanded={isExpanded}
               disabled={saving}
               style={getStaggerStyle(preview.length + directoryPreview.length + index)}
-              onToggle={() => {}}
-              onRemove={() => removeTimeBlockPreview(block.id)}
+              rowRef={isExpanded ? expandedRowRef : undefined}
+              triggerRef={isExpanded ? expandedTriggerRef : undefined}
+              onToggle={() => toggleRow(rowKey)}
+              onRemove={() => {
+                if (isExpanded) setExpandedKey(null)
+                removeTimeBlockPreview(block.id)
+              }}
               removeLabel={`Remover bloco ${displayTitle}`}
-            />
+            >
+              <InlineTimeBlockEditor
+                block={block}
+                disabled={saving}
+                onChange={(patch) => updateTimeBlockPreview(block.id, patch)}
+                onClose={() => collapseExpandedRow(true)}
+              />
+            </CapturePreviewRow>
           })}
         </>
       })()}

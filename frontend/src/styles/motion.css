@@ -152,7 +152,8 @@
   .home-today-toast.is-exiting {
     animation: cortex-fade-out var(--duracao-rapida) var(--easing-saida) forwards !important;
   }
-  .accordion-collapse { transition: opacity var(--duracao-rapida) var(--easing-padrao); }
+  .accordion-collapse,
+  .capture-preview-expand { transition: opacity var(--duracao-rapida) var(--easing-padrao); }
   .column.over .column-empty-drop-hint { transform: none !important; }
   button:hover:not(:disabled),
   button:active:not(:disabled),

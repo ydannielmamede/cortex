@@ -141,12 +141,21 @@
   .board-scope-segments button { min-height: 38px; padding: 5px; font-size: 12px; line-height: 1.15; white-space: normal; }
 
   /* Captura mobile */
-  .capture-preview-directory { grid-template-columns: minmax(0, 1fr) max-content; gap: 6px 8px; }
-  .capture-preview-directory input { width: 100%; height: 40px; }
-  .capture-preview-directory > input:first-of-type { grid-column: 1; }
-  .capture-preview-directory > span[aria-hidden="true"] { display: none; }
-  .capture-preview-directory > input:nth-of-type(2) { grid-column: 1; grid-row: 2; }
-  .capture-preview-directory > .capture-preview-remove { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .capture .capture-preview-edit {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 4px 8px 10px;
+  }
+  .capture-preview-title-group { width: 100%; }
+  .capture-preview-details {
+    padding-left: 25px;
+    font-size: 12px;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 
   /* Projetos mobile */
   .project-detail-card { padding: 14px; }

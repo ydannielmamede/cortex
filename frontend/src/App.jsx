@@ -406,7 +406,7 @@ export default function App() {
             pageWillChange={pageWillChange}
           />
           : page === 'capture'
-            ? <main key="capture" className="home-view page-container page-enter" style={pageWillChange}>
+            ? <main key="capture" className={`home-view page-container page-enter${captureSaveBarVisible ? ' has-capture-save-bar' : ''}`} style={pageWillChange}>
               <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
               <Capture categories={categories} projects={projectContexts} capture={captureController} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} />
               <HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} onCreateProject={() => navigateTo('/projetos')} />

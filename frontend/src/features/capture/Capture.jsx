@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Sparkles } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
@@ -14,6 +15,7 @@ import {
   buildTaskPreviewDetails,
   CAPTURE_CHAR_LIMIT,
   computeFirstNewCategoryIds,
+  formatSaveBarSummary,
   formatTimeBlockDetail,
   shouldShowCharCounter,
 } from './capturePreviewHelpers.js'
@@ -172,7 +174,11 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
     {savedMessage && <p className="capture-success" role="status" aria-live="polite">{savedMessage}</p>}
     {hasPreview && <div className="capture-preview">
       <div className="capture-preview-heading">
-        <h2>Prévia — nada foi salvo</h2>
+        <h2 className="capture-section-label">
+          <span>Prévia</span>
+          <span className="capture-preview-subtitle" aria-hidden="true"> · </span>
+          <span className="capture-preview-subtitle">nada foi salvo ainda</span>
+        </h2>
         {previewIsStale && <span className="capture-preview-stale" role="status">Prévia desatualizada</span>}
         {previewIsStale && <button type="button" className="capture-reorganize-button" onClick={() => void organize()} disabled={loading || saving}>
           {loading ? 'Reorganizando...' : 'Reorganizar'}
@@ -294,25 +300,42 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
         </>
       })()}
     </div>}
-    {saveBarMounted && (() => {
-      const projectCount = preview.filter(({ draft }) => draft.isProject).length
-      const reminderCount = preview.filter(({ draft }) => !draft.isProject && draft.isReminder).length
-      const taskCount = preview.length - projectCount - reminderCount
-      const sectionCount = directoryPreview.length
-      const blockCount = timeBlockPreview.length
-      const parts = []
-      if (reminderCount) parts.push(`${reminderCount} ${reminderCount === 1 ? 'lembrete' : 'lembretes'}`)
-      if (projectCount) parts.push(`${projectCount} ${projectCount === 1 ? 'projeto' : 'projetos'}`)
-      if (taskCount) parts.push(`${taskCount} ${taskCount === 1 ? 'tarefa' : 'tarefas'}`)
-      if (sectionCount) parts.push(`${sectionCount} ${sectionCount === 1 ? 'tópico' : 'tópicos'}`)
-      if (blockCount) parts.push(`${blockCount} ${blockCount === 1 ? 'bloco' : 'blocos'}`)
-      const saveLabel = parts.length ? `Salvar ${parts.join(', ').replace(/, ([^,]*)$/, ' e $1')}` : 'Salvar sugestões'
-      return <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
-        <button type="button" className="capture-discard-button" onClick={discardPreview} disabled={saving}>Descartar tudo</button>
-        <button type="button" className="capture-save-button" onClick={() => void confirm()} disabled={saving || !hasPreview}>
-          {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : saveLabel}
-        </button>
-      </div>
+    {saveBarMounted && typeof document !== 'undefined' && (() => {
+      const { buttonLabel, summaryText } = formatSaveBarSummary({
+        preview,
+        directoryPreview,
+        timeBlockPreview,
+      })
+      return createPortal(
+        <div className={`capture-save-bar is-${saveBarPhase}`} style={saveBarWillChange}>
+          <div className="capture-save-bar-inner">
+            <div className="capture-save-bar-actions">
+              <button
+                type="button"
+                className="capture-discard-button"
+                onClick={() => {
+                  setExpandedKey(null)
+                  discardPreview()
+                }}
+                disabled={saving}
+              >
+                Descartar
+              </button>
+              <button
+                type="button"
+                className="capture-save-button"
+                onClick={() => void confirm()}
+                title={summaryText || buttonLabel}
+                disabled={saving || !hasPreview}
+              >
+                {saving ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : buttonLabel}
+              </button>
+            </div>
+            {summaryText && <p className="capture-save-bar-summary">{summaryText}</p>}
+          </div>
+        </div>,
+        document.body,
+      )
     })()}
   </section>
 }

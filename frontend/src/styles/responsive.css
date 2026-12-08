@@ -216,13 +216,13 @@
   .app-header-content { padding-right: 16px; padding-left: 16px; }
   .capture-meta { align-items: center; }
   .capture-meta button { width: auto; }
-  .capture-save-bar { justify-content: space-between; padding-right: 16px; padding-left: 16px; }
+  .capture-save-bar { padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); }
   .capture-save-bar button { width: auto; }
   .home-project-card { flex-basis: 84%; }
   .home-project-carousel-wrap::before,
   .home-project-carousel-wrap::after { width: 16px; }
   .home-today-toast { right: 12px; bottom: 12px; left: 12px; max-width: none; justify-content: space-between; }
-  .home-today-toast.above-capture-bar { bottom: 82px; }
+  .home-today-toast.above-capture-bar { bottom: calc(104px + env(safe-area-inset-bottom)); }
   .project-directory { padding: 9px; }
   .task-modal { max-height: calc(100dvh - 12px); padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }
   .task-editor-panel { padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); }

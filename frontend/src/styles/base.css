@@ -275,7 +275,7 @@ main, .capture { max-width: 1500px; margin: 24px auto; padding: 0 16px; }
   box-shadow: var(--shadow-lg);
   transition: bottom var(--duracao-media) var(--easing-padrao);
 }
-.home-today-toast.above-capture-bar { bottom: 84px; }
+.home-today-toast.above-capture-bar { bottom: calc(108px + env(safe-area-inset-bottom)); }
 .home-today-toast button {
   flex: 0 0 auto;
   padding: 5px 8px;

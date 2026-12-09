@@ -28,6 +28,7 @@ import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { TaskCard } from '../board/TaskCard.jsx'
+import { ConsistencyHeatmap } from './ConsistencyHeatmap.jsx'
 import {
   formatCountdown,
   formatCycleCount,
@@ -742,7 +743,27 @@ export function SummaryView({
                   </ul>}
               </div>
             </div>}
+
+            {summary?.calibration && summary.calibration.sample_size > 0 && <div className={`summary-calibration-card is-${summary.calibration.status}`}>
+              <div className="summary-calibration-head">
+                <strong>Precisão das estimativas</strong>
+                {summary.calibration.ratio != null && <span className="summary-calibration-pill">
+                  {summary.calibration.ratio.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}×
+                </span>}
+              </div>
+              <p className="summary-calibration-text">
+                {summary.calibration.status === 'insufficient_data'
+                  ? `Falta pouco: você já comparou 1 tarefa (${formatFocusedMinutes(summary.calibration.total_actual_minutes)} reais vs. ${formatFocusedMinutes(summary.calibration.total_estimated_minutes)} estimados). Foque em mais 1 tarefa com estimativa para calibrar seu fator.`
+                  : summary.calibration.status === 'underestimating'
+                    ? `Com base em ${summary.calibration.sample_size} tarefas, você costuma levar ~${summary.calibration.ratio.toLocaleString('pt-BR')}× o tempo estimado (${formatFocusedMinutes(summary.calibration.total_actual_minutes)} reais vs. ${formatFocusedMinutes(summary.calibration.total_estimated_minutes)} estimados).`
+                    : summary.calibration.status === 'overestimating'
+                      ? `Com base em ${summary.calibration.sample_size} tarefas, você conclui mais rápido que o previsto (~${summary.calibration.ratio.toLocaleString('pt-BR')}× do estimado).`
+                      : `Suas estimativas estão bem calibradas (~${summary.calibration.ratio.toLocaleString('pt-BR')}× em ${summary.calibration.sample_size} tarefas).`}
+              </p>
+            </div>}
           </section>
+
+          <ConsistencyHeatmap heatmap={summary?.heatmap} />
 
           {/* 5. Projetos que precisam de atenção (máx. 3) */}
           {attentionProjects.length > 0 && <section className="summary-panel" aria-labelledby="summary-projects-heading">

@@ -288,3 +288,14 @@ class TelegramNotificationLog(Base):
     dedup_key: Mapped[str] = mapped_column(String(160), unique=True, nullable=False, index=True)
     kind: Mapped[str] = mapped_column(String(32), nullable=False)
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False, index=True)
+
+
+class ProjectTemplate(Base):
+    __tablename__ = "project_templates"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    project_color: Mapped[str] = mapped_column(String(7), default="#6366f1", nullable=False)
+    structure_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)

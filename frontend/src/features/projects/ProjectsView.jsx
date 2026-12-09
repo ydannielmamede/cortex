@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, ChevronLeft, Plus, Rocket, Search } from 'lucide-react'
+import { Check, ChevronLeft, CopyPlus, Plus, Rocket, Search } from 'lucide-react'
 import { Dialog } from '../../components/ui/Dialog.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
 import { SpinnerIcon } from '../../components/ui/SpinnerIcon.jsx'
@@ -9,9 +9,11 @@ import { getProjectTasks, sortProjectSummaries } from '../../utils/projects.js'
 import { ProjectCardPreview, ProjectColorPicker } from './ProjectColorPicker.jsx'
 import { ProjectDetail } from './ProjectDetail.jsx'
 import { ProjectSummaryCard } from './ProjectSummaryCard.jsx'
+import { ProjectTemplateDialog } from './ProjectTemplateDialog.jsx'
 
 export function ProjectsView({ projects, onTasksChanged, onOpenProject, showArchived, onShowArchivedChange }) {
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [templatesOpen, setTemplatesOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [projectColor, setProjectColor] = useState('#6366f1')
@@ -95,10 +97,15 @@ export function ProjectsView({ projects, onTasksChanged, onOpenProject, showArch
         <button type="button" className={!showArchived ? 'active' : ''} aria-pressed={!showArchived} onClick={() => onShowArchivedChange(false)}>Ativos <span>{activeProjectCount}</span></button>
         <button type="button" className={showArchived ? 'active' : ''} aria-pressed={showArchived} onClick={() => onShowArchivedChange(true)}>Arquivados <span>{archivedProjectCount}</span></button>
       </div>
-      {showProjectFilters && <label className="project-search">
-        <Search className="ui-icon" aria-hidden="true" />
-        <input type="search" aria-label="Buscar projetos por nome ou descrição" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Buscar projetos" />
-      </label>}
+      <div className="project-list-toolbar-right">
+        {showProjectFilters && <label className="project-search">
+          <Search className="ui-icon" aria-hidden="true" />
+          <input type="search" aria-label="Buscar projetos por nome ou descrição" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Buscar projetos" />
+        </label>}
+        <button type="button" className="project-action-button secondary" onClick={() => setTemplatesOpen(true)}>
+          <IconText icon={CopyPlus}> Templates</IconText>
+        </button>
+      </div>
     </div>
     {error && <p className="error">{error}</p>}
     {visibleProjects.length === 0
@@ -121,6 +128,14 @@ export function ProjectsView({ projects, onTasksChanged, onOpenProject, showArch
         </div>
       </form>
     </Dialog>
+    <ProjectTemplateDialog
+      open={templatesOpen}
+      onClose={() => setTemplatesOpen(false)}
+      onProjectCreated={async (created) => {
+        await onTasksChanged()
+        if (created?.id) onOpenProject?.(created.id)
+      }}
+    />
   </main>
 }
 

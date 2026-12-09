@@ -6,6 +6,7 @@ import {
   House,
   LayoutDashboard,
   Menu,
+  Search,
   X,
 } from 'lucide-react'
 import { applyTaskUpdateInOrder } from './boardDropActions.js'
@@ -17,6 +18,7 @@ import { BoardView } from './features/board/BoardView.jsx'
 import { CalendarView } from './features/calendar/CalendarView.jsx'
 import { Capture } from './features/capture/Capture.jsx'
 import { useCaptureController } from './features/capture/useCaptureController.js'
+import { CommandPalette } from './features/command/CommandPalette.jsx'
 import { HomeProjectCarousel } from './features/home/HomeProjectCarousel.jsx'
 import { HomeToday } from './features/home/HomeToday.jsx'
 import { PomodoroDialog } from './features/pomodoro/PomodoroDialog.jsx'
@@ -58,6 +60,7 @@ export default function App() {
   const [boardViewMode, setBoardViewMode] = useState('kanban')
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const [captureSaveBarVisible, setCaptureSaveBarVisible] = useState(false)
   const headerRef = useRef(null)
   const mobileMenuTriggerRef = useRef(null)
@@ -117,23 +120,26 @@ export default function App() {
     return () => window.removeEventListener('popstate', syncRouteWithHistory)
   }, [])
 
+  const focusCaptureInput = useCallback(() => {
+    captureFocusPendingRef.current = true
+    navigateTo('/')
+    if (page === 'capture') {
+      requestAnimationFrame(() => {
+        captureInputRef.current?.focus()
+        captureFocusPendingRef.current = false
+      })
+    }
+  }, [navigateTo, page])
+
   useEffect(() => {
     function handleGlobalShortcut(event) {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'k') return
-      if (document.querySelector('[role="dialog"]')) return
       event.preventDefault()
-      captureFocusPendingRef.current = true
-      navigateTo('/')
-      if (page === 'capture') {
-        requestAnimationFrame(() => {
-          captureInputRef.current?.focus()
-          captureFocusPendingRef.current = false
-        })
-      }
+      setCommandPaletteOpen((open) => !open)
     }
     window.addEventListener('keydown', handleGlobalShortcut)
     return () => window.removeEventListener('keydown', handleGlobalShortcut)
-  }, [navigateTo, page])
+  }, [])
 
   const load = useCallback(async () => {
     try {
@@ -331,6 +337,17 @@ export default function App() {
               <span className="mobile-current-page" aria-hidden="true">{currentPageLabel}</span>
             </div>
             <div className="app-header-actions">
+              <button
+                type="button"
+                className="cmd-header-trigger"
+                aria-label="Busca rápida e comandos (Ctrl+K)"
+                title="Busca rápida e comandos (Ctrl+K)"
+                onClick={() => setCommandPaletteOpen(true)}
+              >
+                <Search className="ui-icon" aria-hidden="true" />
+                <span className="cmd-header-trigger-label">Buscar</span>
+                <kbd className="cmd-header-trigger-kbd">Ctrl K</kbd>
+              </button>
               <PomodoroHeaderButton />
               <button
                 ref={mobileMenuTriggerRef}
@@ -457,6 +474,21 @@ export default function App() {
         </button>}
       </div>}
         <PomodoroDialog />
+        <CommandPalette
+          open={commandPaletteOpen}
+          onClose={() => setCommandPaletteOpen(false)}
+          tasks={tasks}
+          projects={projectContexts}
+          onNavigate={navigateTo}
+          onFocusCapture={focusCaptureInput}
+          onOpenBoardKanban={() => {
+            setBoardViewMode('kanban')
+            navigateTo('/quadro')
+          }}
+          onOpenMatrix={openEisenhowerMatrix}
+          onOpenTimeBlocks={openTimeBlockingDay}
+          onOpenProject={openProject}
+        />
       </div>
     </TaskEditorProvider>
   </PomodoroProvider>

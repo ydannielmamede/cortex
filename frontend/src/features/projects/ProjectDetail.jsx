@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Archive, ArchiveRestore, Check, ChevronRight, Folder, FolderPlus, FolderTree, MoreHorizontal, Pin, Settings, Timer, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, ChevronRight, CopyPlus, Folder, FolderPlus, FolderTree, MoreHorizontal, Pin, Settings, Timer, Trash2 } from 'lucide-react'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx'
 import { Dialog } from '../../components/ui/Dialog.jsx'
 import { IconText } from '../../components/ui/IconText.jsx'
@@ -23,6 +23,10 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
   ))
   const [directoryDialogOpen, setDirectoryDialogOpen] = useState(false)
   const [projectDialogOpen, setProjectDialogOpen] = useState(false)
+  const [templateDialogOpen, setTemplateDialogOpen] = useState(false)
+  const [templateName, setTemplateName] = useState('')
+  const [savingTemplate, setSavingTemplate] = useState(false)
+  const [templateSavedMsg, setTemplateSavedMsg] = useState('')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [projectMenuOpen, setProjectMenuOpen] = useState(false)
   const closeProjectMenu = useCallback(() => setProjectMenuOpen(false), [])
@@ -93,6 +97,33 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
     }
   }
 
+  async function saveAsTemplate(event) {
+    event.preventDefault()
+    if (savingTemplate) return
+    const cleanName = templateName.trim()
+    if (!cleanName) {
+      setError('Informe um nome para o template.')
+      return
+    }
+    setError('')
+    setSavingTemplate(true)
+    try {
+      await api('/api/v1/projects/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: cleanName,
+          source_project_id: project.id,
+        }),
+      })
+      setTemplateDialogOpen(false)
+      setTemplateSavedMsg(`Template "${cleanName}" salvo com sucesso.`)
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setSavingTemplate(false)
+    }
+  }
+
   async function createDirectory(event) {
     event.preventDefault()
     if (creatingDirectory) return
@@ -139,6 +170,7 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
         </button>
         {menuMounted && <div className={`project-menu-popover is-${menuPhase}`} style={menuWillChange} role="menu" aria-label={`Ações do projeto ${project.title}`}>
           <button type="button" role="menuitem" onClick={() => { setProjectTitle(project.title); setProjectDescription(project.description || ''); setProjectColor(project.project_color || '#6366f1'); setError(''); setProjectDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={Settings}> Editar projeto</IconText></button>
+          {taskCount > 0 && <button type="button" role="menuitem" onClick={() => { setTemplateName(project.title); setError(''); setTemplateSavedMsg(''); setTemplateDialogOpen(true); setProjectMenuOpen(false) }}><IconText icon={CopyPlus}> Salvar como template</IconText></button>}
           <button type="button" role="menuitem" onClick={updateProjectArchive}><IconText icon={project.is_archived ? ArchiveRestore : Archive}>{project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText></button>
           <button type="button" role="menuitem" className="danger" disabled={deletingProject} onClick={() => { setProjectMenuOpen(false); setDeleteDialogOpen(true) }}><IconText icon={Trash2}> Excluir</IconText></button>
         </div>}
@@ -213,6 +245,7 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
       <div className="project-section-heading"><h3><IconText icon={Pin}> Sem tópico</IconText></h3></div>
       {project.tasks.length ? <ProjectTaskList tasks={project.tasks} onError={setError} /> : <p className="project-directory-empty">Ainda não há tarefas fora de tópicos.</p>}
     </div>
+    {templateSavedMsg && <p className="project-template-saved-msg" role="status">{templateSavedMsg}</p>}
     {error && <p className="error">{error}</p>}
     <Dialog open={directoryDialogOpen} title="Novo tópico" onClose={() => { if (!creatingDirectory) setDirectoryDialogOpen(false) }}>
       <form className="project-dialog-form" onSubmit={createDirectory}>
@@ -235,6 +268,18 @@ export function ProjectDetail({ project, onRefresh, onProjectDeleted }) {
         <div className="project-dialog-footer">
           <button type="submit" disabled={savingProject} aria-busy={savingProject}>
             {savingProject ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando...</> : <IconText icon={Check}> Salvar alterações</IconText>}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+    <Dialog open={templateDialogOpen} title="Salvar projeto como template" onClose={() => { if (!savingTemplate) setTemplateDialogOpen(false) }}>
+      <form className="project-dialog-form" onSubmit={saveAsTemplate}>
+        <p className="project-directory-empty">Os tópicos, tarefas, estimativas e checklists deste projeto serão salvos como um modelo reutilizável (sem datas nem status concluído).</p>
+        <label>Nome do template<input required maxLength={120} autoFocus disabled={savingTemplate} value={templateName} onChange={(event) => setTemplateName(event.target.value)} placeholder="Ex.: Meu fluxo padrão" /></label>
+        {error && <p key={error} className="error" role="alert">{error}</p>}
+        <div className="project-dialog-footer">
+          <button type="submit" disabled={savingTemplate} aria-busy={savingTemplate}>
+            {savingTemplate ? <><SpinnerIcon tone="icon-tone-violet" /> Salvando template...</> : <IconText icon={Check}> Salvar template</IconText>}
           </button>
         </div>
       </form>

@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { addDays, format } from 'date-fns'
 import { Check, ChevronDown, Pencil, Play, RotateCcw, Timer, Trash2 } from 'lucide-react'
 import { getPriorityForQuadrant } from '../../features/board/eisenhower.js'
+import { suggestCalibratedMinutes } from '../../features/command/commandPalette.js'
 import { formatCycleCount, formatFocusedMinutes } from '../../features/pomodoro/pomodoro.js'
 import { useOptionalPomodoro } from '../../features/pomodoro/PomodoroProvider.jsx'
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
@@ -106,10 +107,26 @@ export default function TaskEditor({
   const [deleting, setDeleting] = useState(false)
   const [resettingCycles, setResettingCycles] = useState(false)
   const [cyclesCleared, setCyclesCleared] = useState(false)
+  const [calibration, setCalibration] = useState(null)
   const [error, setError] = useState(initialError)
   const [nextSubtaskKey, setNextSubtaskKey] = useState(0)
   const [suggestedFields, setSuggestedFields] = useState(() => getDraftSuggestedFields(draft))
   const completedSubtaskCount = subtasks.filter((subtask) => subtask.completed).length
+
+  useEffect(() => {
+    if (!open || isProjectDraft || saveBehavior !== 'persist' || !api) return undefined
+    let active = true
+    api('/api/v1/tasks/calibration')
+      .then((data) => {
+        if (active && data) setCalibration(data)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [open, isProjectDraft, saveBehavior, api])
+
+  const calibratedSuggestion = calibration?.ratio && calibration.status !== 'accurate' && Number(estimatedMinutes) > 0
+    ? suggestCalibratedMinutes(Number(estimatedMinutes), calibration.ratio)
+    : null
 
   function markFieldEdited(field) {
     if (!field) return
@@ -895,6 +912,21 @@ export default function TaskEditor({
         suggestedField="estimate"
         onEdit={markFieldEdited}
       />}
+      {!isProjectDraft && !isReminder && calibratedSuggestion && <div className="task-editor-calibration-hint" role="note">
+        <span>
+          Pelo seu histórico ({calibration.ratio.toLocaleString('pt-BR')}× em {calibration.sample_size} tarefas), isso costuma levar <strong>~{formatFocusedMinutes(calibratedSuggestion)}</strong>.
+        </span>
+        <button
+          type="button"
+          className="task-editor-calibration-apply"
+          onClick={() => {
+            markFieldEdited('estimate')
+            setEstimatedMinutes(String(calibratedSuggestion))
+          }}
+        >
+          Aplicar
+        </button>
+      </div>}
       {!isCreating && !isProjectDraft && !cyclesCleared && task?.focused_cycles > 0 && <div className="task-editor-focus-summary" role="status">
         <div className="task-editor-focus-summary-text">
           <Timer className="ui-icon" aria-hidden="true" />

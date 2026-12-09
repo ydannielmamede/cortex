@@ -129,9 +129,12 @@ def build_day_summary(db: Session, now: datetime | None = None) -> dict:
         key=lambda item: (-item["count"], item["name"].casefold()),
     )
 
+    from backend.app.services.analytics import build_consistency_heatmap, build_estimate_calibration
     from backend.app.services.pomodoro import build_weekly_focus_summary
 
     focus_summary = build_weekly_focus_summary(db, days=7, now=now)
+    calibration = build_estimate_calibration(db)
+    heatmap = build_consistency_heatmap(db, days=90, now=now)
     focus_by_project_id = {
         item.project_id: item
         for item in focus_summary.by_project
@@ -200,6 +203,8 @@ def build_day_summary(db: Session, now: datetime | None = None) -> dict:
         "by_category": by_category,
         "projects": project_summaries,
         "focus": focus_summary.model_dump(),
+        "calibration": calibration,
+        "heatmap": heatmap,
     }
 
 

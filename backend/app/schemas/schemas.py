@@ -280,6 +280,112 @@ class SummaryWeeklyRhythm(BaseModel):
     best_day: SummaryDayPoint | None = None
 
 
+class EstimateCalibrationExample(BaseModel):
+    task_id: int
+    title: str
+    estimated_minutes: int
+    actual_minutes: int
+    ratio: float
+
+
+class EstimateCalibrationOut(BaseModel):
+    sample_size: int = 0
+    total_estimated_minutes: int = 0
+    total_actual_minutes: int = 0
+    ratio: float | None = None
+    status: str = "insufficient_data"
+    examples: list[EstimateCalibrationExample] = Field(default_factory=list)
+
+
+class ConsistencyHeatmapDay(BaseModel):
+    date: str
+    weekday: int
+    completed_tasks: int = 0
+    focused_minutes: int = 0
+    level: int = 0
+
+
+class ConsistencyHeatmapOut(BaseModel):
+    days: int = 90
+    active_days: int = 0
+    total_completed: int = 0
+    total_focused_minutes: int = 0
+    longest_streak: int = 0
+    points: list[ConsistencyHeatmapDay] = Field(default_factory=list)
+
+
+class ProjectTemplateTaskIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=200)
+    description: str | None = None
+    priority: TaskPriority = TaskPriority.MEDIUM
+    estimated_minutes: int = Field(default=0, ge=0, le=10080)
+    subtasks: list[str] = Field(default_factory=list)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+    @field_validator("subtasks")
+    @classmethod
+    def validate_subtasks(cls, values: list[str]) -> list[str]:
+        return [item.strip()[:200] for item in values if isinstance(item, str) and item.strip()]
+
+
+class ProjectTemplateDirectoryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=100)
+    tasks: list[ProjectTemplateTaskIn] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
+class ProjectTemplateCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str | None = None
+    project_color: str = Field(default="#6366f1", pattern=r"^#[0-9A-Fa-f]{6}$")
+    source_project_id: int | None = None
+    directories: list[ProjectTemplateDirectoryIn] = Field(default_factory=list)
+    tasks: list[ProjectTemplateTaskIn] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _strip_required_text(value)
+
+
+class ProjectTemplateInstantiate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    project_color: str | None = Field(default=None, pattern=r"^#[0-9A-Fa-f]{6}$")
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str | None) -> str | None:
+        return _strip_optional_text(value)
+
+
+class ProjectTemplateOut(BaseModel):
+    id: int
+    name: str
+    description: str | None = None
+    project_color: str
+    directories: list[ProjectTemplateDirectoryIn] = Field(default_factory=list)
+    tasks: list[ProjectTemplateTaskIn] = Field(default_factory=list)
+    total_tasks: int = 0
+    created_at: datetime
+
+
 class DaySummaryOut(BaseModel):
     today: int
     due_today_open: int = 0
@@ -297,3 +403,5 @@ class DaySummaryOut(BaseModel):
     by_category: list[SummaryCategoryCount] = Field(default_factory=list)
     projects: list[SummaryProjectItem] = Field(default_factory=list)
     focus: PomodoroWeeklyFocusSummary = Field(default_factory=PomodoroWeeklyFocusSummary)
+    calibration: EstimateCalibrationOut = Field(default_factory=EstimateCalibrationOut)
+    heatmap: ConsistencyHeatmapOut = Field(default_factory=ConsistencyHeatmapOut)

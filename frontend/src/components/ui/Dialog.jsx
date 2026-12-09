@@ -64,10 +64,21 @@ export function Dialog({
   }, [mounted])
 
   useEffect(() => {
+    if (!open || !mounted) return undefined
+    const focusTarget = () => {
+      const target = initialFocusRef?.current || closeRef.current
+      if (target && typeof target.focus === 'function') {
+        target.focus()
+      }
+    }
+    focusTarget()
+    const rafId = window.requestAnimationFrame(focusTarget)
+    return () => window.cancelAnimationFrame(rafId)
+  }, [initialFocusRef, mounted, open])
+
+  useEffect(() => {
     if (!open) return undefined
     previousFocusRef.current = document.activeElement
-    if (initialFocusRef?.current) initialFocusRef.current.focus()
-    else closeRef.current?.focus()
 
     function handleKeyboardShortcut(event) {
       const backdrops = document.querySelectorAll('.task-modal-backdrop')
@@ -102,10 +113,15 @@ export function Dialog({
       const previous = previousFocusRef.current
       previousFocusRef.current = null
       if (previous?.isConnected && typeof previous.focus === 'function') {
-        requestAnimationFrame(() => previous.focus())
+        requestAnimationFrame(() => {
+          const active = document.activeElement
+          if (!active || active === document.body || panelRef.current?.contains(active)) {
+            previous.focus()
+          }
+        })
       }
     }
-  }, [initialFocusRef, open])
+  }, [open])
 
   const panelKind = isMobileSheet
     ? 'sheet'

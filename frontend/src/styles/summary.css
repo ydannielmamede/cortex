@@ -716,6 +716,121 @@
   height: 13px;
 }
 
+/* Calibração de estimativas */
+.summary-calibration-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 13px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-subtle);
+}
+.summary-calibration-card.is-accurate {
+  border-color: var(--success-border);
+  background: color-mix(in srgb, var(--success-bg) 55%, var(--bg-subtle));
+}
+.summary-calibration-card.is-underestimating {
+  border-color: var(--accent-border);
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-subtle));
+}
+.summary-calibration-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+.summary-calibration-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.summary-calibration-text {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Heatmap de consistência (90 dias) */
+.heatmap-scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.heatmap-grid-wrap {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: max-content;
+}
+.heatmap-weekdays {
+  display: grid;
+  grid-template-rows: 16px repeat(7, 13px);
+  gap: 4px;
+  color: var(--text-subtle);
+  font-size: 10.5px;
+  line-height: 13px;
+}
+.heatmap-month-spacer {
+  display: block;
+  height: 16px;
+}
+.heatmap-weeks {
+  display: flex;
+  gap: 4px;
+}
+.heatmap-week-col {
+  display: grid;
+  grid-template-rows: 16px repeat(7, 13px);
+  gap: 4px;
+}
+.heatmap-month-label {
+  height: 16px;
+  color: var(--text-subtle);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.heatmap-cell {
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  background: var(--bg-muted);
+}
+.heatmap-cell.is-empty-slot {
+  background: transparent;
+}
+.heatmap-cell.level-0 {
+  background: var(--bg-muted);
+  box-shadow: inset 0 0 0 1px var(--border-hairline);
+}
+.heatmap-cell.level-1 {
+  background: color-mix(in srgb, var(--accent) 28%, var(--bg-muted));
+}
+.heatmap-cell.level-2 {
+  background: color-mix(in srgb, var(--accent) 52%, var(--bg-muted));
+}
+.heatmap-cell.level-3 {
+  background: color-mix(in srgb, var(--accent) 76%, var(--bg-muted));
+}
+.heatmap-cell.level-4 {
+  background: var(--accent);
+}
+.heatmap-legend {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  color: var(--text-subtle);
+  font-size: 11px;
+}
+
 @media (max-width: 760px) {
   .summary-hero { padding: 18px; }
   .summary-hero h1 { font-size: 24px; }

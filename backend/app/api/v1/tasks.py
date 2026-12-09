@@ -5,7 +5,8 @@ from sqlalchemy.orm import Session, selectinload
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import Category, EisenhowerQuadrant, ProjectDirectory, Subtask, Task, TaskStatus
-from backend.app.schemas.schemas import DaySummaryOut, TaskCreate, TaskMove, TaskOut, TaskUpdate
+from backend.app.schemas.schemas import DaySummaryOut, EstimateCalibrationOut, TaskCreate, TaskMove, TaskOut, TaskUpdate
+from backend.app.services.analytics import build_estimate_calibration
 from backend.app.services.eisenhower import (
     MANUAL_Q2_PROMOTION,
     attach_effective_quadrants,
@@ -171,6 +172,11 @@ def move_task_endpoint(task_id: int, payload: TaskMove, db: Session = Depends(ge
 @router.get("/summary/day", response_model=DaySummaryOut, dependencies=[Depends(require_auth)])
 def summary_day(db: Session = Depends(get_db)):
     return build_day_summary(db)
+
+
+@router.get("/calibration", response_model=EstimateCalibrationOut, dependencies=[Depends(require_auth)])
+def read_estimate_calibration(db: Session = Depends(get_db)):
+    return build_estimate_calibration(db)
 
 
 @router.patch("/{task_id}", response_model=TaskOut, dependencies=[Depends(require_auth)])

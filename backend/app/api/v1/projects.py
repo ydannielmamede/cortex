@@ -5,16 +5,25 @@ from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import ProjectDirectory, Task, TaskStatus
 from backend.app.schemas.schemas import (
-    ProjectCreate,
     ProjectArchiveUpdate,
+    ProjectCreate,
     ProjectDirectoryCreate,
     ProjectOut,
     ProjectTaskCreate,
     ProjectTaskMove,
+    ProjectTemplateCreate,
+    ProjectTemplateInstantiate,
+    ProjectTemplateOut,
 )
 from backend.app.services.eisenhower import priority_for_quadrant
 from backend.app.services.pomodoro import attach_project_focus_stats
 from backend.app.services.project_completion import refresh_project_completion
+from backend.app.services.project_templates import (
+    create_project_template,
+    delete_project_template,
+    instantiate_project_template,
+    list_project_templates,
+)
 from backend.app.services.task_ordering import append_task_to_column
 
 router = APIRouter(prefix="/projects", tags=["projects"])
@@ -61,6 +70,45 @@ def create_project(payload: ProjectCreate, db: Session = Depends(get_db)):
     db.add(project)
     db.commit()
     return get_project(db, project.id)
+
+
+@router.get("/templates", response_model=list[ProjectTemplateOut], dependencies=[Depends(require_auth)])
+def get_project_templates(db: Session = Depends(get_db)):
+    return list_project_templates(db)
+
+
+@router.post(
+    "/templates",
+    response_model=ProjectTemplateOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_auth)],
+)
+def save_project_template(payload: ProjectTemplateCreate, db: Session = Depends(get_db)):
+    return create_project_template(db, payload)
+
+
+@router.post(
+    "/templates/{template_id}/instantiate",
+    response_model=ProjectOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_auth)],
+)
+def create_project_from_template(
+    template_id: int,
+    payload: ProjectTemplateInstantiate | None = None,
+    db: Session = Depends(get_db),
+):
+    project_id = instantiate_project_template(db, template_id, payload)
+    return get_project(db, project_id)
+
+
+@router.delete(
+    "/templates/{template_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_auth)],
+)
+def remove_project_template(template_id: int, db: Session = Depends(get_db)):
+    delete_project_template(db, template_id)
 
 
 @router.patch(

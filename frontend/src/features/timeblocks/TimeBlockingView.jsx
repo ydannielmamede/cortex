@@ -185,7 +185,7 @@ function TimelineBlockCard({
           type="button"
           className={`tb-block-focus-btn${isFocused ? ' is-active' : ''}`}
           aria-label={isFocused ? `Em foco no bloco ${block.display_title}` : `Focar no bloco ${block.display_title}`}
-          title={isFocused ? 'Sessão Pomodoro ativa neste bloco' : `Iniciar Pomodoro (${block.planned_pomodoro_cycles || 1} ${(block.planned_pomodoro_cycles || 1) === 1 ? 'ciclo' : 'ciclos'})`}
+          title={isFocused ? 'Sessão Pomodoro ativa neste bloco' : `Abrir Pomodoro (${block.planned_pomodoro_cycles || 1} ${(block.planned_pomodoro_cycles || 1) === 1 ? 'ciclo' : 'ciclos'})`}
           disabled={busy}
           onClick={(event) => {
             event.stopPropagation()

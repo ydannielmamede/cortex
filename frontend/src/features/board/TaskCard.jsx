@@ -196,7 +196,7 @@ function TaskCardContent({
               type="button"
               className={`task-card-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
               aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
-              title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
+              title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Abrir Pomodoro nesta tarefa'}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={handleFocusClick}
             >
@@ -248,7 +248,7 @@ function TaskCardContent({
                 type="button"
                 className={`task-card-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
                 aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
-                title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
+                title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Abrir Pomodoro nesta tarefa'}
                 onPointerDown={(event) => event.stopPropagation()}
                 onClick={handleFocusClick}
               >

@@ -238,7 +238,7 @@ export function CommandPalette({
                 {pomodoro && item.canFocus && <button
                   type="button"
                   className="cmd-palette-focus-btn"
-                  title={`Iniciar Pomodoro em ${item.title}`}
+                  title={`Abrir Pomodoro em ${item.title}`}
                   onClick={(event) => focusItem(event, item)}
                 >
                   <Timer className="ui-icon" aria-hidden="true" /> Focar

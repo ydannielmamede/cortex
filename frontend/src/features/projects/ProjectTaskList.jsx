@@ -87,7 +87,7 @@ export function ProjectTaskRow({ task, onError, staggerIndex = null }) {
       type="button"
       className={`project-task-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
       aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
-      title={isActivelyFocused ? 'Pomodoro ativo nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
+      title={isActivelyFocused ? 'Pomodoro ativo nesta tarefa' : 'Abrir Pomodoro nesta tarefa'}
       onClick={() => void pomodoro.startFocusForTask(task.id, task.title)}
     >
       <Timer className="ui-icon" aria-hidden="true" />

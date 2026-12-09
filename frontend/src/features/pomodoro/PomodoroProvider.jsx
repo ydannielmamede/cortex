@@ -64,6 +64,7 @@ export function PomodoroProvider({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [panelOpen, setPanelOpen] = useState(false)
+  const [selectedPhase, setSelectedPhase] = useState('focus')
   const [targetKind, setTargetKind] = useState('task')
   const [selectedTaskId, setSelectedTaskId] = useState('')
   const [selectedProjectId, setSelectedProjectId] = useState('')
@@ -99,6 +100,7 @@ export function PomodoroProvider({
   }, [])
 
   const applyServerState = useCallback((nextState) => {
+    const prevState = stateRef.current
     const clientNow = Date.now()
     const serverNowMs = nextState?.server_now ? Date.parse(nextState.server_now) : Number.NaN
     if (Number.isFinite(serverNowMs)) {
@@ -113,6 +115,9 @@ export function PomodoroProvider({
       }
     } else {
       setPendingSwitchTarget(null)
+      if (!prevState || prevState.active_session) {
+        setSelectedPhase(nextState?.suggested_next_phase || 'focus')
+      }
     }
   }, [syncSelectionFromSession])
 
@@ -150,6 +155,7 @@ export function PomodoroProvider({
       setState(null)
       setTodayBlocks([])
       setPanelOpen(false)
+      setSelectedPhase('focus')
       setPendingSwitchTarget(null)
       setError('')
       document.title = 'Cortex'
@@ -411,6 +417,20 @@ export function PomodoroProvider({
     }
   }, [activeSession, isOvertime, state?.settings, busy, complete, start])
 
+  const prepareFocusTarget = useCallback((target) => {
+    if (target.timeBlockId != null) {
+      setTargetKind('time_block')
+      setSelectedTimeBlockId(String(target.timeBlockId))
+    } else if (target.taskId != null) {
+      setTargetKind('task')
+      setSelectedTaskId(String(target.taskId))
+    } else if (target.projectId != null) {
+      setTargetKind('project')
+      setSelectedProjectId(String(target.projectId))
+    }
+    setSelectedPhase('focus')
+  }, [])
+
   const startOrPromptForTarget = useCallback(async (target) => {
     const current = stateRef.current?.active_session || null
     setPanelOpen(true)
@@ -424,29 +444,9 @@ export function PomodoroProvider({
       return stateRef.current
     }
 
-    if (target.timeBlockId != null) {
-      setTargetKind('time_block')
-      setSelectedTimeBlockId(String(target.timeBlockId))
-    } else if (target.taskId != null) {
-      setTargetKind('task')
-      setSelectedTaskId(String(target.taskId))
-    } else if (target.projectId != null) {
-      setTargetKind('project')
-      setSelectedProjectId(String(target.projectId))
-    }
-
-    try {
-      return await start({
-        phase: 'focus',
-        taskId: target.taskId ?? null,
-        projectId: target.projectId ?? null,
-        timeBlockId: target.timeBlockId ?? null,
-        moveTaskToInProgress: true,
-      })
-    } catch {
-      return null
-    }
-  }, [start])
+    prepareFocusTarget(target)
+    return stateRef.current
+  }, [prepareFocusTarget])
 
   const startFocusForTask = useCallback(async (taskId, title = '') => {
     if (taskId == null) return null
@@ -486,18 +486,13 @@ export function PomodoroProvider({
     const target = pendingSwitchTarget
     setPendingSwitchTarget(null)
     try {
-      await cancel()
-      return await start({
-        phase: 'focus',
-        taskId: target.taskId ?? null,
-        projectId: target.projectId ?? null,
-        timeBlockId: target.timeBlockId ?? null,
-        moveTaskToInProgress: true,
-      })
+      const nextState = await cancel()
+      prepareFocusTarget(target)
+      return nextState
     } catch {
       return null
     }
-  }, [cancel, pendingSwitchTarget, start])
+  }, [cancel, pendingSwitchTarget, prepareFocusTarget])
 
   const value = useMemo(() => ({
     state,
@@ -517,6 +512,8 @@ export function PomodoroProvider({
     activeSession,
     liveRemainingSeconds,
     isOvertime,
+    selectedPhase,
+    setSelectedPhase,
     targetKind,
     setTargetKind,
     selectedTaskId,
@@ -552,6 +549,7 @@ export function PomodoroProvider({
     activeSession,
     liveRemainingSeconds,
     isOvertime,
+    selectedPhase,
     targetKind,
     selectedTaskId,
     selectedProjectId,

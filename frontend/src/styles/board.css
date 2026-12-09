@@ -567,7 +567,8 @@
 .task-card-matrix-head {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  min-height: 20px;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
@@ -575,22 +576,26 @@
   display: flex;
   min-width: 0;
   flex: 1;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
   margin: 0;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
 }
+.task-card.is-board-card .task-card-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .task-card.is-board-card h3 .task-card-priority {
   width: 7px;
   height: 7px;
   flex: 0 0 7px;
-  margin-top: 0.45em;
+  margin-top: 0;
 }
 .task-card-matrix-date {
   flex: 0 0 auto;
-  margin-top: 1px;
   color: var(--text-muted);
   font-size: 12px;
   font-weight: 500;
@@ -599,43 +604,55 @@
 .task-card-matrix-date.overdue { color: var(--danger-text); font-weight: 600; }
 .task-card-meta.is-matrix-meta {
   display: flex;
-  flex-wrap: wrap;
+  min-height: 22px;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px 8px;
+  justify-content: space-between;
+  gap: 8px;
   margin-top: 8px;
   padding-left: 0;
 }
 .task-card-badges {
   display: flex;
   min-width: 0;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 5px;
+  overflow: hidden;
 }
 .task-card-focus-group {
-  display: flex;
-  flex: 1 0 auto;
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  margin-left: auto;
 }
 .task-card.is-board-card .category-badge {
+  min-width: 0;
   max-width: 100%;
+  flex: 0 1 auto;
   margin: 0;
   padding: 1px 7px;
   font-size: 11px;
   line-height: 1.35;
+  white-space: nowrap;
 }
 .task-card.is-board-card .category-badge .ui-icon {
   width: 11px;
   height: 11px;
 }
 .task-card.is-board-card .task-card-project {
+  flex: 0 1 auto;
   padding: 1px 7px;
   line-height: 1.35;
 }
+.task-card.is-board-card .task-card-checklist {
+  flex: 0 0 auto;
+}
 .task-card-matrix-chip {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   padding: 2px 7px;
   border-radius: 999px;

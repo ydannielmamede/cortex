@@ -40,11 +40,23 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false, matrix =
   const dueDate = task.due_at?.slice(0, 10)
   const overdue = isTaskOverdue(task)
   const isQ1Highlight = task.status !== 'Concluído' && effectiveQuadrant === 'Q1'
+  const isPromotedToQ1 = Boolean(
+    effectiveQuadrant === 'Q1' && (task.auto_promoted_at || task.promoted_for_today),
+  )
+  const promotedLabel = task.auto_promoted_at ? 'Q2 → Q1' : 'Q2 → Q1 hoje'
   const completedSubtasks = (task.subtasks || []).filter((subtask) => subtask.completed).length
+  const showOriginBadge = Boolean(!hideOriginBadge && origin && !(task.is_reminder && task.category))
 
   const dueLabel = dueDate
     ? `${formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}${overdue ? ' · atrasada' : ''}`
     : null
+  const hasMeta = Boolean(
+    (showQuadrant && effectiveQuadrant)
+    || isPromotedToQ1
+    || (task.is_reminder && task.category)
+    || showOriginBadge
+    || task.subtasks?.length > 0,
+  )
 
   return <article
     className={`task-card is-board-card${matrix ? ' is-matrix' : ''}${!matrix && isQ1Highlight ? ' is-q1' : ''}${overdue ? ' is-overdue' : ''} task-card-drag-preview`}
@@ -58,11 +70,16 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false, matrix =
       </h3>
       {dueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>{dueLabel}</span>}
     </div>
-    {((showQuadrant && effectiveQuadrant) || (task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0) && <div className="task-card-meta is-matrix-meta">
-      {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
-      {task.is_reminder && <CategoryBadge category={task.category} />}
-      {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
-      {task.subtasks?.length > 0 && <span>{completedSubtasks}/{task.subtasks.length}</span>}
+    {hasMeta && <div className="task-card-meta is-matrix-meta">
+      <div className="task-card-badges">
+        {showQuadrant && !isPromotedToQ1 && <QuadrantBadge quadrant={effectiveQuadrant} />}
+        {isPromotedToQ1 && <span className={`task-card-matrix-chip is-promoted${showQuadrant ? ' is-quadrant-slot' : ''}`}>
+          {promotedLabel}
+        </span>}
+        {task.is_reminder && <CategoryBadge category={task.category} />}
+        {showOriginBadge && <TaskOriginBadge origin={origin} />}
+        {task.subtasks?.length > 0 && <span className="task-card-checklist">{completedSubtasks}/{task.subtasks.length}</span>}
+      </div>
     </div>}
   </article>
 }

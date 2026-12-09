@@ -72,13 +72,14 @@ function TaskCardContent({
   const focusCountLabel = task.focused_cycles > 0
     ? `${formatCycleCount(task.focused_cycles)}${task.focused_minutes > 0 ? ` · ${formatFocusedMinutes(task.focused_minutes)}` : ''}`
     : ''
+  const focusCyclesShort = task.focused_cycles > 0 ? formatCycleCount(task.focused_cycles) : ''
+  const showOriginBadge = Boolean(!hideOriginBadge && origin && !(task.is_reminder && task.category))
   const hasLeftBadges = Boolean(
     (showQuadrant && effectiveQuadrant)
+    || isPromotedToQ1
     || (task.is_reminder && task.category)
-    || (!hideOriginBadge && origin)
+    || showOriginBadge
     || task.subtasks?.length > 0
-    || task.auto_promoted_at
-    || task.promoted_for_today
     || task.auto_rescheduled_at,
   )
   const hasFocusGroup = Boolean(focusCountLabel || canFocusTask)
@@ -223,7 +224,7 @@ function TaskCardContent({
                 aria-label={`Prioridade ${taskPriority.label}`}
                 title={`Prioridade ${taskPriority.label}`}
               />}
-              <span className="task-card-title-text">{task.title}</span>
+              <span className="task-card-title-text" title={task.title}>{task.title}</span>
             </h3>
             {taskDueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>
               {taskDueLabel}
@@ -239,7 +240,7 @@ function TaskCardContent({
                 {promotedLabel}
               </span>}
               {task.is_reminder && <CategoryBadge category={task.category} />}
-              {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
+              {showOriginBadge && <TaskOriginBadge origin={origin} />}
               {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
                 {completedSubtasks}/{task.subtasks.length}
               </span>}
@@ -249,7 +250,7 @@ function TaskCardContent({
             </div>}
             {hasFocusGroup && <div className="task-card-focus-group">
               {focusCountLabel && <span className="task-card-focus-stat" title={`Tempo focado: ${focusCountLabel}`}>
-                <Timer className="ui-icon" aria-hidden="true" /> {focusCountLabel}
+                <Timer className="ui-icon" aria-hidden="true" /> {focusCyclesShort}
               </span>}
               {canFocusTask && <button
                 type="button"

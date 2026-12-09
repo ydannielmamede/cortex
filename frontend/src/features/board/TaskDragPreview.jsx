@@ -50,11 +50,11 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false, matrix =
   const dueLabel = dueDate
     ? `${formatProjectTaskDueDate(dueDate, task.due_at.slice(11, 16))}${overdue ? ' · atrasada' : ''}`
     : null
+  const hasHeadContext = Boolean((task.is_reminder && task.category) || showOriginBadge)
+  const hasQuadrantPill = Boolean(isPromotedToQ1 || (showQuadrant && effectiveQuadrant))
   const hasMeta = Boolean(
-    (showQuadrant && effectiveQuadrant)
-    || isPromotedToQ1
-    || (task.is_reminder && task.category)
-    || showOriginBadge
+    hasQuadrantPill
+    || dueLabel
     || task.subtasks?.length > 0,
   )
 
@@ -68,16 +68,30 @@ export function TaskDragPreview({ drag, projects, showQuadrant = false, matrix =
         {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} />}
         <span className="task-card-title-text">{task.title}</span>
       </h3>
-      {dueLabel && <span className={`task-card-deadline task-card-matrix-date${overdue ? ' overdue' : ''}`}>{dueLabel}</span>}
+      {hasHeadContext && <span className="task-card-head-context">
+        {task.is_reminder && task.category
+          ? <CategoryBadge category={task.category} />
+          : showOriginBadge && <TaskOriginBadge origin={origin} />}
+      </span>}
     </div>
     {hasMeta && <div className="task-card-meta is-matrix-meta">
       <div className="task-card-badges">
-        {showQuadrant && !isPromotedToQ1 && <QuadrantBadge quadrant={effectiveQuadrant} />}
-        {isPromotedToQ1 && <span className={`task-card-matrix-chip is-promoted${showQuadrant ? ' is-quadrant-slot' : ''}`}>
-          {promotedLabel}
-        </span>}
-        {task.is_reminder && <CategoryBadge category={task.category} />}
-        {showOriginBadge && <TaskOriginBadge origin={origin} />}
+        {hasQuadrantPill && dueLabel
+          ? <span className={`task-card-schedule-pill${overdue ? ' is-overdue' : ''}`}>
+            {isPromotedToQ1
+              ? <span className="task-card-schedule-quadrant is-promoted">{promotedLabel}</span>
+              : <QuadrantBadge quadrant={effectiveQuadrant} className="task-card-schedule-quadrant" />}
+            <span className={`task-card-schedule-date${overdue ? ' overdue' : ''}`}>{dueLabel}</span>
+          </span>
+          : <>
+            {showQuadrant && !isPromotedToQ1 && <QuadrantBadge quadrant={effectiveQuadrant} />}
+            {isPromotedToQ1 && <span className={`task-card-matrix-chip is-promoted${showQuadrant ? ' is-quadrant-slot' : ''}`}>
+              {promotedLabel}
+            </span>}
+            {dueLabel && <span className={`task-card-schedule-pill is-date-only${overdue ? ' is-overdue' : ''}`}>
+              <span className={`task-card-schedule-date${overdue ? ' overdue' : ''}`}>{dueLabel}</span>
+            </span>}
+          </>}
         {task.subtasks?.length > 0 && <span className="task-card-checklist">{completedSubtasks}/{task.subtasks.length}</span>}
       </div>
     </div>}

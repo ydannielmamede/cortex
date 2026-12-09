@@ -237,18 +237,31 @@
 }
 .project-summary-card.is-completed .project-summary-card-progress-fill { background: var(--success-bright); }
 .project-summary-card-footer {
-  display: grid;
+  display: flex;
   min-width: 0;
-  gap: 7px;
-  padding: 10px 16px 13px;
+  min-height: 52px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
   border-top: 1px solid var(--border-hairline);
+}
+.project-summary-footer-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 .project-summary-next-task {
   display: -webkit-box;
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   color: var(--text-secondary);
   font-size: 13px;
-  line-height: 1.4;
+  line-height: 1.38;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -258,7 +271,7 @@
 .project-summary-next-label { color: var(--text-muted); font-size: 12px; }
 .project-summary-next-task.overdue { color: var(--danger-text-strong); }
 .project-summary-card-action {
-  justify-self: start;
+  min-width: 0;
   padding: 2px 0;
   border: 0;
   background: transparent;
@@ -285,6 +298,7 @@
 }
 .project-summary-completed-actions {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: space-between;
   gap: 10px;

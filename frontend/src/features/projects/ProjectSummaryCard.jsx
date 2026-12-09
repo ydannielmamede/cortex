@@ -156,35 +156,37 @@ export function ProjectSummaryCard({ project, onOpenProject, onArchiveProject, o
       </span>}
     </button>
     <div className="project-summary-card-footer">
-      {nextTask && <span className={`project-summary-next-task${nextTaskOverdue ? ' overdue' : ''}`}>
-        <strong className="project-summary-next-label">Próxima:</strong> {nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}
-      </span>}
-      {pomodoro && !project.is_archived && !completed && <button
-        type="button"
-        className={`project-summary-focus-btn${isProjectFocused ? ' is-active' : ''}`}
-        aria-label={isProjectFocused ? `Em foco no projeto ${project.title}` : `Focar no projeto ${project.title}`}
-        onClick={() => void pomodoro.startFocusForProject(project.id, project.title)}
-      >
-        <Timer className="ui-icon" aria-hidden="true" />
-        <span>{isProjectFocused ? 'Focando' : 'Focar'}</span>
-      </button>}
-      {taskCount === 0 && <button
-        type="button"
-        className="project-summary-card-action add-task"
-        onClick={() => openNewTask({ projectId: project.id, source: 'projects' })}
-      >+ Adicionar primeira tarefa</button>}
-      {completed && <div className="project-summary-completed-actions">
-        <span>Concluído</span>
-        <button
+      <div className="project-summary-footer-row">
+        {nextTask && <span className={`project-summary-next-task${nextTaskOverdue ? ' overdue' : ''}`}>
+          <strong className="project-summary-next-label">Próxima:</strong> {nextTask.title}{nextTaskDeadline && <> · {nextTaskDeadline}</>}
+        </span>}
+        {taskCount === 0 && <button
           type="button"
-          className="project-summary-card-action project-summary-archive-action"
-          onClick={handleArchiveProject}
-          disabled={savingAction}
-          aria-label={`${project.is_archived ? 'Restaurar' : 'Arquivar'} projeto ${project.title}`}
+          className="project-summary-card-action add-task"
+          onClick={() => openNewTask({ projectId: project.id, source: 'projects' })}
+        >+ Adicionar primeira tarefa</button>}
+        {completed && <div className="project-summary-completed-actions">
+          <span>Concluído</span>
+          <button
+            type="button"
+            className="project-summary-card-action project-summary-archive-action"
+            onClick={handleArchiveProject}
+            disabled={savingAction}
+            aria-label={`${project.is_archived ? 'Restaurar' : 'Arquivar'} projeto ${project.title}`}
+          >
+            <IconText icon={project.is_archived ? ArchiveRestore : Archive}>{savingAction ? ' Salvando…' : project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText>
+          </button>
+        </div>}
+        {pomodoro && !project.is_archived && !completed && <button
+          type="button"
+          className={`project-summary-focus-btn${isProjectFocused ? ' is-active' : ''}`}
+          aria-label={isProjectFocused ? `Em foco no projeto ${project.title}` : `Focar no projeto ${project.title}`}
+          onClick={() => void pomodoro.startFocusForProject(project.id, project.title)}
         >
-          <IconText icon={project.is_archived ? ArchiveRestore : Archive}>{savingAction ? ' Salvando…' : project.is_archived ? ' Restaurar' : ' Arquivar'}</IconText>
-        </button>
-      </div>}
+          <Timer className="ui-icon" aria-hidden="true" />
+          <span>{isProjectFocused ? 'Focando' : 'Focar'}</span>
+        </button>}
+      </div>
       {actionError && <span className="project-summary-card-error" role="alert">{actionError}</span>}
     </div>
     <Dialog open={editDialogOpen} title={`Editar projeto: ${project.title}`} onClose={() => setEditDialogOpen(false)}>

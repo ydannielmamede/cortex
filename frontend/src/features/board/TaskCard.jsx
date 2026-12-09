@@ -65,6 +65,16 @@ function TaskCardContent({
   const focusCountLabel = task.focused_cycles > 0
     ? `${formatCycleCount(task.focused_cycles)}${task.focused_minutes > 0 ? ` · ${formatFocusedMinutes(task.focused_minutes)}` : ''}`
     : ''
+  const hasLeftBadges = Boolean(
+    (showQuadrant && effectiveQuadrant)
+    || (task.is_reminder && task.category)
+    || (!hideOriginBadge && origin)
+    || task.subtasks?.length > 0
+    || task.auto_promoted_at
+    || task.promoted_for_today
+    || task.auto_rescheduled_at,
+  )
+  const hasFocusGroup = Boolean(focusCountLabel || canFocusTask)
 
   function handleFocusClick(event) {
     event.stopPropagation()
@@ -212,36 +222,40 @@ function TaskCardContent({
               {taskDueLabel}
             </span>}
           </div>
-          {((showQuadrant && effectiveQuadrant) || (task.is_reminder && task.category) || (!hideOriginBadge && origin) || task.subtasks?.length > 0 || task.auto_promoted_at || task.promoted_for_today || task.auto_rescheduled_at || focusCountLabel || canFocusTask) && <div className="task-card-meta is-matrix-meta">
-            {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
-            {task.is_reminder && <CategoryBadge category={task.category} />}
-            {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
-            {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
-              {completedSubtasks}/{task.subtasks.length}
-            </span>}
-            {focusCountLabel && <span className="task-card-focus-stat" title={`Tempo focado: ${focusCountLabel}`}>
-              <Timer className="ui-icon" aria-hidden="true" /> {focusCountLabel}
-            </span>}
-            {task.auto_promoted_at && <span className="task-card-matrix-chip is-promoted" title="Promovida automaticamente de Q2 pelo prazo">
-              ↑ Q2
-            </span>}
-            {!task.auto_promoted_at && task.promoted_for_today && <span className="task-card-matrix-chip is-promoted" title="Recorrente de Q2 promovida para Q1 hoje">
-              ↑ Q2 hoje
-            </span>}
-            {task.auto_rescheduled_at && <span className="task-card-matrix-chip" title="Remanejada automaticamente">
-              Remanejada
-            </span>}
-            {canFocusTask && <button
-              type="button"
-              className={`task-card-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
-              aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
-              title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={handleFocusClick}
-            >
-              <Timer className="ui-icon" aria-hidden="true" />
-              <span>{isActivelyFocused ? 'Focando' : 'Focar'}</span>
-            </button>}
+          {(hasLeftBadges || hasFocusGroup) && <div className="task-card-meta is-matrix-meta">
+            {hasLeftBadges && <div className="task-card-badges">
+              {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
+              {task.is_reminder && <CategoryBadge category={task.category} />}
+              {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
+              {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
+                {completedSubtasks}/{task.subtasks.length}
+              </span>}
+              {task.auto_promoted_at && <span className="task-card-matrix-chip is-promoted" title="Promovida automaticamente de Q2 pelo prazo">
+                ↑ Q2
+              </span>}
+              {!task.auto_promoted_at && task.promoted_for_today && <span className="task-card-matrix-chip is-promoted" title="Recorrente de Q2 promovida para Q1 hoje">
+                ↑ Q2 hoje
+              </span>}
+              {task.auto_rescheduled_at && <span className="task-card-matrix-chip" title="Remanejada automaticamente">
+                Remanejada
+              </span>}
+            </div>}
+            {hasFocusGroup && <div className="task-card-focus-group">
+              {focusCountLabel && <span className="task-card-focus-stat" title={`Tempo focado: ${focusCountLabel}`}>
+                <Timer className="ui-icon" aria-hidden="true" /> {focusCountLabel}
+              </span>}
+              {canFocusTask && <button
+                type="button"
+                className={`task-card-focus-btn${isActivelyFocused ? ' is-active' : ''}`}
+                aria-label={isActivelyFocused ? `Em foco: ${task.title}` : `Focar em ${task.title}`}
+                title={isActivelyFocused ? 'Sessão Pomodoro ativa nesta tarefa' : 'Iniciar Pomodoro nesta tarefa'}
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={handleFocusClick}
+              >
+                <Timer className="ui-icon" aria-hidden="true" />
+                <span>{isActivelyFocused ? 'Focando' : 'Focar'}</span>
+              </button>}
+            </div>}
           </div>}
         </>}
     {error && <p className="error" role="alert">{error}</p>}

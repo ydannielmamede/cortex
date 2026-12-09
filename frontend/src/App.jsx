@@ -61,6 +61,7 @@ export default function App() {
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const [shutdownTrigger, setShutdownTrigger] = useState(0)
   const [captureSaveBarVisible, setCaptureSaveBarVisible] = useState(false)
   const headerRef = useRef(null)
   const mobileMenuTriggerRef = useRef(null)
@@ -428,6 +429,8 @@ export default function App() {
             onOpenProject={openProject}
             onRefreshAll={load}
             pageWillChange={pageWillChange}
+            shutdownTrigger={shutdownTrigger}
+            onShutdownOpened={() => setShutdownTrigger(0)}
           />
           : page === 'capture'
             ? <main key="capture" className={`home-view page-container page-enter${captureSaveBarVisible ? ' has-capture-save-bar' : ''}`} style={pageWillChange}>
@@ -488,6 +491,10 @@ export default function App() {
           onOpenMatrix={openEisenhowerMatrix}
           onOpenTimeBlocks={openTimeBlockingDay}
           onOpenProject={openProject}
+          onOpenDailyShutdown={() => {
+            setShutdownTrigger((current) => current + 1)
+            navigateTo('/resumo')
+          }}
         />
       </div>
     </TaskEditorProvider>

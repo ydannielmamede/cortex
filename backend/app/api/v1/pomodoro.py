@@ -7,6 +7,7 @@ from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.schemas.pomodoro import (
     PomodoroCompleteRequest,
+    PomodoroFreeResetOut,
     PomodoroSessionOut,
     PomodoroSettingsOut,
     PomodoroSettingsUpdate,
@@ -19,9 +20,11 @@ from backend.app.services.pomodoro import (
     build_weekly_focus_summary,
     cancel_pomodoro,
     complete_pomodoro,
+    delete_pomodoro_session,
     get_pomodoro_state,
     list_pomodoro_history,
     pause_pomodoro,
+    reset_free_pomodoro_sessions,
     reset_task_pomodoro_cycles,
     resume_pomodoro,
     start_pomodoro,
@@ -98,3 +101,22 @@ def read_focus_summary(
 def reset_task_sessions(task_id: int, db: Session = Depends(get_db)):
     deleted = reset_task_pomodoro_cycles(db, task_id)
     return PomodoroTaskResetOut(task_id=task_id, deleted_sessions=deleted)
+
+
+@router.delete(
+    "/sessions/{session_id}",
+    response_model=PomodoroStateOut,
+    dependencies=[Depends(require_auth)],
+)
+def remove_pomodoro_session(session_id: int, db: Session = Depends(get_db)):
+    return delete_pomodoro_session(db, session_id)
+
+
+@router.delete(
+    "/free/sessions",
+    response_model=PomodoroFreeResetOut,
+    dependencies=[Depends(require_auth)],
+)
+def remove_free_sessions(db: Session = Depends(get_db)):
+    deleted = reset_free_pomodoro_sessions(db)
+    return PomodoroFreeResetOut(deleted_sessions=deleted)

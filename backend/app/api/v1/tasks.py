@@ -5,8 +5,19 @@ from sqlalchemy.orm import Session, selectinload
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
 from backend.app.models.models import Category, EisenhowerQuadrant, ProjectDirectory, Subtask, Task, TaskStatus
-from backend.app.schemas.schemas import DaySummaryOut, EstimateCalibrationOut, TaskCreate, TaskMove, TaskOut, TaskUpdate
+from backend.app.schemas.schemas import (
+    DailyShutdownApplyBlocksIn,
+    DailyShutdownPreviewOut,
+    DaySummaryOut,
+    EstimateCalibrationOut,
+    TaskCreate,
+    TaskMove,
+    TaskOut,
+    TaskUpdate,
+)
+from backend.app.schemas.time_blocks import TimeBlockOut
 from backend.app.services.analytics import build_estimate_calibration
+from backend.app.services.daily_shutdown import apply_shutdown_blocks, build_daily_shutdown_preview
 from backend.app.services.eisenhower import (
     MANUAL_Q2_PROMOTION,
     attach_effective_quadrants,
@@ -177,6 +188,21 @@ def summary_day(db: Session = Depends(get_db)):
 @router.get("/calibration", response_model=EstimateCalibrationOut, dependencies=[Depends(require_auth)])
 def read_estimate_calibration(db: Session = Depends(get_db)):
     return build_estimate_calibration(db)
+
+
+@router.get("/shutdown/preview", response_model=DailyShutdownPreviewOut, dependencies=[Depends(require_auth)])
+def read_daily_shutdown_preview(db: Session = Depends(get_db)):
+    return build_daily_shutdown_preview(db)
+
+
+@router.post(
+    "/shutdown/blocks",
+    response_model=list[TimeBlockOut],
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_auth)],
+)
+def create_daily_shutdown_blocks(payload: DailyShutdownApplyBlocksIn, db: Session = Depends(get_db)):
+    return apply_shutdown_blocks(db, payload)
 
 
 @router.patch("/{task_id}", response_model=TaskOut, dependencies=[Depends(require_auth)])

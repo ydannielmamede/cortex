@@ -519,6 +519,30 @@
   color: var(--text-subtle);
   font-size: 12px;
 }
+.pomodoro-history-delete-btn {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger-text);
+}
+.pomodoro-history-delete-btn .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+.pomodoro-history-delete-btn:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+.pomodoro-history-delete-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
 .pomodoro-history-time {
   flex: 0 0 auto;
   color: var(--text-subtle);

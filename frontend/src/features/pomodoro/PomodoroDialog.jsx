@@ -14,6 +14,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react'
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx'
 import { Dialog } from '../../components/ui/Dialog.jsx'
@@ -91,6 +92,7 @@ export function PomodoroDialog() {
     resume,
     complete,
     cancel,
+    deleteSession,
     saveSettings,
   } = usePomodoro()
 
@@ -102,6 +104,7 @@ export function PomodoroDialog() {
   const [moveToInProgress, setMoveToInProgress] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
+  const [sessionToDelete, setSessionToDelete] = useState(null)
   const [settingsSavedMsg, setSettingsSavedMsg] = useState('')
   const [liveAnnouncement, setLiveAnnouncement] = useState('')
   const [notificationPermission, setNotificationPermission] = useState(() => getBrowserNotificationPermission())
@@ -740,6 +743,16 @@ export function PomodoroDialog() {
                         <small>{metaParts.join(' · ')}</small>
                       </div>
                       <time className="pomodoro-history-time">{sessionTime}</time>
+                      <button
+                        type="button"
+                        className="pomodoro-history-delete-btn"
+                        title={`Apagar "${itemTitle}"`}
+                        aria-label={`Apagar sessão ${itemTitle}`}
+                        disabled={busy}
+                        onClick={() => setSessionToDelete({ id: item.id, title: itemTitle, minutes })}
+                      >
+                        <X className="ui-icon" aria-hidden="true" />
+                      </button>
                     </li>
                   })}
                 </ul>}
@@ -908,6 +921,28 @@ export function PomodoroDialog() {
       busy={busy}
       onCancel={() => setConfirmDiscardOpen(false)}
       onConfirm={() => void handleConfirmDiscard()}
+    />
+
+    <ConfirmDialog
+      open={Boolean(sessionToDelete)}
+      title="Apagar sessão do Pomodoro?"
+      message={sessionToDelete
+        ? `Tem certeza que deseja apagar "${sessionToDelete.title}" (${sessionToDelete.minutes} min) do histórico e das métricas? Essa ação não pode ser desfeita.`
+        : ''}
+      confirmLabel="Apagar"
+      cancelLabel="Cancelar"
+      danger
+      busy={busy}
+      onCancel={() => setSessionToDelete(null)}
+      onConfirm={async () => {
+        if (!sessionToDelete) return
+        try {
+          await deleteSession(sessionToDelete.id)
+          setSessionToDelete(null)
+        } catch {
+          // Erro já exibido no banner do PomodoroDialog.
+        }
+      }}
     />
   </>
 }

@@ -317,6 +317,23 @@ export function PomodoroProvider({
     }
   }, [applyServerState])
 
+  const deleteSession = useCallback(async (sessionId) => {
+    setBusy(true)
+    setError('')
+    try {
+      const nextState = await api(`/api/v1/pomodoro/sessions/${sessionId}`, { method: 'DELETE' })
+      applyServerState(nextState)
+      void onTasksChanged?.()
+      void refreshTodayBlocks()
+      return nextState
+    } catch (requestError) {
+      setError(requestError.message || 'Não foi possível apagar a sessão do Pomodoro.')
+      throw requestError
+    } finally {
+      setBusy(false)
+    }
+  }, [applyServerState, onTasksChanged, refreshTodayBlocks])
+
   const saveSettings = useCallback(async (patch) => {
     setBusy(true)
     setError('')
@@ -516,6 +533,7 @@ export function PomodoroProvider({
     resume,
     complete,
     cancel,
+    deleteSession,
     saveSettings,
     refresh,
     refreshTodayBlocks,
@@ -545,6 +563,7 @@ export function PomodoroProvider({
     resume,
     complete,
     cancel,
+    deleteSession,
     saveSettings,
     refresh,
     refreshTodayBlocks,

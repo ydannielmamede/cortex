@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -405,3 +405,82 @@ class DaySummaryOut(BaseModel):
     focus: PomodoroWeeklyFocusSummary = Field(default_factory=PomodoroWeeklyFocusSummary)
     calibration: EstimateCalibrationOut = Field(default_factory=EstimateCalibrationOut)
     heatmap: ConsistencyHeatmapOut = Field(default_factory=ConsistencyHeatmapOut)
+
+
+class DailyShutdownTaskOut(BaseModel):
+    id: int
+    title: str
+    is_reminder: bool = False
+    status: str
+    priority: str
+    eisenhower_quadrant: str | None = None
+    effective_eisenhower_quadrant: str | None = None
+    due_at: datetime | None = None
+    estimated_minutes: int = 0
+    reason: str | None = None
+    category_name: str | None = None
+    category_color: str | None = None
+    project_id: int | None = None
+    project_title: str | None = None
+    project_color: str | None = None
+
+
+class DailyShutdownSuggestedBlockOut(BaseModel):
+    task_id: int
+    title: str
+    block_date: date
+    start_minute: int
+    end_minute: int
+    duration_minutes: int
+    reason: str
+    calibrated: bool = False
+    estimated_minutes: int = 0
+    effective_eisenhower_quadrant: str | None = None
+    project_title: str | None = None
+    project_color: str | None = None
+
+
+class DailyShutdownExistingBlockOut(BaseModel):
+    id: int
+    display_title: str
+    start_minute: int
+    end_minute: int
+
+
+class DailyShutdownPreviewOut(BaseModel):
+    today: date
+    tomorrow: date
+    completed_today: int = 0
+    focused_minutes_today: int = 0
+    completed_cycles_today: int = 0
+    calibration_ratio: float | None = None
+    pending_today: list[DailyShutdownTaskOut] = Field(default_factory=list)
+    inbox_items: list[DailyShutdownTaskOut] = Field(default_factory=list)
+    existing_tomorrow_blocks_count: int = 0
+    existing_tomorrow_blocks: list[DailyShutdownExistingBlockOut] = Field(default_factory=list)
+    suggested_blocks: list[DailyShutdownSuggestedBlockOut] = Field(default_factory=list)
+
+
+class DailyShutdownBlockIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    task_id: int | None = None
+    title: str | None = Field(default=None, max_length=200)
+    start_minute: int = Field(ge=0, lt=1440)
+    end_minute: int = Field(gt=0, le=1440)
+    notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("title", "notes")
+    @classmethod
+    def clean_optional_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class DailyShutdownApplyBlocksIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    block_date: date | None = None
+    blocks: list[DailyShutdownBlockIn] = Field(default_factory=list, max_length=12)

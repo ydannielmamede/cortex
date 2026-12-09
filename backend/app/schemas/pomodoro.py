@@ -168,6 +168,10 @@ class PomodoroTaskResetOut(BaseModel):
     deleted_sessions: int
 
 
+class PomodoroFreeResetOut(BaseModel):
+    deleted_sessions: int
+
+
 class PomodoroTodaySummary(BaseModel):
     date: str
     completed_focus_cycles: int

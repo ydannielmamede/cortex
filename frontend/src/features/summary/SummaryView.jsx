@@ -11,14 +11,17 @@ import {
   Flame,
   Folder,
   Inbox,
+  MoonStar,
   Play,
   Timer,
   TriangleAlert,
+  X,
 } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import { AnimatedCount } from '../../components/ui/AnimatedCount.jsx'
 import { CategoryBadge } from '../../components/ui/CategoryBadge.jsx'
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog.jsx'
 import { QuadrantBadge } from '../../components/ui/QuadrantBadge.jsx'
 import { getOverdueRescheduleDueAt } from '../../deadlineActions.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
@@ -29,6 +32,7 @@ import { getTaskOrigin } from '../../utils/projects.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { TaskCard } from '../board/TaskCard.jsx'
 import { ConsistencyHeatmap } from './ConsistencyHeatmap.jsx'
+import { DailyShutdownDialog } from './DailyShutdownDialog.jsx'
 import {
   formatCountdown,
   formatCycleCount,
@@ -67,6 +71,8 @@ export function SummaryView({
   onOpenProject,
   onRefreshAll,
   pageWillChange,
+  shutdownTrigger = 0,
+  onShutdownOpened,
 }) {
   const { openTask } = useTaskEditor()
   const { completeTask, moveTaskStatus, saveTask } = useTaskActions()
@@ -80,6 +86,16 @@ export function SummaryView({
   const [actionFeedback, setActionFeedback] = useState('')
   const [reschedulingAll, setReschedulingAll] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [shutdownOpen, setShutdownOpen] = useState(false)
+  const [confirmClearFreeFocus, setConfirmClearFreeFocus] = useState(false)
+  const [clearingFreeFocus, setClearingFreeFocus] = useState(false)
+
+  useEffect(() => {
+    if (shutdownTrigger > 0) {
+      setShutdownOpen(true)
+      onShutdownOpened?.()
+    }
+  }, [shutdownTrigger, onShutdownOpened])
 
   const now = new Date()
   const today = format(now, 'yyyy-MM-dd')
@@ -274,6 +290,13 @@ export function SummaryView({
             <div className="summary-hero-top">
               <p className="summary-date">{todaySubtitle}</p>
               <div className="summary-quick-nav">
+                <button
+                  type="button"
+                  className="summary-link-button is-accent"
+                  onClick={() => setShutdownOpen(true)}
+                >
+                  <MoonStar className="ui-icon" aria-hidden="true" /> Fechar o dia
+                </button>
                 <button type="button" className="summary-link-button" onClick={() => onNavigate?.('/')}>
                   Início <ArrowRight className="ui-icon" aria-hidden="true" />
                 </button>
@@ -695,6 +718,15 @@ export function SummaryView({
                         <span className="summary-focus-row-value">
                           <strong>{formatFocusedMinutes(item.focused_minutes)}</strong>
                           <small>{formatCycleCount(item.completed_cycles)}</small>
+                          {item.kind === 'free' && <button
+                            type="button"
+                            className="summary-free-focus-delete-btn"
+                            title="Apagar sessões de foco livre"
+                            aria-label="Apagar sessões de foco livre"
+                            onClick={() => setConfirmClearFreeFocus(true)}
+                          >
+                            <X className="ui-icon" aria-hidden="true" />
+                          </button>}
                         </span>
                       </div>
                       <div className="summary-category-track" aria-hidden="true">
@@ -891,5 +923,41 @@ export function SummaryView({
           </section>
         </>}
     </div>
+    <DailyShutdownDialog
+      open={shutdownOpen}
+      onClose={() => setShutdownOpen(false)}
+      onFinished={async () => {
+        await onRefreshAll?.()
+        await loadSummary()
+      }}
+      onOpenTimeBlocks={onOpenTimeBlocks}
+    />
+    <ConfirmDialog
+      open={confirmClearFreeFocus}
+      title="Apagar foco livre?"
+      message="Tem certeza que deseja apagar todas as sessões de foco livre do Pomodoro? Elas serão removidas do histórico e das estatísticas do Resumo."
+      confirmLabel="Apagar foco livre"
+      cancelLabel="Cancelar"
+      danger
+      busy={clearingFreeFocus}
+      onCancel={() => setConfirmClearFreeFocus(false)}
+      onConfirm={async () => {
+        if (clearingFreeFocus) return
+        setClearingFreeFocus(true)
+        setActionFeedback('')
+        try {
+          await api('/api/v1/pomodoro/free/sessions', { method: 'DELETE' })
+          setConfirmClearFreeFocus(false)
+          await pomodoro?.refresh?.()
+          await loadSummary()
+          setActionFeedback('Sessões de foco livre apagadas.')
+        } catch (requestError) {
+          setConfirmClearFreeFocus(false)
+          setActionFeedback(requestError.message || 'Não foi possível apagar as sessões de foco livre.')
+        } finally {
+          setClearingFreeFocus(false)
+        }
+      }}
+    />
   </main>
 }

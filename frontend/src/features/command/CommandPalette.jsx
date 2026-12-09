@@ -8,6 +8,7 @@ import {
   House,
   LayoutDashboard,
   LayoutGrid,
+  MoonStar,
   Plus,
   Search,
   Sparkles,
@@ -40,6 +41,7 @@ export function CommandPalette({
   onOpenMatrix,
   onOpenTimeBlocks,
   onOpenProject,
+  onOpenDailyShutdown,
 }) {
   const { openTask, openNewTask } = useTaskEditor()
   const pomodoro = useOptionalPomodoro()
@@ -113,6 +115,14 @@ export function CommandPalette({
       run: () => onNavigate?.('/projetos'),
     },
     {
+      id: 'action:shutdown',
+      title: 'Ritual de fechamento do dia',
+      subtitle: 'Revisar pendências, zerar caixa de entrada e planejar amanhã',
+      keywords: 'fechar dia ritual revisao encerramento blocos amanha',
+      icon: MoonStar,
+      run: () => onOpenDailyShutdown?.(),
+    },
+    {
       id: 'action:summary',
       title: 'Ir para Resumo',
       subtitle: 'Foco semanal, heatmap e calibração',
@@ -128,7 +138,7 @@ export function CommandPalette({
       icon: House,
       run: () => onNavigate?.('/'),
     },
-  ], [onFocusCapture, openNewTask, pomodoro, onOpenTimeBlocks, onOpenMatrix, onOpenBoardKanban, onNavigate])
+  ], [onFocusCapture, openNewTask, pomodoro, onOpenTimeBlocks, onOpenMatrix, onOpenBoardKanban, onNavigate, onOpenDailyShutdown])
 
   const results = useMemo(
     () => buildCommandPaletteItems({ query, tasks, projects, actions: quickActions }),

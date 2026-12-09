@@ -543,3 +543,67 @@ def test_pomodoro_reset_task_cycles_and_active_conflict(client):
     # Erros para ID inexistente e para projeto raiz
     assert client.delete("/api/v1/pomodoro/tasks/999999/sessions").status_code == 404
     assert client.delete(f"/api/v1/pomodoro/tasks/{project_id}/sessions").status_code == 422
+
+
+def test_pomodoro_delete_individual_session_and_free_focus_sessions(client):
+    project_id = client.post("/api/v1/projects", json={"title": "Cortex"}).json()["id"]
+    task_id = client.post(
+        "/api/v1/tasks",
+        json={"title": "Implementar recurso", "parent_task_id": project_id},
+    ).json()["id"]
+
+    now_utc = datetime.now(timezone.utc)
+    db = SessionLocal()
+    try:
+        # 2 sessões de foco livre + 1 sessão vinculada à tarefa
+        for offset in (3, 2):
+            start_pomodoro(
+                db,
+                PomodoroStartRequest(phase=PomodoroPhase.FOCUS),
+                now=now_utc - timedelta(hours=offset),
+            )
+            complete_pomodoro(
+                db,
+                PomodoroCompleteRequest(),
+                now=now_utc - timedelta(hours=offset) + timedelta(minutes=25),
+            )
+        start_pomodoro(
+            db,
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=task_id),
+            now=now_utc - timedelta(hours=1),
+        )
+        complete_pomodoro(
+            db,
+            PomodoroCompleteRequest(),
+            now=now_utc - timedelta(hours=1) + timedelta(minutes=25),
+        )
+    finally:
+        db.close()
+
+    history = client.get("/api/v1/pomodoro/history").json()
+    free_sessions = [item for item in history if item["task_id"] is None and item["project_id"] is None]
+    assert len(free_sessions) == 2
+
+    # Apagar uma sessão individual de foco livre
+    first_free_id = free_sessions[0]["id"]
+    del_one = client.delete(f"/api/v1/pomodoro/sessions/{first_free_id}")
+    assert del_one.status_code == 200
+    assert del_one.json()["today"]["completed_focus_cycles"] == 2
+    assert client.delete(f"/api/v1/pomodoro/sessions/{first_free_id}").status_code == 404
+
+    # Sessão ativa não pode ser apagada individualmente nem pelo reset de foco livre (409)
+    active = client.post("/api/v1/pomodoro/start", json={"phase": "focus"}).json()["active_session"]
+    assert client.delete(f"/api/v1/pomodoro/sessions/{active['id']}").status_code == 409
+    assert client.delete("/api/v1/pomodoro/free/sessions").status_code == 409
+
+    # Cancela a ativa e apaga todas as sessões de foco livre restantes
+    assert client.post("/api/v1/pomodoro/cancel").status_code == 200
+    del_free = client.delete("/api/v1/pomodoro/free/sessions")
+    assert del_free.status_code == 200
+    assert del_free.json()["deleted_sessions"] == 2  # 1 concluída restante + 1 cancelada
+
+    # A sessão vinculada à tarefa permanece intacta no resumo
+    summary = client.get("/api/v1/pomodoro/summary").json()
+    assert summary["completed_cycles"] == 1
+    assert summary["focused_minutes"] == 25
+    assert all(bucket["kind"] != "free" for bucket in summary["by_project"])

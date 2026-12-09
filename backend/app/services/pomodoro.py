@@ -903,6 +903,59 @@ def reset_task_pomodoro_cycles(db: Session, task_id: int) -> int:
     return int(deleted_count or 0)
 
 
+def delete_pomodoro_session(
+    db: Session,
+    session_id: int,
+    now: datetime | None = None,
+) -> PomodoroStateOut:
+    session = db.get(PomodoroSession, session_id)
+    if session is None:
+        raise HTTPException(404, "Sessão Pomodoro não encontrada")
+    if session.status in ACTIVE_STATUSES:
+        raise HTTPException(
+            409,
+            "Encerre ou descarte a sessão Pomodoro ativa antes de apagá-la do histórico.",
+        )
+    db.delete(session)
+    db.commit()
+    return get_pomodoro_state(db, now=now)
+
+
+def reset_free_pomodoro_sessions(db: Session) -> int:
+    active_free = (
+        db.query(PomodoroSession.id)
+        .filter(
+            PomodoroSession.phase == PomodoroPhase.FOCUS,
+            PomodoroSession.status.in_(ACTIVE_STATUSES),
+            PomodoroSession.task_id.is_(None),
+            PomodoroSession.project_id.is_(None),
+            PomodoroSession.task_title_snapshot.is_(None),
+            PomodoroSession.project_title_snapshot.is_(None),
+        )
+        .first()
+    )
+    if active_free is not None:
+        raise HTTPException(
+            409,
+            "Encerre ou descarte o Pomodoro de foco livre ativo antes de apagar o histórico.",
+        )
+
+    deleted_count = (
+        db.query(PomodoroSession)
+        .filter(
+            PomodoroSession.phase == PomodoroPhase.FOCUS,
+            PomodoroSession.status.in_((PomodoroSessionStatus.COMPLETED, PomodoroSessionStatus.CANCELLED)),
+            PomodoroSession.task_id.is_(None),
+            PomodoroSession.project_id.is_(None),
+            PomodoroSession.task_title_snapshot.is_(None),
+            PomodoroSession.project_title_snapshot.is_(None),
+        )
+        .delete(synchronize_session=False)
+    )
+    db.commit()
+    return int(deleted_count or 0)
+
+
 def list_pomodoro_history(
     db: Session,
     target_date: date | None = None,

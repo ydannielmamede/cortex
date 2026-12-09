@@ -50,6 +50,13 @@ function TaskCardContent({
   const isOverdueCard = Boolean(overdue || overdueHighlight)
   const effectiveQuadrant = getEffectiveQuadrant(task)
   const isQ1Highlight = task.status !== 'Concluído' && effectiveQuadrant === 'Q1'
+  const isPromotedToQ1 = Boolean(
+    effectiveQuadrant === 'Q1' && (task.auto_promoted_at || task.promoted_for_today),
+  )
+  const promotedLabel = task.auto_promoted_at ? 'Q2 → Q1' : 'Q2 → Q1 hoje'
+  const promotedTitle = task.auto_promoted_at
+    ? 'Promovida automaticamente de Q2 para Q1 pelo prazo'
+    : 'Recorrente de Q2 promovida para Q1 hoje'
   const origin = getTaskOrigin(projects, task)
   const project = origin?.project || null
   const taskPriority = PRIORITIES.find((priority) => priority.value === task.priority)
@@ -224,17 +231,17 @@ function TaskCardContent({
           </div>
           {(hasLeftBadges || hasFocusGroup) && <div className="task-card-meta is-matrix-meta">
             {hasLeftBadges && <div className="task-card-badges">
-              {showQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
+              {showQuadrant && !isPromotedToQ1 && <QuadrantBadge quadrant={effectiveQuadrant} />}
+              {isPromotedToQ1 && <span
+                className={`task-card-matrix-chip is-promoted${showQuadrant ? ' is-quadrant-slot' : ''}`}
+                title={promotedTitle}
+              >
+                {promotedLabel}
+              </span>}
               {task.is_reminder && <CategoryBadge category={task.category} />}
               {!hideOriginBadge && <TaskOriginBadge origin={origin} />}
               {task.subtasks?.length > 0 && <span className="task-card-checklist" aria-label={`${completedSubtasks} de ${task.subtasks.length} itens da checklist concluídos`}>
                 {completedSubtasks}/{task.subtasks.length}
-              </span>}
-              {task.auto_promoted_at && <span className="task-card-matrix-chip is-promoted" title="Promovida automaticamente de Q2 pelo prazo">
-                ↑ Q2
-              </span>}
-              {!task.auto_promoted_at && task.promoted_for_today && <span className="task-card-matrix-chip is-promoted" title="Recorrente de Q2 promovida para Q1 hoje">
-                ↑ Q2 hoje
               </span>}
               {task.auto_rescheduled_at && <span className="task-card-matrix-chip" title="Remanejada automaticamente">
                 Remanejada

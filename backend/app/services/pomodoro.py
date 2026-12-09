@@ -634,7 +634,7 @@ def get_pomodoro_state(db: Session, now: datetime | None = None) -> PomodoroStat
         cycle_in_set = 0
 
     serialized_active = _serialize_sessions(db, [active], now_utc, config=config)[0] if active is not None else None
-    serialized_recent = _serialize_sessions(db, today_finished[:15], now_utc, config=config)
+    serialized_recent = _serialize_sessions(db, today_finished[:50], now_utc, config=config)
 
     return PomodoroStateOut(
         server_now=now_utc,

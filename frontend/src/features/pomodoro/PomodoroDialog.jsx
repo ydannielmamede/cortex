@@ -461,302 +461,308 @@ export function PomodoroDialog() {
         {loading && !state
           ? <div className="pomodoro-loading" role="status">Carregando Pomodoro...</div>
           : <>
-            {!activeSession && <div className="pomodoro-phase-tabs" role="group" aria-label="Escolher fase do Pomodoro">
-              {POMODORO_PHASES.map((phase) => {
-                const phaseIsBreak = phase.value !== 'focus'
-                return <button
-                  key={phase.value}
-                  type="button"
-                  className={`pomodoro-phase-tab${phaseIsBreak ? ' is-break-tab' : ' is-focus-tab'}${selectedPhase === phase.value ? ' active' : ''}`}
-                  aria-pressed={selectedPhase === phase.value}
-                  disabled={busy}
-                  onClick={() => setSelectedPhase(phase.value)}
-                >
-                  <span>{phase.label}</span>
-                  <small>{getPhaseDurationMinutes(settings, phase.value)} min</small>
-                </button>
-              })}
-            </div>}
-
-            <section className={`pomodoro-clock-card ${ringTone}`} aria-label="Cronômetro Pomodoro">
-              <div className="pomodoro-ring-wrap">
-                <svg className="pomodoro-ring" viewBox="0 0 200 200" aria-hidden="true">
-                  <circle className="pomodoro-ring-track" cx="100" cy="100" r={RING_RADIUS} />
-                  <circle
-                    className="pomodoro-ring-progress"
-                    cx="100"
-                    cy="100"
-                    r={RING_RADIUS}
-                    strokeDasharray={RING_CIRCUMFERENCE}
-                    strokeDashoffset={ringOffset}
-                  />
-                </svg>
-                <div className="pomodoro-clock-center">
-                  <span className="pomodoro-clock-phase">{displayPhaseMeta.label}</span>
-                  <strong className="pomodoro-clock-time" aria-live="off">
-                    {formatCountdown(displayedSeconds)}
-                  </strong>
-                  <span className="pomodoro-clock-target" title={clockSubline}>
-                    {clockSubline}
-                  </span>
-                </div>
-              </div>
-
-              <div className="pomodoro-clock-footer">
-                <div className="pomodoro-cycle-dots" role="img" aria-label={cycleDotsAriaLabel}>
-                  {Array.from({ length: Math.min(totalCyclesInSet, 12) }, (_, index) => {
-                    const cycleNumber = index + 1
-                    const currentRef = activeBlockCycles ? activeBlockCurrent : activeSession?.cycle_index
-                    const isActiveFocus = activeSession?.phase === 'focus' && currentRef === cycleNumber
-                    const isDone = activeBlockCycles
-                      ? cycleNumber <= filledCycles
-                      : activeSession?.phase === 'focus'
-                        ? cycleNumber < activeSession.cycle_index
-                        : cycleNumber <= filledCycles
-                    return <span
-                      key={cycleNumber}
-                      className={`pomodoro-cycle-dot${isDone ? ' is-done' : ''}${isActiveFocus ? ' is-current' : ''}`}
-                      title={`Ciclo ${cycleNumber} de ${totalCyclesInSet}`}
-                    />
-                  })}
-                </div>
-                {secondaryContext && <span className="pomodoro-clock-context">{secondaryContext}</span>}
-              </div>
-            </section>
-
-            {!activeSession && selectedPhase === 'focus' && <div className="pomodoro-task-picker">
-              <div className="pomodoro-target-tabs" role="group" aria-label="Vincular foco a">
-                {POMODORO_TARGET_KINDS.map((option) => <button
-                  key={option.value}
-                  type="button"
-                  className={`pomodoro-target-tab${targetKind === option.value ? ' active' : ''}`}
-                  aria-pressed={targetKind === option.value}
-                  disabled={busy}
-                  onClick={() => setTargetKind(option.value)}
-                >
-                  {option.label}
-                </button>)}
-              </div>
-
-              {targetKind === 'task' && <>
-                <label htmlFor="pomodoro-task-select">Escolher tarefa</label>
-                <select
-                  id="pomodoro-task-select"
-                  value={selectedTaskId}
-                  disabled={busy}
-                  onChange={(event) => setSelectedTaskId(event.target.value)}
-                >
-                  <option value="">Selecione uma tarefa…</option>
-                  {focusableTasks.map((item) => {
-                    const taskProject = projectByTaskId.get(item.id)
-                    const originSuffix = taskProject
-                      ? ` · ${taskProject.title}`
-                      : item.category?.name
-                        ? ` · ${item.category.name}`
-                        : ''
-                    const cyclesSuffix = item.focused_cycles > 0 ? ` (${formatCycleCount(item.focused_cycles)})` : ''
-                    return <option key={item.id} value={String(item.id)}>
-                      {item.status === 'Em andamento' ? '▶ ' : ''}{item.title}{originSuffix}{cyclesSuffix}
-                    </option>
-                  })}
-                </select>
-                {selectedTask && selectedTask.status === 'A fazer' && <label className="pomodoro-checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={moveToInProgress}
-                    onChange={(event) => setMoveToInProgress(event.target.checked)}
-                  />
-                  <span>Mover tarefa para &ldquo;Em andamento&rdquo; ao iniciar</span>
-                </label>}
-                {selectedTask && selectedTask.focused_cycles > 0 && <p className="pomodoro-target-hint">
-                  Já recebeu {formatCycleCount(selectedTask.focused_cycles)} ({formatFocusedMinutes(selectedTask.focused_minutes)})
-                  {selectedTask.estimated_minutes > 0 ? ` · estimado: ${formatFocusedMinutes(selectedTask.estimated_minutes)}` : ''}.
-                </p>}
-              </>}
-
-              {targetKind === 'project' && <>
-                <label htmlFor="pomodoro-project-select">Escolher projeto</label>
-                <select
-                  id="pomodoro-project-select"
-                  value={selectedProjectId}
-                  disabled={busy}
-                  onChange={(event) => setSelectedProjectId(event.target.value)}
-                >
-                  <option value="">Selecione um projeto…</option>
-                  {focusableProjects.map((project) => <option key={project.id} value={String(project.id)}>
-                    {project.title}{project.focused_minutes_last_7_days > 0 ? ` · ${formatFocusedMinutes(project.focused_minutes_last_7_days)} na semana` : ''}
-                  </option>)}
-                </select>
-                {selectedProject && <p className="pomodoro-target-hint">
-                  O tempo será somado ao projeto <strong>{selectedProject.title}</strong> no Resumo.
-                </p>}
-              </>}
-
-              {targetKind === 'time_block' && <>
-                <label htmlFor="pomodoro-block-select">Escolher bloco de tempo de hoje</label>
-                {todayBlocks.length === 0
-                  ? <p className="pomodoro-target-hint">
-                    Nenhum bloco planejado para hoje. Crie um bloco na Agenda do dia (Quadro → Dia) para dividi-lo em ciclos.
-                  </p>
-                  : <>
-                    <select
-                      id="pomodoro-block-select"
-                      value={selectedTimeBlockId}
+            <div className="pomodoro-main-grid">
+              <div className="pomodoro-primary-col">
+                {!activeSession && <div className="pomodoro-phase-tabs" role="group" aria-label="Escolher fase do Pomodoro">
+                  {POMODORO_PHASES.map((phase) => {
+                    const phaseIsBreak = phase.value !== 'focus'
+                    return <button
+                      key={phase.value}
+                      type="button"
+                      className={`pomodoro-phase-tab${phaseIsBreak ? ' is-break-tab' : ' is-focus-tab'}${selectedPhase === phase.value ? ' active' : ''}`}
+                      aria-pressed={selectedPhase === phase.value}
                       disabled={busy}
-                      onChange={(event) => setSelectedTimeBlockId(event.target.value)}
+                      onClick={() => setSelectedPhase(phase.value)}
                     >
-                      <option value="">Selecione um bloco de hoje…</option>
-                      {todayBlocks.map((block) => {
-                        const plan = computeTimeBlockPomodoroPlan(block.duration_minutes, settings)
-                        const totalPlanned = block.planned_pomodoro_cycles || plan.plannedCycles
-                        const doneCycles = block.completed_pomodoro_cycles || 0
-                        return <option key={block.id} value={String(block.id)}>
-                          {minutesToTimeString(block.start_minute)}–{minutesToTimeString(block.end_minute)} · {block.display_title} ({doneCycles}/{totalPlanned} {totalPlanned === 1 ? 'ciclo' : 'ciclos'})
+                      <span>{phase.label}</span>
+                      <small>{getPhaseDurationMinutes(settings, phase.value)} min</small>
+                    </button>
+                  })}
+                </div>}
+
+                <section className={`pomodoro-clock-card ${ringTone}`} aria-label="Cronômetro Pomodoro">
+                  <div className="pomodoro-ring-wrap">
+                    <svg className="pomodoro-ring" viewBox="0 0 200 200" aria-hidden="true">
+                      <circle className="pomodoro-ring-track" cx="100" cy="100" r={RING_RADIUS} />
+                      <circle
+                        className="pomodoro-ring-progress"
+                        cx="100"
+                        cy="100"
+                        r={RING_RADIUS}
+                        strokeDasharray={RING_CIRCUMFERENCE}
+                        strokeDashoffset={ringOffset}
+                      />
+                    </svg>
+                    <div className="pomodoro-clock-center">
+                      <span className="pomodoro-clock-phase">{displayPhaseMeta.label}</span>
+                      <strong className="pomodoro-clock-time" aria-live="off">
+                        {formatCountdown(displayedSeconds)}
+                      </strong>
+                      <span className="pomodoro-clock-target" title={clockSubline}>
+                        {clockSubline}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pomodoro-clock-footer">
+                    <div className="pomodoro-cycle-dots" role="img" aria-label={cycleDotsAriaLabel}>
+                      {Array.from({ length: Math.min(totalCyclesInSet, 12) }, (_, index) => {
+                        const cycleNumber = index + 1
+                        const currentRef = activeBlockCycles ? activeBlockCurrent : activeSession?.cycle_index
+                        const isActiveFocus = activeSession?.phase === 'focus' && currentRef === cycleNumber
+                        const isDone = activeBlockCycles
+                          ? cycleNumber <= filledCycles
+                          : activeSession?.phase === 'focus'
+                            ? cycleNumber < activeSession.cycle_index
+                            : cycleNumber <= filledCycles
+                        return <span
+                          key={cycleNumber}
+                          className={`pomodoro-cycle-dot${isDone ? ' is-done' : ''}${isActiveFocus ? ' is-current' : ''}`}
+                          title={`Ciclo ${cycleNumber} de ${totalCyclesInSet}`}
+                        />
+                      })}
+                    </div>
+                    {secondaryContext && <span className="pomodoro-clock-context">{secondaryContext}</span>}
+                  </div>
+                </section>
+
+                <div className="pomodoro-controls-wrap">
+                  <div className="pomodoro-controls">
+                    {!activeSession
+                      ? <button
+                        type="button"
+                        className="pomodoro-btn-primary"
+                        disabled={startDisabled}
+                        onClick={() => void handleStart()}
+                      >
+                        <Play className="ui-icon" aria-hidden="true" />
+                        {selectedPhase === 'focus'
+                          ? 'Iniciar foco'
+                          : `Iniciar ${displayPhaseMeta.label.toLowerCase()}`}
+                      </button>
+                      : <>
+                        {activeSession.status === 'running'
+                          ? <button
+                            type="button"
+                            className={isOvertime ? 'pomodoro-btn-secondary' : 'pomodoro-btn-primary'}
+                            disabled={busy}
+                            onClick={() => void pause()}
+                          >
+                            <Pause className="ui-icon" aria-hidden="true" /> Pausar
+                          </button>
+                          : <button
+                            type="button"
+                            className="pomodoro-btn-primary"
+                            disabled={busy}
+                            onClick={() => void resume()}
+                          >
+                            <Play className="ui-icon" aria-hidden="true" /> Retomar
+                          </button>}
+
+                        <button
+                          type="button"
+                          className={isOvertime ? 'pomodoro-btn-primary' : 'pomodoro-btn-secondary'}
+                          title="Encerra agora e conta este ciclo no histórico"
+                          aria-label="Terminar agora e contar este ciclo"
+                          disabled={busy}
+                          onClick={() => void complete({ completeTask: false })}
+                        >
+                          <Check className="ui-icon" aria-hidden="true" /> Terminar agora
+                        </button>
+
+                        {canCompleteLinkedTask && <button
+                          type="button"
+                          className="pomodoro-btn-success"
+                          title="Conta este ciclo e marca a tarefa como concluída"
+                          disabled={busy}
+                          onClick={() => void complete({ completeTask: true })}
+                        >
+                          <CheckCircle2 className="ui-icon" aria-hidden="true" /> Terminar + tarefa
+                        </button>}
+
+                        <button
+                          type="button"
+                          className="pomodoro-btn-discard"
+                          title="Descarta a sessão sem contar no histórico"
+                          aria-label="Descartar ciclo sem contabilizar"
+                          disabled={busy}
+                          onClick={() => setConfirmDiscardOpen(true)}
+                        >
+                          <Trash2 className="ui-icon" aria-hidden="true" /> Descartar
+                        </button>
+                      </>}
+                  </div>
+                  {activeSession && <p className="pomodoro-shortcut-hint">
+                    <kbd>Espaço</kbd> para pausar ou retomar · <strong>Terminar agora</strong> conta o ciclo · <strong>Descartar</strong> não conta
+                  </p>}
+                </div>
+              </div>
+
+              <div className="pomodoro-secondary-col">
+                {!activeSession && selectedPhase === 'focus' && <div className="pomodoro-task-picker">
+                  <div className="pomodoro-target-tabs" role="group" aria-label="Vincular foco a">
+                    {POMODORO_TARGET_KINDS.map((option) => <button
+                      key={option.value}
+                      type="button"
+                      className={`pomodoro-target-tab${targetKind === option.value ? ' active' : ''}`}
+                      aria-pressed={targetKind === option.value}
+                      disabled={busy}
+                      onClick={() => setTargetKind(option.value)}
+                    >
+                      {option.label}
+                    </button>)}
+                  </div>
+
+                  {targetKind === 'task' && <>
+                    <label htmlFor="pomodoro-task-select">Escolher tarefa</label>
+                    <select
+                      id="pomodoro-task-select"
+                      value={selectedTaskId}
+                      disabled={busy}
+                      onChange={(event) => setSelectedTaskId(event.target.value)}
+                    >
+                      <option value="">Selecione uma tarefa…</option>
+                      {focusableTasks.map((item) => {
+                        const taskProject = projectByTaskId.get(item.id)
+                        const originSuffix = taskProject
+                          ? ` · ${taskProject.title}`
+                          : item.category?.name
+                            ? ` · ${item.category.name}`
+                            : ''
+                        const cyclesSuffix = item.focused_cycles > 0 ? ` (${formatCycleCount(item.focused_cycles)})` : ''
+                        return <option key={item.id} value={String(item.id)}>
+                          {item.status === 'Em andamento' ? '▶ ' : ''}{item.title}{originSuffix}{cyclesSuffix}
                         </option>
                       })}
                     </select>
-                    {selectedTimeBlock && selectedBlockPlan && <div className="pomodoro-block-plan-card">
-                      <div className="pomodoro-block-plan-head">
-                        <Clock3 className="ui-icon" aria-hidden="true" />
-                        <strong>
-                          {minutesToTimeString(selectedTimeBlock.start_minute)}–{minutesToTimeString(selectedTimeBlock.end_minute)} ({formatDurationLabel(selectedTimeBlock.duration_minutes)})
-                        </strong>
-                        <span className="pomodoro-block-plan-pill">
-                          {formatCycleCount(selectedBlockPlan.plannedCycles)} de {selectedBlockPlan.focusMinutes} min
-                        </span>
-                      </div>
-                      <p className="pomodoro-target-hint">
-                        Progresso: <strong>{selectedTimeBlock.completed_pomodoro_cycles || 0} de {selectedBlockPlan.plannedCycles}</strong> concluídos
-                        {selectedTimeBlock.task ? ` · vinculado a "${selectedTimeBlock.task.title}"` : ''}.
+                    {selectedTask && selectedTask.status === 'A fazer' && <label className="pomodoro-checkbox-row">
+                      <input
+                        type="checkbox"
+                        checked={moveToInProgress}
+                        onChange={(event) => setMoveToInProgress(event.target.checked)}
+                      />
+                      <span>Mover tarefa para &ldquo;Em andamento&rdquo; ao iniciar</span>
+                    </label>}
+                    {selectedTask && selectedTask.focused_cycles > 0 && <p className="pomodoro-target-hint">
+                      Já recebeu {formatCycleCount(selectedTask.focused_cycles)} ({formatFocusedMinutes(selectedTask.focused_minutes)})
+                      {selectedTask.estimated_minutes > 0 ? ` · estimado: ${formatFocusedMinutes(selectedTask.estimated_minutes)}` : ''}.
+                    </p>}
+                  </>}
+
+                  {targetKind === 'project' && <>
+                    <label htmlFor="pomodoro-project-select">Escolher projeto</label>
+                    <select
+                      id="pomodoro-project-select"
+                      value={selectedProjectId}
+                      disabled={busy}
+                      onChange={(event) => setSelectedProjectId(event.target.value)}
+                    >
+                      <option value="">Selecione um projeto…</option>
+                      {focusableProjects.map((project) => <option key={project.id} value={String(project.id)}>
+                        {project.title}{project.focused_minutes_last_7_days > 0 ? ` · ${formatFocusedMinutes(project.focused_minutes_last_7_days)} na semana` : ''}
+                      </option>)}
+                    </select>
+                    {selectedProject && <p className="pomodoro-target-hint">
+                      O tempo será somado ao projeto <strong>{selectedProject.title}</strong> no Resumo.
+                    </p>}
+                  </>}
+
+                  {targetKind === 'time_block' && <>
+                    <label htmlFor="pomodoro-block-select">Escolher bloco de tempo de hoje</label>
+                    {todayBlocks.length === 0
+                      ? <p className="pomodoro-target-hint">
+                        Nenhum bloco planejado para hoje. Crie um bloco na Agenda do dia (Quadro → Dia) para dividi-lo em ciclos.
                       </p>
-                    </div>}
+                      : <>
+                        <select
+                          id="pomodoro-block-select"
+                          value={selectedTimeBlockId}
+                          disabled={busy}
+                          onChange={(event) => setSelectedTimeBlockId(event.target.value)}
+                        >
+                          <option value="">Selecione um bloco de hoje…</option>
+                          {todayBlocks.map((block) => {
+                            const plan = computeTimeBlockPomodoroPlan(block.duration_minutes, settings)
+                            const totalPlanned = block.planned_pomodoro_cycles || plan.plannedCycles
+                            const doneCycles = block.completed_pomodoro_cycles || 0
+                            return <option key={block.id} value={String(block.id)}>
+                              {minutesToTimeString(block.start_minute)}–{minutesToTimeString(block.end_minute)} · {block.display_title} ({doneCycles}/{totalPlanned} {totalPlanned === 1 ? 'ciclo' : 'ciclos'})
+                            </option>
+                          })}
+                        </select>
+                        {selectedTimeBlock && selectedBlockPlan && <div className="pomodoro-block-plan-card">
+                          <div className="pomodoro-block-plan-head">
+                            <Clock3 className="ui-icon" aria-hidden="true" />
+                            <strong>
+                              {minutesToTimeString(selectedTimeBlock.start_minute)}–{minutesToTimeString(selectedTimeBlock.end_minute)} ({formatDurationLabel(selectedTimeBlock.duration_minutes)})
+                            </strong>
+                            <span className="pomodoro-block-plan-pill">
+                              {formatCycleCount(selectedBlockPlan.plannedCycles)} de {selectedBlockPlan.focusMinutes} min
+                            </span>
+                          </div>
+                          <p className="pomodoro-target-hint">
+                            Progresso: <strong>{selectedTimeBlock.completed_pomodoro_cycles || 0} de {selectedBlockPlan.plannedCycles}</strong> concluídos
+                            {selectedTimeBlock.task ? ` · vinculado a "${selectedTimeBlock.task.title}"` : ''}.
+                          </p>
+                        </div>}
+                      </>}
                   </>}
-              </>}
 
-              {targetKind === 'free' && <p className="pomodoro-target-hint">
-                Sessão livre sem vínculo — ainda conta no total diário e semanal de foco.
-              </p>}
-            </div>}
+                  {targetKind === 'free' && <p className="pomodoro-target-hint">
+                    Sessão livre sem vínculo — ainda conta no total diário e semanal de foco.
+                  </p>}
+                </div>}
 
-            <div className="pomodoro-controls-wrap">
-              <div className="pomodoro-controls">
-                {!activeSession
-                  ? <button
-                    type="button"
-                    className="pomodoro-btn-primary"
-                    disabled={startDisabled}
-                    onClick={() => void handleStart()}
-                  >
-                    <Play className="ui-icon" aria-hidden="true" />
-                    {selectedPhase === 'focus'
-                      ? 'Iniciar foco'
-                      : `Iniciar ${displayPhaseMeta.label.toLowerCase()}`}
-                  </button>
-                  : <>
-                    {activeSession.status === 'running'
-                      ? <button
-                        type="button"
-                        className={isOvertime ? 'pomodoro-btn-secondary' : 'pomodoro-btn-primary'}
-                        disabled={busy}
-                        onClick={() => void pause()}
-                      >
-                        <Pause className="ui-icon" aria-hidden="true" /> Pausar
-                      </button>
-                      : <button
-                        type="button"
-                        className="pomodoro-btn-primary"
-                        disabled={busy}
-                        onClick={() => void resume()}
-                      >
-                        <Play className="ui-icon" aria-hidden="true" /> Retomar
-                      </button>}
-
-                    <button
-                      type="button"
-                      className={isOvertime ? 'pomodoro-btn-primary' : 'pomodoro-btn-secondary'}
-                      title="Encerra agora e conta este ciclo no histórico"
-                      aria-label="Terminar agora e contar este ciclo"
-                      disabled={busy}
-                      onClick={() => void complete({ completeTask: false })}
-                    >
-                      <Check className="ui-icon" aria-hidden="true" /> Terminar agora
-                    </button>
-
-                    {canCompleteLinkedTask && <button
-                      type="button"
-                      className="pomodoro-btn-success"
-                      title="Conta este ciclo e marca a tarefa como concluída"
-                      disabled={busy}
-                      onClick={() => void complete({ completeTask: true })}
-                    >
-                      <CheckCircle2 className="ui-icon" aria-hidden="true" /> Terminar + tarefa
-                    </button>}
-
-                    <button
-                      type="button"
-                      className="pomodoro-btn-discard"
-                      title="Descarta a sessão sem contar no histórico"
-                      aria-label="Descartar ciclo sem contabilizar"
-                      disabled={busy}
-                      onClick={() => setConfirmDiscardOpen(true)}
-                    >
-                      <Trash2 className="ui-icon" aria-hidden="true" /> Descartar
-                    </button>
-                  </>}
+                <section className="pomodoro-section pomodoro-history-section">
+                  <div className="pomodoro-section-header">
+                    <h3>Sessões de hoje</h3>
+                  </div>
+                  {completedTodaySessions.length === 0
+                    ? <p className="pomodoro-empty">Nenhum ciclo ainda. Comece o primeiro.</p>
+                    : <ul className={`pomodoro-history-list${completedTodaySessions.length > 6 ? ' has-scroll' : ''}`}>
+                      {completedTodaySessions.map((item) => {
+                        const itemMeta = getPhaseMeta(item.phase)
+                        const minutes = Math.max(1, Math.round((item.elapsed_seconds || 0) / 60))
+                        const itemTitle = getSessionTargetLabel(item) || (item.phase === 'focus' ? 'Foco livre' : itemMeta.label)
+                        const sessionTime = formatSessionTime(item.completed_at || item.started_at)
+                        const isBreakItem = item.phase !== 'focus'
+                        const metaParts = [`${minutes} min`]
+                        if (isBreakItem) {
+                          metaParts.push(itemMeta.label)
+                        } else if (item.target_kind === 'time_block' && item.planned_cycles && item.block_cycle_number) {
+                          metaParts.push(`Ciclo ${item.block_cycle_number}/${item.planned_cycles}`)
+                        } else if (item.project_title && item.project_title !== itemTitle) {
+                          metaParts.push(item.project_title)
+                        } else if (item.target_kind === 'project') {
+                          metaParts.push('Projeto')
+                        }
+                        return <li key={item.id} className={`pomodoro-history-item${isBreakItem ? ' is-break' : ''}`}>
+                          <span className={`pomodoro-history-icon${isBreakItem ? ' is-break' : ''}`} aria-hidden="true">
+                            {isBreakItem
+                              ? <Coffee className="ui-icon" />
+                              : <Timer className="ui-icon" />}
+                          </span>
+                          <div className="pomodoro-history-main">
+                            <strong>{itemTitle}</strong>
+                            <small>{metaParts.join(' · ')}</small>
+                          </div>
+                          <time className="pomodoro-history-time">{sessionTime}</time>
+                          <button
+                            type="button"
+                            className="pomodoro-history-delete-btn"
+                            title={`Apagar "${itemTitle}"`}
+                            aria-label={`Apagar sessão ${itemTitle}`}
+                            disabled={busy}
+                            onClick={() => setSessionToDelete({ id: item.id, title: itemTitle, minutes })}
+                          >
+                            <X className="ui-icon" aria-hidden="true" />
+                          </button>
+                        </li>
+                      })}
+                    </ul>}
+                </section>
               </div>
-              {activeSession && <p className="pomodoro-shortcut-hint">
-                <kbd>Espaço</kbd> para pausar ou retomar · <strong>Terminar agora</strong> conta o ciclo · <strong>Descartar</strong> não conta
-              </p>}
             </div>
-
-            <section className="pomodoro-section">
-              <div className="pomodoro-section-header">
-                <h3>Sessões de hoje</h3>
-              </div>
-              {completedTodaySessions.length === 0
-                ? <p className="pomodoro-empty">Nenhum ciclo ainda. Comece o primeiro.</p>
-                : <ul className="pomodoro-history-list">
-                  {completedTodaySessions.slice(0, 8).map((item) => {
-                    const itemMeta = getPhaseMeta(item.phase)
-                    const minutes = Math.max(1, Math.round((item.elapsed_seconds || 0) / 60))
-                    const itemTitle = getSessionTargetLabel(item) || (item.phase === 'focus' ? 'Foco livre' : itemMeta.label)
-                    const sessionTime = formatSessionTime(item.completed_at || item.started_at)
-                    const isBreakItem = item.phase !== 'focus'
-                    const metaParts = [`${minutes} min`]
-                    if (isBreakItem) {
-                      metaParts.push(itemMeta.label)
-                    } else if (item.target_kind === 'time_block' && item.planned_cycles && item.block_cycle_number) {
-                      metaParts.push(`Ciclo ${item.block_cycle_number}/${item.planned_cycles}`)
-                    } else if (item.project_title && item.project_title !== itemTitle) {
-                      metaParts.push(item.project_title)
-                    } else if (item.target_kind === 'project') {
-                      metaParts.push('Projeto')
-                    }
-                    return <li key={item.id} className={`pomodoro-history-item${isBreakItem ? ' is-break' : ''}`}>
-                      <span className={`pomodoro-history-icon${isBreakItem ? ' is-break' : ''}`} aria-hidden="true">
-                        {isBreakItem
-                          ? <Coffee className="ui-icon" />
-                          : <Timer className="ui-icon" />}
-                      </span>
-                      <div className="pomodoro-history-main">
-                        <strong>{itemTitle}</strong>
-                        <small>{metaParts.join(' · ')}</small>
-                      </div>
-                      <time className="pomodoro-history-time">{sessionTime}</time>
-                      <button
-                        type="button"
-                        className="pomodoro-history-delete-btn"
-                        title={`Apagar "${itemTitle}"`}
-                        aria-label={`Apagar sessão ${itemTitle}`}
-                        disabled={busy}
-                        onClick={() => setSessionToDelete({ id: item.id, title: itemTitle, minutes })}
-                      >
-                        <X className="ui-icon" aria-hidden="true" />
-                      </button>
-                    </li>
-                  })}
-                </ul>}
-            </section>
 
             <section className="pomodoro-section pomodoro-settings-section">
               <button

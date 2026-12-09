@@ -76,6 +76,8 @@ export function PomodoroDialog() {
     activeSession,
     liveRemainingSeconds,
     isOvertime,
+    selectedPhase,
+    setSelectedPhase,
     targetKind,
     setTargetKind,
     selectedTaskId,
@@ -98,9 +100,7 @@ export function PomodoroDialog() {
 
   const settings = state?.settings
   const today = state?.today
-  const suggestedNextPhase = state?.suggested_next_phase || 'focus'
 
-  const [selectedPhase, setSelectedPhase] = useState(suggestedNextPhase)
   const [moveToInProgress, setMoveToInProgress] = useState(true)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
@@ -125,10 +125,9 @@ export function PomodoroDialog() {
 
   useEffect(() => {
     if (!activeSession) {
-      setSelectedPhase(suggestedNextPhase)
       setConfirmDiscardOpen(false)
     }
-  }, [activeSession, suggestedNextPhase])
+  }, [activeSession])
 
   useEffect(() => {
     if (!settings) return
@@ -445,7 +444,7 @@ export function PomodoroDialog() {
               disabled={busy}
               onClick={() => void switchFocusToPendingTarget()}
             >
-              Trocar agora
+              Trocar alvo
             </button>
             <button
               type="button"

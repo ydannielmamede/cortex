@@ -37,7 +37,7 @@ export function getShortProviderLabel(providerId) {
   return SHORT_LABELS[providerId] || 'Conectar IA'
 }
 
-export function IntegrationsModal({ open, onClose, initialData = null, onUpdated }) {
+export function IntegrationsModal({ open, onClose, initialData = null, onUpdated, onOpenDataCleanup }) {
   const [data, setData] = useState(initialData)
   const [loading, setLoading] = useState(!initialData)
   const [loadError, setLoadError] = useState('')
@@ -613,6 +613,34 @@ export function IntegrationsModal({ open, onClose, initialData = null, onUpdated
                 </span>
               </button>
             </div>
+
+            {onOpenDataCleanup && <>
+              <div className="integrations-divider" role="separator">
+                <span>manutenção de dados</span>
+              </div>
+
+              <div className="integrations-provider-stack">
+                <button
+                  type="button"
+                  className="integrations-oauth-row integrations-danger-row"
+                  onClick={() => {
+                    onClose()
+                    onOpenDataCleanup()
+                  }}
+                >
+                  <span className="integrations-danger-badge" aria-hidden="true">
+                    <Trash2 className="ui-icon" />
+                  </span>
+                  <span className="integrations-oauth-copy">
+                    <strong>Limpar dados do Cortex</strong>
+                    <small>Apagar lembretes, tarefas e blocos de tempo em lote mantendo configurações</small>
+                  </span>
+                  <span className="integrations-oauth-right">
+                    <ChevronRight className="integrations-chevron" aria-hidden="true" />
+                  </span>
+                </button>
+              </div>
+            </>}
 
             <div className={`integrations-vault-footnote ${data.vault.dedicated_master_key ? 'is-strong' : 'is-warning'}`}>
               {data.vault.dedicated_master_key

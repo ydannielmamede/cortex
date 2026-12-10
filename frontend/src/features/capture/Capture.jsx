@@ -29,7 +29,7 @@ function getShortcutLabel() {
   return /Mac|iPod|iPhone|iPad/i.test(platform) ? '⌘+Enter' : 'Ctrl+Enter'
 }
 
-export function Capture({ categories, projects, capture, inputRef, onPreviewVisibilityChange }) {
+export function Capture({ categories, projects, capture, inputRef, onPreviewVisibilityChange, onOpenDataCleanup }) {
   const { openNewTask } = useTaskEditor()
   const [expandedKey, setExpandedKey] = useState(null)
   const [integrationsOpen, setIntegrationsOpen] = useState(false)
@@ -203,6 +203,7 @@ export function Capture({ categories, projects, capture, inputRef, onPreviewVisi
       onClose={() => setIntegrationsOpen(false)}
       initialData={integrationsSummary}
       onUpdated={setIntegrationsSummary}
+      onOpenDataCleanup={onOpenDataCleanup}
     />
     {error && <p className="error" role="alert">{error} {canRetryOrganize && <button type="button" className="capture-retry-button" onClick={() => void organize()} disabled={loading}>Tentar novamente</button>}</p>}
     {savedMessage && <p className="capture-success" role="status" aria-live="polite">{savedMessage}</p>}

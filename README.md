@@ -174,7 +174,8 @@ cortex/
 │   └── vite.config.js       # Servidor de desenvolvimento com proxy /api -> 127.0.0.1:8000
 ├── migrations/              # Histórico de evolução do banco gerenciado pelo Alembic
 ├── scripts/
-│   └── backup_database.py   # Backup consistente a quente via API nativa sqlite3.Connection.backup()
+│   ├── backup_database.py   # Backup consistente a quente via API nativa sqlite3.Connection.backup()
+│   └── clear_data.py        # Limpeza em lote de lembretes, tarefas e blocos com backup automático
 ├── Dockerfile               # Build multi-stage (Node compila o frontend; Python executa a aplicação)
 ├── docker-compose.yml       # Orquestração de serviço único com volumes persistentes (/data e /backups)
 └── docker-entrypoint.py     # Aplica migrações Alembic automaticamente e inicia 1 worker Uvicorn
@@ -367,6 +368,38 @@ docker compose exec app python scripts/backup_database.py
 2. Remova ou mova os arquivos atuais `cortex.db`, `cortex.db-wal` e `cortex.db-shm` da pasta de dados e copie o arquivo `.db` de backup para `cortex.db`.
 3. Suba novamente a aplicação (`docker compose start app` ou inicie o `uvicorn`).
 
+### Limpar lembretes, tarefas e blocos de tempo em lote
+
+Quando quiser zerar seus dados de uso mantendo suas configurações (**integrações de IA, Telegram, Calendário `.ics`, ajustes do Pomodoro e templates de projeto são sempre preservados**), você pode fazer pela **interface** ou pelo **script CLI**:
+
+- **Pela interface web**: abra a paleta de comandos (`Ctrl+K` / botão **Buscar**) e pesquise por **"Limpar dados do Cortex"**, ou abra **Conectar provedores** na tela inicial e clique em **Limpar dados do Cortex**. O modal mostra a contagem real de cada grupo, permite marcar/desmarcar o que apagar (por padrão: lembretes, tarefas e blocos de tempo; projetos, categorias e histórico Pomodoro são opcionais) e exige sua **senha atual** + a palavra **`LIMPAR`**.
+- **Pelo terminal (Docker)**:
+
+```bash
+# Padrão: apaga lembretes, tarefas e blocos de tempo (gera backup automático em /backups antes)
+docker compose exec app python scripts/clear_data.py
+
+# Incluir também projetos e tópicos
+docker compose exec app python scripts/clear_data.py --include-projects
+
+# Apagar tudo (lembretes, tarefas, blocos, projetos, categorias e histórico Pomodoro)
+docker compose exec app python scripts/clear_data.py --all
+
+# Apenas simular sem alterar o banco
+docker compose exec app python scripts/clear_data.py --dry-run
+```
+
+- **Pelo terminal (instalação local sem Docker)**:
+
+```bash
+.venv/bin/python scripts/clear_data.py
+```
+
+**O que esse script faz:**
+- Mostra as contagens atuais do banco e pede confirmação digitando `LIMPAR` (use `--yes` para automações).
+- Gera automaticamente um backup consistente via `sqlite3.Connection.backup()` em `/backups` (Docker) ou `./data/backups` (local) antes de apagar (use `--no-backup` se quiser pular).
+- Apaga apenas os grupos escolhidos em uma única transação, preservando integrações, ajustes do Pomodoro e templates.
+
 ---
 
 ## Referência Rápida da API REST
@@ -385,6 +418,7 @@ Todas as rotas da API ficam sob `/api/v1` e exigem autenticação (exceto `/heal
 | **Integrações** | `GET /api/v1/integrations`<br>`PUT /api/v1/integrations/ai/{provider}`<br>`POST /api/v1/integrations/ai/active`<br>`POST /api/v1/integrations/ai/{provider}/delete`<br>`POST /api/v1/integrations/ai/test`<br>`PUT /api/v1/integrations/telegram`<br>`POST /api/v1/integrations/telegram/delete`<br>`POST /api/v1/integrations/telegram/test`<br>`POST /api/v1/integrations/telegram/send-summary`<br>`PUT /api/v1/integrations/calendar`<br>`POST /api/v1/integrations/calendar/reveal`<br>`POST /api/v1/integrations/calendar/rotate`<br>`POST /api/v1/integrations/calendar/delete` | Gerencia credenciais criptografadas (`AES-256-GCM`) de ChatGPT, Claude, Gemini, provedor personalizado, Bot do Telegram (com resumo matinal agendado, comando `/resumo` e alertas no horário com botões *Concluir* / *Adiar*) e assinatura privada de **Calendário (.ics)** com confirmação de senha e rotação/revogação de token. |
 | **Calendário (.ics)** | `GET /api/v1/calendar/feed/{token}.ics` | Serve um feed iCalendar (**RFC 5545**) somente leitura protegido por token aleatório (validado em tempo constante) com lembretes (avulsos e recorrentes), blocos de tempo e tarefas com prazo, suportando filtro opcional (`?include=reminders,blocks,tasks`) e cache condicional (`ETag` / `304`). Assine pelo Tailscale no Android via **ICSx⁵** (aparece no Google Agenda do celular), Apple Calendar, Thunderbird ou GNOME Calendar. |
 | **Pomodoro** | `GET /api/v1/pomodoro/state`<br>`POST /api/v1/pomodoro/start`<br>`POST /api/v1/pomodoro/pause`<br>`POST /api/v1/pomodoro/resume`<br>`POST /api/v1/pomodoro/complete`<br>`POST /api/v1/pomodoro/cancel`<br>`GET /api/v1/pomodoro/history`<br>`GET /api/v1/pomodoro/summary`<br>`PUT /api/v1/pomodoro/settings`<br>`DELETE /api/v1/pomodoro/sessions/{id}`<br>`DELETE /api/v1/pomodoro/free/sessions`<br>`DELETE /api/v1/pomodoro/tasks/{task_id}/sessions` | Controla ciclos de foco e pausas persistidos no banco, sugere a próxima fase automaticamente, vincula opcionalmente uma tarefa, um projeto ou um bloco de tempo (calculando ciclos planejados para a duração do bloco), agrega tempo semanal por projeto e ciclos por tarefa, permite apagar sessões individuais, zerar ciclos de uma tarefa ou limpar foco livre, e armazena histórico e configurações de duração/alertas. |
+| **Manutenção** | `GET /api/v1/maintenance/data-summary`<br>`POST /api/v1/maintenance/clear-data` | Retorna contagens atuais por tipo de registro e executa limpeza atômica em lote (lembretes, tarefas, blocos de tempo e opcionais como projetos, categorias e histórico Pomodoro) exigindo senha atual + frase `LIMPAR`, preservando sempre integrações, ajustes do Pomodoro e templates. |
 
 ---
 

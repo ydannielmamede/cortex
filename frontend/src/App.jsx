@@ -21,6 +21,7 @@ import { useCaptureController } from './features/capture/useCaptureController.js
 import { CommandPalette } from './features/command/CommandPalette.jsx'
 import { HomeProjectCarousel } from './features/home/HomeProjectCarousel.jsx'
 import { HomeToday } from './features/home/HomeToday.jsx'
+import { DataCleanupModal } from './features/maintenance/DataCleanupModal.jsx'
 import { PomodoroDialog } from './features/pomodoro/PomodoroDialog.jsx'
 import { PomodoroHeaderButton } from './features/pomodoro/PomodoroHeaderButton.jsx'
 import { PomodoroProvider } from './features/pomodoro/PomodoroProvider.jsx'
@@ -61,6 +62,8 @@ export default function App() {
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
+  const [dataCleanupOpen, setDataCleanupOpen] = useState(false)
+  const [dataRefreshKey, setDataRefreshKey] = useState(0)
   const [shutdownTrigger, setShutdownTrigger] = useState(0)
   const [captureSaveBarVisible, setCaptureSaveBarVisible] = useState(false)
   const headerRef = useRef(null)
@@ -419,7 +422,7 @@ export default function App() {
         ? <ProjectDetailPage key={`project-${projectId}`} project={projectContexts.find((project) => project.id === projectId)} onBack={() => navigateTo('/projetos')} onRefresh={load} loading={!projectDataLoaded} />
         : page === 'summary'
           ? <SummaryView
-            key="summary"
+            key={`summary-${dataRefreshKey}`}
             tasks={tasks}
             projects={projectContexts}
             completedCheckTaskId={completedCheckTaskId}
@@ -435,13 +438,14 @@ export default function App() {
           : page === 'capture'
             ? <main key="capture" className={`home-view page-container page-enter${captureSaveBarVisible ? ' has-capture-save-bar' : ''}`} style={pageWillChange}>
               <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
-              <Capture categories={categories} projects={projectContexts} capture={captureController} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} />
+              <Capture categories={categories} projects={projectContexts} capture={captureController} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} onOpenDataCleanup={() => setDataCleanupOpen(true)} />
               <HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} onCreateProject={() => navigateTo('/projetos')} />
               <CalendarView tasks={tasks} />
             </main>
             : page === 'projects'
               ? <ProjectsView key="projects" projects={projectContexts} onTasksChanged={load} onOpenProject={openProject} showArchived={showArchivedProjects} onShowArchivedChange={setShowArchivedProjects} />
               : <BoardView
+                key={`board-${dataRefreshKey}`}
                 tasks={tasks}
                 setTasks={setTasks}
                 projects={projects}
@@ -494,6 +498,18 @@ export default function App() {
           onOpenDailyShutdown={() => {
             setShutdownTrigger((current) => current + 1)
             navigateTo('/resumo')
+          }}
+          onOpenDataCleanup={() => setDataCleanupOpen(true)}
+        />
+        <DataCleanupModal
+          open={dataCleanupOpen}
+          onClose={() => setDataCleanupOpen(false)}
+          onDataCleared={async (result) => {
+            await load()
+            setDataRefreshKey((current) => current + 1)
+            if (result?.deleted?.projects > 0 && page === 'project') {
+              navigateTo('/projetos')
+            }
           }}
         />
       </div>

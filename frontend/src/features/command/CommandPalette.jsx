@@ -13,6 +13,7 @@ import {
   Search,
   Sparkles,
   Timer,
+  Trash2,
 } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { Dialog } from '../../components/ui/Dialog.jsx'
@@ -42,6 +43,7 @@ export function CommandPalette({
   onOpenTimeBlocks,
   onOpenProject,
   onOpenDailyShutdown,
+  onOpenDataCleanup,
 }) {
   const { openTask, openNewTask } = useTaskEditor()
   const pomodoro = useOptionalPomodoro()
@@ -138,7 +140,15 @@ export function CommandPalette({
       icon: House,
       run: () => onNavigate?.('/'),
     },
-  ], [onFocusCapture, openNewTask, pomodoro, onOpenTimeBlocks, onOpenMatrix, onOpenBoardKanban, onNavigate, onOpenDailyShutdown])
+    ...(onOpenDataCleanup ? [{
+      id: 'action:clear-data',
+      title: 'Limpar dados do Cortex',
+      subtitle: 'Apagar lembretes, tarefas e blocos de tempo de uma vez',
+      keywords: 'limpar apagar zerar remover reset dados lembretes tarefas blocos manutencao',
+      icon: Trash2,
+      run: () => onOpenDataCleanup(),
+    }] : []),
+  ], [onFocusCapture, openNewTask, pomodoro, onOpenTimeBlocks, onOpenMatrix, onOpenBoardKanban, onNavigate, onOpenDailyShutdown, onOpenDataCleanup])
 
   const results = useMemo(
     () => buildCommandPaletteItems({ query, tasks, projects, actions: quickActions }),

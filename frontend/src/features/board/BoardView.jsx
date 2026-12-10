@@ -59,6 +59,7 @@ export function BoardView({
   onBoardProjectIdChange,
   boardViewMode: controlledBoardViewMode,
   onBoardViewModeChange,
+  onOpenRoutine,
   newlyCreatedBoardTaskIds,
   completedCheckTaskId,
   onRefresh,
@@ -309,7 +310,13 @@ export function BoardView({
                 ? `${matrixInboxCount} ${matrixInboxCount === 1 ? 'item aguardando' : 'itens aguardando'} na Caixa de entrada`
                 : undefined}
               className={boardViewMode === option.value ? 'active' : ''}
-              onClick={() => setBoardViewMode(option.value)}
+              onClick={() => {
+                if (option.value === 'day' && onOpenRoutine) {
+                  onOpenRoutine()
+                  return
+                }
+                setBoardViewMode(option.value)
+              }}
             >
               <span>{option.label}</span>
               {option.value === 'matrix' && matrixInboxCount > 0 && <span className="board-view-badge" aria-hidden="true">{matrixInboxCount}</span>}

@@ -48,8 +48,27 @@ def test_create_list_update_and_delete_free_and_linked_time_blocks(client):
     free_data = free_block.json()
     assert free_data["display_title"] == "Planejamento semanal"
     assert free_data["duration_minutes"] == 60
+    assert free_data["is_completed"] is False
+    assert free_data["completed_at"] is None
     assert free_data["has_conflict"] is False
     assert free_data["task"] is None
+
+    # Free / routine block can be marked completed and reopened
+    done_free = client.patch(
+        f"/api/v1/time-blocks/{free_data['id']}",
+        json={"completed": True},
+    )
+    assert done_free.status_code == 200
+    assert done_free.json()["is_completed"] is True
+    assert done_free.json()["completed_at"] is not None
+
+    reopened_free = client.patch(
+        f"/api/v1/time-blocks/{free_data['id']}",
+        json={"completed": False},
+    )
+    assert reopened_free.status_code == 200
+    assert reopened_free.json()["is_completed"] is False
+    assert reopened_free.json()["completed_at"] is None
 
     linked_block = client.post(
         "/api/v1/time-blocks",
@@ -136,12 +155,24 @@ def test_time_block_links_project_task_with_project_metadata_and_rejects_project
 
 
 def test_time_block_validation_rejects_short_duration_and_missing_title(client):
+    ten_minute_pause = client.post(
+        "/api/v1/time-blocks",
+        json={
+            "block_date": "2026-12-08",
+            "start_minute": 675,
+            "end_minute": 685,
+            "title": "Pausa",
+        },
+    )
+    assert ten_minute_pause.status_code == 201
+    assert ten_minute_pause.json()["duration_minutes"] == 10
+
     too_short = client.post(
         "/api/v1/time-blocks",
         json={
             "block_date": "2026-12-08",
             "start_minute": 540,
-            "end_minute": 550,
+            "end_minute": 545,
             "title": "Curto demais",
         },
     )
@@ -214,9 +245,9 @@ def test_capture_preview_and_confirm_persists_time_blocks_and_q2_lead_time(clien
                     "title": "Curto demais",
                     "block_date": "2026-12-08",
                     "start_time": "18:00",
-                    "end_time": "18:10",
+                    "end_time": "18:05",
                     "start_minute": 1080,
-                    "end_minute": 1090,
+                    "end_minute": 1085,
                 },
             ],
         })

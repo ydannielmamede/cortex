@@ -845,7 +845,7 @@ def test_capture_resolves_free_linked_existing_and_invalid_time_blocks(monkeypat
                     '"start_time":"17:00","end_time":"18:00"},'
                     '{"title":"Bloco curto demais","task_title":null,'
                     '"date_reference":{"expression":"hoje","type":"future"},'
-                    '"start_time":"19:00","end_time":"19:10"}'
+                    '"start_time":"19:00","end_time":"19:05"}'
                     ']}'
                 )
             },
@@ -922,7 +922,7 @@ def test_capture_resolves_free_linked_existing_and_invalid_time_blocks(monkeypat
     assert project_fallback_block.task_title is None
     assert project_fallback_block.task_id is None
 
-    # Bloco com duração < 15 min sinaliza invalid_time sem quebrar a resposta
+    # Bloco com duração < 10 min sinaliza invalid_time sem quebrar a resposta
     invalid_block = result.time_blocks[4]
     assert invalid_block.invalid_time is not None
     assert invalid_block.start_minute is None

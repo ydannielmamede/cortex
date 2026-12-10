@@ -16,6 +16,7 @@ from backend.app.api.v1.maintenance import router as maintenance_router
 from backend.app.api.v1.pomodoro import router as pomodoro_router
 from backend.app.api.v1.projects import router as projects_router
 from backend.app.api.v1.recurrence import router as recurrence_router
+from backend.app.api.v1.routine import router as routine_router
 from backend.app.api.v1.tasks import router as tasks_router
 from backend.app.api.v1.time_blocks import router as time_blocks_router
 from backend.app.core.config import settings
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 
 def run_maintenance_cycle(generated_for, session_factory=SessionLocal):
     from backend.app.services.recurrence import generate_all_occurrences
+    from backend.app.services.routine import apply_routine_horizon
 
     now = local_now()
     db = session_factory()
@@ -36,6 +38,7 @@ def run_maintenance_cycle(generated_for, session_factory=SessionLocal):
         reschedule_overdue_high_priority_tasks(db, now)
         if generated_for != now.date():
             generate_all_occurrences(db, now.date())
+            apply_routine_horizon(db, now.date())
             return now.date()
         return generated_for
     finally:
@@ -89,6 +92,7 @@ app.include_router(capture_router, prefix="/api/v1")
 app.include_router(recurrence_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
 app.include_router(time_blocks_router, prefix="/api/v1")
+app.include_router(routine_router, prefix="/api/v1")
 app.include_router(integrations_router, prefix="/api/v1")
 app.include_router(maintenance_router, prefix="/api/v1")
 app.include_router(pomodoro_router, prefix="/api/v1")

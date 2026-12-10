@@ -215,12 +215,12 @@ def test_apply_shutdown_blocks_creates_batch_and_validates(client):
         json={"title": "Escrever especificação", "parent_task_id": project["id"], "eisenhower_quadrant": "Q1"},
     ).json()
 
-    # Rejeita duração menor que 15 minutos
+    # Rejeita duração menor que 10 minutos
     invalid = client.post(
         "/api/v1/tasks/shutdown/blocks",
         json={
             "block_date": "2026-08-10",
-            "blocks": [{"task_id": task["id"], "title": task["title"], "start_minute": 540, "end_minute": 550}],
+            "blocks": [{"task_id": task["id"], "title": task["title"], "start_minute": 540, "end_minute": 545}],
         },
     )
     assert invalid.status_code == 422

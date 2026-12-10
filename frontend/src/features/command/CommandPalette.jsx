@@ -86,9 +86,9 @@ export function CommandPalette({
     },
     {
       id: 'action:day',
-      title: 'Ir para Agenda do Dia (Time Blocking)',
-      subtitle: 'Organizar blocos de tempo do dia',
-      keywords: 'dia blocos horario agenda',
+      title: 'Ir para Rotina / Agenda do Dia',
+      subtitle: 'Acompanhar atividades de hoje em Lista ou Grade',
+      keywords: 'rotina dia blocos horario agenda agora',
       icon: CalendarClock,
       run: () => onOpenTimeBlocks?.(),
     },

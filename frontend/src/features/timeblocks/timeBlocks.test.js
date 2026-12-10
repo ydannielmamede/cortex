@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildDayAgendaItems,
   clampBlockRange,
   computeBlockLayout,
   computeDayBlockSummary,
   findActiveOrNextBlock,
   formatDurationLabel,
+  formatWeekdaysSummary,
+  getBlockAccentColor,
   getDefaultDurationForTask,
   getTimedRemindersForDate,
+  isoWeekdayFromDateString,
   minutesToTimeString,
+  selectNowAndUpcoming,
   selectTimeBlockQueue,
   suggestNextStartMinute,
   timeStringToMinutes,
@@ -55,6 +60,7 @@ describe('timeBlocks helpers', () => {
 
     expect(computeDayBlockSummary(blocks)).toEqual({
       count: 3,
+      completedCount: 1,
       totalMinutes: 240,
       completedMinutes: 90,
       conflictCount: 2,
@@ -70,8 +76,58 @@ describe('timeBlocks helpers', () => {
     ]
     expect(selectTimeBlockQueue(tasks).map((item) => item.id)).toEqual([4, 3, 2])
     expect(getTimedRemindersForDate(tasks, '2026-12-08')).toEqual([
-      { id: 2, title: 'Comum', startMinute: 870, timeLabel: '14:30', color: '#6366f1', completed: false },
+      { id: 2, key: 'task-2', occurrenceId: null, title: 'Comum', startMinute: 870, timeLabel: '14:30', color: '#6366f1', completed: false },
     ])
+  })
+
+  it('extrai lembretes recorrentes com horário a partir de ocorrências e formata dias da rotina', () => {
+    const tasks = [
+      { id: 10, title: 'Saída para o Senac', is_reminder: true, category: { color: '#0EA5E9' } },
+    ]
+    const occurrences = [
+      { id: 'occurrence-5', task_id: 10, title: 'Saída para o Senac', occurrence_date: '2026-12-14', time: '13:50', completed: false },
+    ]
+    expect(getTimedRemindersForDate(tasks, '2026-12-14', occurrences)).toEqual([
+      { id: 10, key: 'occurrence-5', occurrenceId: 5, title: 'Saída para o Senac', startMinute: 830, timeLabel: '13:50', color: '#0EA5E9', completed: false },
+    ])
+    expect(isoWeekdayFromDateString('2026-12-14')).toBe(1)
+    expect(isoWeekdayFromDateString('2026-12-20')).toBe(7)
+    expect(formatWeekdaysSummary([1, 2, 3, 4, 5])).toBe('Seg–Sex')
+    expect(formatWeekdaysSummary([6])).toBe('Sáb')
+    expect(getBlockAccentColor({ routine_color: '#10B981' })).toBe('#10B981')
+  })
+
+  it('combina blocos e marcos em agenda cronológica e identifica item atual e próximos', () => {
+    const blocks = [
+      { id: 1, display_title: 'Almoço', start_minute: 780, end_minute: 820, is_completed: true, routine_color: '#16A34A' },
+      { id: 2, display_title: 'Curso técnico', start_minute: 840, end_minute: 1080, is_completed: false, routine_color: '#0284C7' },
+      { id: 3, display_title: 'Curso Full Stack', start_minute: 1080, end_minute: 1260, is_completed: false, routine_color: '#0284C7' },
+    ]
+    const reminders = [
+      { id: 10, key: 'occurrence-5', occurrenceId: 5, title: 'Saída para o Senac', startMinute: 830, timeLabel: '13:50', color: '#0EA5E9', completed: false },
+    ]
+
+    // Às 15:00 (900 min): Almoço e Saída já passaram, Curso técnico está ativo (25%), Full Stack é próximo
+    const items = buildDayAgendaItems(blocks, reminders, { dayRelation: 'today', nowMinute: 900 })
+    expect(items.map((item) => item.title)).toEqual([
+      'Almoço',
+      'Saída para o Senac',
+      'Curso técnico',
+      'Curso Full Stack',
+    ])
+    expect(items[0].temporalState).toBe('past')
+    expect(items[1].temporalState).toBe('past')
+    expect(items[2].temporalState).toBe('active')
+    expect(items[2].progressPercent).toBe(25)
+    expect(items[2].remainingMinutes).toBe(180)
+    expect(items[3].temporalState).toBe('upcoming')
+    expect(items[3].period).toBe('evening')
+
+    const snapshot = selectNowAndUpcoming(items, { limit: 2 })
+    expect(snapshot.current?.title).toBe('Curso técnico')
+    expect(snapshot.upcoming.map((item) => item.title)).toEqual(['Curso Full Stack'])
+    expect(snapshot.completedCount).toBe(1)
+    expect(snapshot.totalCount).toBe(3)
   })
 
   it('encontra bloco ativo ou próximo bloco do dia', () => {

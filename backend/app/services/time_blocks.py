@@ -1,9 +1,9 @@
-from datetime import date
+from datetime import date, datetime, timezone
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session, selectinload
 
-from backend.app.models.models import ProjectDirectory, Task, TimeBlock
+from backend.app.models.models import ProjectDirectory, Task, TaskStatus, TimeBlock
 from backend.app.schemas.time_blocks import (
     MIN_BLOCK_DURATION_MINUTES,
     MINUTES_PER_DAY,
@@ -131,6 +131,11 @@ def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut
             else 1
         )
         completed_cycles, focused_minutes = block_focus_totals.get(block.id, (0, 0))
+        is_completed = (
+            block.task.status == TaskStatus.DONE
+            if block.task is not None
+            else block.completed_at is not None
+        )
         serialized.append(
             TimeBlockOut(
                 id=block.id,
@@ -139,9 +144,13 @@ def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut
                 end_minute=block.end_minute,
                 duration_minutes=duration_minutes,
                 task_id=block.task_id,
+                routine_block_id=block.routine_block_id,
+                routine_color=block.routine_block.color if block.routine_block else None,
                 title=block.title,
                 display_title=display_title,
                 notes=block.notes,
+                is_completed=is_completed,
+                completed_at=block.completed_at,
                 has_conflict=block.id in conflict_ids,
                 planned_pomodoro_cycles=planned_cycles,
                 completed_pomodoro_cycles=completed_cycles,
@@ -156,7 +165,10 @@ def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut
 def list_time_blocks_for_date(db: Session, target_date: date) -> list[TimeBlockOut]:
     blocks = (
         db.query(TimeBlock)
-        .options(selectinload(TimeBlock.task).selectinload(Task.category))
+        .options(
+            selectinload(TimeBlock.task).selectinload(Task.category),
+            selectinload(TimeBlock.routine_block),
+        )
         .filter(TimeBlock.block_date == target_date)
         .order_by(TimeBlock.start_minute.asc(), TimeBlock.end_minute.asc(), TimeBlock.id.asc())
         .all()
@@ -209,6 +221,8 @@ def update_time_block(db: Session, block_id: int, payload: TimeBlockUpdate) -> T
     block.task_id = next_task_id
     block.title = next_title
     block.notes = next_notes
+    if "completed" in fields and payload.completed is not None:
+        block.completed_at = datetime.now(timezone.utc) if payload.completed else None
     db.commit()
 
     day_blocks = list_time_blocks_for_date(db, block.block_date)

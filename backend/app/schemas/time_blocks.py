@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from backend.app.models.models import EisenhowerQuadrant, TaskPriority, TaskStatus
 
-MIN_BLOCK_DURATION_MINUTES = 15
+MIN_BLOCK_DURATION_MINUTES = 10
 MINUTES_PER_DAY = 1440
 
 
@@ -24,6 +24,7 @@ class TimeBlockCreate(BaseModel):
     task_id: int | None = None
     title: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=2000)
+    completed: bool | None = None
 
     @field_validator("title", "notes")
     @classmethod
@@ -50,6 +51,7 @@ class TimeBlockUpdate(BaseModel):
     task_id: int | None = None
     title: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=2000)
+    completed: bool | None = None
 
     @field_validator("title", "notes")
     @classmethod
@@ -78,9 +80,13 @@ class TimeBlockOut(BaseModel):
     end_minute: int
     duration_minutes: int
     task_id: int | None = None
+    routine_block_id: int | None = None
+    routine_color: str | None = None
     title: str | None = None
     display_title: str
     notes: str | None = None
+    is_completed: bool = False
+    completed_at: datetime | None = None
     has_conflict: bool = False
     planned_pomodoro_cycles: int = 1
     completed_pomodoro_cycles: int = 0

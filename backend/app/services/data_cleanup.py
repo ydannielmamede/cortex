@@ -20,6 +20,7 @@ from backend.app.models.models import (
     PomodoroSession,
     ProjectDirectory,
     RecurrenceRule,
+    RoutineAppliedDay,
     Subtask,
     Task,
     TaskOccurrence,
@@ -189,6 +190,7 @@ def clear_cortex_data(db: Session, scope: DataCleanupScope) -> DataCounts:
             if not effective.pomodoro_sessions:
                 db.execute(update(PomodoroSession).values(time_block_id=None))
             deleted_time_blocks = int(db.execute(delete(TimeBlock)).rowcount or 0)
+            db.execute(delete(RoutineAppliedDay))
             db.execute(
                 delete(TelegramNotificationLog).where(
                     TelegramNotificationLog.kind == "time_block_alert"

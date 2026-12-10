@@ -1,14 +1,14 @@
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 
 export const TIMELINE_START_HOUR = 6
-export const TIMELINE_END_HOUR = 23
+export const TIMELINE_END_HOUR = 24
 export const TIMELINE_START_MINUTE = TIMELINE_START_HOUR * 60
 export const TIMELINE_END_MINUTE = TIMELINE_END_HOUR * 60
 export const SLOT_STEP_MINUTES = 30
-export const MIN_BLOCK_MINUTES = 15
+export const MIN_BLOCK_MINUTES = 10
 export const DEFAULT_BLOCK_MINUTES = 60
 export const MINUTES_PER_DAY = 1440
-export const DURATION_PRESETS = [30, 45, 60, 90, 120]
+export const DURATION_PRESETS = [10, 30, 45, 60, 90, 120]
 
 const QUADRANT_QUEUE_RANK = { Q1: 0, Q2: 1, Q3: 2, Q4: 3 }
 
@@ -67,16 +67,22 @@ export function suggestNextStartMinute(blocks = [], preferredStart = 9 * 60, dur
   return clampBlockRange(candidate, durationMinutes)
 }
 
+export function isBlockCompleted(block) {
+  return Boolean(block?.is_completed || block?.task?.status === 'Concluído')
+}
+
 export function computeDayBlockSummary(blocks = []) {
   let totalMinutes = 0
   let completedMinutes = 0
+  let completedCount = 0
   let conflictCount = 0
 
   for (const block of blocks) {
     const duration = Math.max(0, (block.end_minute ?? 0) - (block.start_minute ?? 0))
     totalMinutes += duration
-    if (block.task?.status === 'Concluído') {
+    if (isBlockCompleted(block)) {
       completedMinutes += duration
+      completedCount += 1
     }
     if (block.has_conflict) {
       conflictCount += 1
@@ -85,6 +91,7 @@ export function computeDayBlockSummary(blocks = []) {
 
   return {
     count: blocks.length,
+    completedCount,
     totalMinutes,
     completedMinutes,
     conflictCount,
@@ -159,8 +166,33 @@ export function selectTimeBlockQueue(tasks = []) {
     })
 }
 
-export function getTimedRemindersForDate(tasks = [], dateStr) {
+export function getTimedRemindersForDate(tasks = [], dateStr, occurrences = null) {
   if (!dateStr) return []
+  const tasksById = new Map(tasks.map((task) => [task.id, task]))
+
+  if (Array.isArray(occurrences)) {
+    return occurrences
+      .filter((item) => item.occurrence_date === dateStr && item.time && item.time !== '00:00')
+      .map((item) => {
+        const startMinute = timeStringToMinutes(item.time)
+        if (startMinute === null) return null
+        const sourceTask = tasksById.get(item.task_id)
+        const occurrenceMatch = typeof item.id === 'string' ? item.id.match(/^occurrence-(\d+)$/) : null
+        return {
+          id: item.task_id,
+          key: item.id || `occ-${item.task_id}-${item.time}`,
+          occurrenceId: occurrenceMatch ? Number(occurrenceMatch[1]) : null,
+          title: item.title,
+          startMinute,
+          timeLabel: item.time,
+          color: sourceTask?.category?.color || '#6366f1',
+          completed: Boolean(item.completed),
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.startMinute - b.startMinute || a.title.localeCompare(b.title, 'pt-BR'))
+  }
+
   return tasks
     .filter((task) => {
       if (task.is_project || !task.is_reminder || !task.due_at) return false
@@ -174,6 +206,8 @@ export function getTimedRemindersForDate(tasks = [], dateStr) {
         ? null
         : {
           id: task.id,
+          key: `task-${task.id}`,
+          occurrenceId: null,
           title: task.title,
           startMinute,
           timeLabel: task.due_at.slice(11, 16),
@@ -183,6 +217,24 @@ export function getTimedRemindersForDate(tasks = [], dateStr) {
     })
     .filter(Boolean)
     .sort((a, b) => a.startMinute - b.startMinute || a.title.localeCompare(b.title, 'pt-BR'))
+}
+
+export function isoWeekdayFromDateString(dateStr) {
+  if (!dateStr) return 1
+  const jsDay = new Date(`${dateStr}T12:00:00`).getDay()
+  return jsDay === 0 ? 7 : jsDay
+}
+
+export function formatWeekdaysSummary(weekdays = []) {
+  const unique = [...new Set(weekdays)].sort((a, b) => a - b)
+  if (!unique.length) return 'Sem dias'
+  const key = unique.join(',')
+  if (key === '1,2,3,4,5,6,7') return 'Todos os dias'
+  if (key === '1,2,3,4,5') return 'Seg–Sex'
+  if (key === '1,2,3,4,5,6') return 'Seg–Sáb'
+  if (key === '6,7') return 'Fim de semana'
+  const labels = { 1: 'Seg', 2: 'Ter', 3: 'Qua', 4: 'Qui', 5: 'Sex', 6: 'Sáb', 7: 'Dom' }
+  return unique.map((day) => labels[day] || String(day)).join(', ')
 }
 
 export function findActiveOrNextBlock(blocks = [], nowMinute) {
@@ -197,5 +249,137 @@ export function findActiveOrNextBlock(blocks = [], nowMinute) {
 export function getBlockAccentColor(block) {
   if (block?.task?.is_reminder) return block.task.category_color || '#6366f1'
   if (block?.task?.project_color) return block.task.project_color
+  if (block?.routine_color) return block.routine_color
   return '#6366f1'
+}
+
+export const DAY_PERIODS = [
+  { id: 'morning', label: 'Manhã', rangeLabel: '06h–12h' },
+  { id: 'afternoon', label: 'Tarde', rangeLabel: '12h–18h' },
+  { id: 'evening', label: 'Noite', rangeLabel: '18h–24h' },
+]
+
+export function getPeriodForMinute(startMinute) {
+  if (startMinute < 12 * 60) return 'morning'
+  if (startMinute < 18 * 60) return 'afternoon'
+  return 'evening'
+}
+
+export function buildDayAgendaItems(blocks = [], timedReminders = [], { dayRelation = 'today', nowMinute = 0 } = {}) {
+  const blockItems = blocks.map((block) => {
+    const startMinute = block.start_minute
+    const endMinute = block.end_minute
+    const durationMinutes = Math.max(0, endMinute - startMinute)
+    let temporalState = 'upcoming'
+    let progressPercent = 0
+    let remainingMinutes = durationMinutes
+    let minutesUntilStart = null
+
+    if (dayRelation === 'past') {
+      temporalState = 'past'
+      progressPercent = 100
+      remainingMinutes = 0
+    } else if (dayRelation === 'today') {
+      if (nowMinute >= endMinute) {
+        temporalState = 'past'
+        progressPercent = 100
+        remainingMinutes = 0
+      } else if (nowMinute >= startMinute && nowMinute < endMinute) {
+        temporalState = 'active'
+        const elapsed = Math.max(0, nowMinute - startMinute)
+        progressPercent = durationMinutes > 0 ? Math.min(100, Math.round((elapsed / durationMinutes) * 100)) : 0
+        remainingMinutes = Math.max(1, endMinute - nowMinute)
+      } else {
+        temporalState = 'upcoming'
+        minutesUntilStart = startMinute - nowMinute
+      }
+    }
+
+    return {
+      key: `block-${block.id}`,
+      kind: 'block',
+      id: block.id,
+      title: block.display_title || block.title || 'Bloco sem título',
+      startMinute,
+      endMinute,
+      durationMinutes,
+      timeLabel: `${minutesToTimeString(startMinute)} – ${minutesToTimeString(endMinute)}`,
+      color: getBlockAccentColor(block),
+      completed: isBlockCompleted(block),
+      temporalState,
+      progressPercent,
+      remainingMinutes,
+      minutesUntilStart,
+      period: getPeriodForMinute(startMinute),
+      notes: block.notes || '',
+      block,
+    }
+  })
+
+  const reminderItems = timedReminders.map((reminder) => {
+    const startMinute = reminder.startMinute
+    const windowEnd = startMinute + 15
+    let temporalState = 'upcoming'
+    let minutesUntilStart = null
+
+    if (dayRelation === 'past') {
+      temporalState = 'past'
+    } else if (dayRelation === 'today') {
+      if (nowMinute >= windowEnd) {
+        temporalState = 'past'
+      } else if (nowMinute >= startMinute && nowMinute < windowEnd) {
+        temporalState = 'active'
+      } else {
+        temporalState = 'upcoming'
+        minutesUntilStart = startMinute - nowMinute
+      }
+    }
+
+    return {
+      key: reminder.key || `rem-${reminder.id}`,
+      kind: 'reminder',
+      id: reminder.id,
+      occurrenceId: reminder.occurrenceId ?? null,
+      title: reminder.title,
+      startMinute,
+      endMinute: startMinute,
+      durationMinutes: 0,
+      timeLabel: reminder.timeLabel,
+      color: reminder.color || '#0EA5E9',
+      completed: Boolean(reminder.completed),
+      temporalState,
+      progressPercent: 0,
+      remainingMinutes: 0,
+      minutesUntilStart,
+      period: getPeriodForMinute(startMinute),
+      notes: '',
+      reminder,
+    }
+  })
+
+  return [...blockItems, ...reminderItems].sort(
+    (left, right) =>
+      left.startMinute - right.startMinute
+      || (left.kind === right.kind ? 0 : left.kind === 'reminder' ? -1 : 1)
+      || left.endMinute - right.endMinute
+      || left.title.localeCompare(right.title, 'pt-BR'),
+  )
+}
+
+export function selectNowAndUpcoming(agendaItems = [], { limit = 2 } = {}) {
+  const activeBlock = agendaItems.find((item) => item.kind === 'block' && item.temporalState === 'active') || null
+  const activeReminder = agendaItems.find((item) => item.kind === 'reminder' && item.temporalState === 'active') || null
+  const current = activeBlock || activeReminder
+  const upcoming = agendaItems
+    .filter((item) => item.temporalState === 'upcoming' || (item.temporalState === 'active' && item.key !== current?.key))
+    .slice(0, limit)
+  const blockItems = agendaItems.filter((item) => item.kind === 'block')
+  const completedCount = blockItems.filter((item) => item.completed).length
+
+  return {
+    current,
+    upcoming,
+    completedCount,
+    totalCount: blockItems.length,
+  }
 }

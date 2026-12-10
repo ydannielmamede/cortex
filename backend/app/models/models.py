@@ -170,10 +170,55 @@ class TimeBlock(Base):
         nullable=True,
         index=True,
     )
+    routine_block_id: Mapped[int | None] = mapped_column(
+        ForeignKey("routine_blocks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     title: Mapped[str | None] = mapped_column(String(200), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
     task: Mapped[Task | None] = relationship()
+    routine_block: Mapped["RoutineBlock | None"] = relationship()
+
+
+class RoutineBlock(Base):
+    __tablename__ = "routine_blocks"
+    __table_args__ = (
+        CheckConstraint("start_minute >= 0 AND start_minute < 1440", name="ck_routine_blocks_start_minute"),
+        CheckConstraint("end_minute > start_minute AND end_minute <= 1440", name="ck_routine_blocks_end_minute"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    weekdays: Mapped[str] = mapped_column(String(20), nullable=False)
+    start_minute: Mapped[int] = mapped_column(Integer, nullable=False)
+    end_minute: Mapped[int] = mapped_column(Integer, nullable=False)
+    color: Mapped[str | None] = mapped_column(String(7), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+
+
+class RoutineDayNote(Base):
+    __tablename__ = "routine_day_notes"
+    __table_args__ = (
+        CheckConstraint("weekday >= 1 AND weekday <= 7", name="ck_routine_day_notes_weekday"),
+    )
+
+    weekday: Mapped[int] = mapped_column(Integer, primary_key=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_utc_now, onupdate=_utc_now, nullable=False
+    )
+
+
+class RoutineAppliedDay(Base):
+    __tablename__ = "routine_applied_days"
+
+    applied_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    applied_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
 
 
 class IntegrationConfig(Base):

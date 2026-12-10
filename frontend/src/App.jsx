@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Brain,
+  CalendarClock,
   ChartColumn,
   FolderKanban,
   House,
@@ -20,6 +21,7 @@ import { Capture } from './features/capture/Capture.jsx'
 import { useCaptureController } from './features/capture/useCaptureController.js'
 import { CommandPalette } from './features/command/CommandPalette.jsx'
 import { HomeProjectCarousel } from './features/home/HomeProjectCarousel.jsx'
+import { HomeRoutineNow } from './features/home/HomeRoutineNow.jsx'
 import { HomeToday } from './features/home/HomeToday.jsx'
 import { DataCleanupModal } from './features/maintenance/DataCleanupModal.jsx'
 import { PomodoroDialog } from './features/pomodoro/PomodoroDialog.jsx'
@@ -27,6 +29,7 @@ import { PomodoroHeaderButton } from './features/pomodoro/PomodoroHeaderButton.j
 import { PomodoroProvider } from './features/pomodoro/PomodoroProvider.jsx'
 import { ProjectDetailPage, ProjectsView } from './features/projects/ProjectsView.jsx'
 import { SummaryView } from './features/summary/SummaryView.jsx'
+import { TimeBlockingView } from './features/timeblocks/TimeBlockingView.jsx'
 import { useIsMobileViewport } from './hooks/useIsMobileViewport.js'
 import { useTaskActionsController } from './hooks/useTaskActions.js'
 import { BOARD_FILTER_REMINDERS } from './boardFilters.js'
@@ -34,6 +37,9 @@ import { prefersReducedMotion, usePresence, useTemporaryWillChange } from './mot
 import { api } from './services/api.js'
 
 function routeFromPathname(pathname) {
+  if (pathname === '/rotina' || pathname === '/rotina/' || pathname === '/dia' || pathname === '/dia/') {
+    return { page: 'routine', projectId: null }
+  }
   if (pathname === '/quadro') return { page: 'board', projectId: null }
   if (pathname === '/resumo' || pathname === '/resumo/') return { page: 'summary', projectId: null }
   if (pathname === '/projetos' || pathname === '/projetos/') return { page: 'projects', projectId: null }
@@ -276,8 +282,7 @@ export default function App() {
   }
 
   function openTimeBlockingDay() {
-    setBoardViewMode('day')
-    navigateTo('/quadro')
+    navigateTo('/rotina')
   }
 
   if (authenticated === null) return <div className="app">
@@ -304,11 +309,13 @@ export default function App() {
 
   const currentPageLabel = page === 'capture'
     ? 'Início'
-    : page === 'board'
-      ? 'Quadro'
-      : page === 'summary'
-        ? 'Resumo'
-        : 'Projetos'
+    : page === 'routine'
+      ? 'Rotina'
+      : page === 'board'
+        ? 'Quadro'
+        : page === 'summary'
+          ? 'Resumo'
+          : 'Projetos'
 
   return <PomodoroProvider authenticated={authenticated} tasks={tasks} projects={projectContexts} onTasksChanged={load}>
     <TaskEditorProvider
@@ -369,6 +376,10 @@ export default function App() {
               {page === 'capture' && <span className="nav-active-indicator" aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={House}> Início</IconText></span>
             </button>
+            <button type="button" className={page === 'routine' ? 'active' : ''} aria-current={page === 'routine' ? 'page' : undefined} onClick={() => navigateTo('/rotina')}>
+              {page === 'routine' && <span className="nav-active-indicator" aria-hidden="true" />}
+              <span className="nav-button-content"><IconText icon={CalendarClock}> Rotina</IconText></span>
+            </button>
             <button type="button" className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/quadro') }}>
               {page === 'board' && <span className="nav-active-indicator" aria-hidden="true" />}
               <span className="nav-button-content"><IconText icon={LayoutDashboard}> Quadro</IconText></span>
@@ -398,6 +409,9 @@ export default function App() {
           >
             <button type="button" className={page === 'capture' ? 'active' : ''} aria-current={page === 'capture' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/') }}>
               <IconText icon={House}> Início</IconText>
+            </button>
+            <button type="button" className={page === 'routine' ? 'active' : ''} aria-current={page === 'routine' ? 'page' : undefined} onClick={() => navigateTo('/rotina')}>
+              <IconText icon={CalendarClock}> Rotina</IconText>
             </button>
             <button type="button" className={page === 'board' ? 'active' : ''} aria-current={page === 'board' ? 'page' : undefined} onClick={() => { setBoardProjectId(BOARD_FILTER_REMINDERS); navigateTo('/quadro') }}>
               <IconText icon={LayoutDashboard}> Quadro</IconText>
@@ -435,8 +449,27 @@ export default function App() {
             shutdownTrigger={shutdownTrigger}
             onShutdownOpened={() => setShutdownTrigger(0)}
           />
-          : page === 'capture'
+          : page === 'routine'
+            ? <main key={`routine-${dataRefreshKey}`} className="page-container routine-page page-enter" style={pageWillChange}>
+              <TimeBlockingView
+                tasks={tasks}
+                queueTasks={tasks}
+                onBlocksChanged={load}
+                onMoveError={(task, message) => {
+                  setTaskStatusUndo({
+                    id: task.id,
+                    title: task.title,
+                    action: 'error',
+                    error: `Não foi possível agendar "${task.title}": ${message}`,
+                    expiresAt: Date.now() + 5000,
+                    undoing: false,
+                  })
+                }}
+              />
+            </main>
+            : page === 'capture'
             ? <main key="capture" className={`home-view page-container page-enter${captureSaveBarVisible ? ' has-capture-save-bar' : ''}`} style={pageWillChange}>
+              <HomeRoutineNow tasks={tasks} onOpenRoutine={openTimeBlockingDay} onTasksChanged={load} />
               <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
               <Capture categories={categories} projects={projectContexts} capture={captureController} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} onOpenDataCleanup={() => setDataCleanupOpen(true)} />
               <HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} onCreateProject={() => navigateTo('/projetos')} />
@@ -454,6 +487,7 @@ export default function App() {
                 onBoardProjectIdChange={setBoardProjectId}
                 boardViewMode={boardViewMode}
                 onBoardViewModeChange={setBoardViewMode}
+                onOpenRoutine={openTimeBlockingDay}
                 newlyCreatedBoardTaskIds={newlyCreatedBoardTaskIds}
                 completedCheckTaskId={completedCheckTaskId}
                 onRefresh={load}

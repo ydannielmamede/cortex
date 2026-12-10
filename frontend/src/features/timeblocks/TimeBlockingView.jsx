@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
@@ -16,12 +16,17 @@ import { ptBR } from 'date-fns/locale'
 import {
   AlertTriangle,
   CalendarClock,
+  CalendarSync,
   Check,
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Columns3,
+  ListChecks,
+  LocateFixed,
   Minus,
   Plus,
+  Sparkles,
   Timer,
   Trash2,
 } from 'lucide-react'
@@ -36,6 +41,8 @@ import { localDateToday } from '../../utils/dates.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { computeTimeBlockPomodoroPlan, formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
 import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
+import { RoutineAgendaList } from './RoutineAgendaList.jsx'
+import { RoutineEditorDialog } from './RoutineEditorDialog.jsx'
 import {
   DEFAULT_BLOCK_MINUTES,
   DURATION_PRESETS,
@@ -44,6 +51,7 @@ import {
   TIMELINE_END_HOUR,
   TIMELINE_START_HOUR,
   TIMELINE_START_MINUTE,
+  buildDayAgendaItems,
   clampBlockRange,
   computeBlockLayout,
   computeDayBlockSummary,
@@ -51,6 +59,8 @@ import {
   getBlockAccentColor,
   getDefaultDurationForTask,
   getTimedRemindersForDate,
+  isBlockCompleted,
+  isoWeekdayFromDateString,
   minutesToTimeString,
   selectTimeBlockQueue,
   suggestNextStartMinute,
@@ -142,7 +152,7 @@ function TimelineBlockCard({
   const topPx = (visibleStart - timelineStartMinute) * PIXELS_PER_MINUTE
   const heightPx = Math.max(30, (visibleEnd - visibleStart) * PIXELS_PER_MINUTE)
   const isCompact = heightPx < 54
-  const isCompleted = block.task?.status === 'Concluído'
+  const isCompleted = isBlockCompleted(block)
   const accentColor = getBlockAccentColor(block)
   const widthPercent = 100 / columnCount
   const leftPercent = column * widthPercent
@@ -166,7 +176,7 @@ function TimelineBlockCard({
   >
     <div className="tb-block-header">
       <div className="tb-block-title-wrap">
-        {block.task && <button
+        <button
           type="button"
           className={`today-task-complete tb-block-check${isCompleted ? ' completed' : ''}`}
           aria-label={`${isCompleted ? 'Reabrir' : 'Concluir'} ${block.display_title}`}
@@ -177,7 +187,7 @@ function TimelineBlockCard({
             event.stopPropagation()
             onToggleComplete(block)
           }}
-        ><span><Check className="ui-icon" aria-hidden="true" /></span></button>}
+        ><span><Check className="ui-icon" aria-hidden="true" /></span></button>
         <strong className="tb-block-title">{block.display_title}</strong>
       </div>
       <div className="tb-block-actions" onPointerDown={(event) => event.stopPropagation()}>
@@ -264,16 +274,38 @@ export function TimeBlockingView({
   const { completeTask } = useTaskActions()
   const pomodoro = useOptionalPomodoro()
   const [selectedDate, setSelectedDate] = useState(() => localDateToday())
+  const [viewMode, setViewMode] = useState(() => {
+    try {
+      return window.localStorage.getItem('cortex.dayViewMode') === 'grid' ? 'grid' : 'list'
+    } catch {
+      return 'list'
+    }
+  })
   const [blocks, setBlocks] = useState([])
+  const [dayOccurrences, setDayOccurrences] = useState(null)
+  const [routine, setRoutine] = useState({ blocks: [], day_notes: [] })
+  const [routineDialogOpen, setRoutineDialogOpen] = useState(false)
+  const [applyingRoutine, setApplyingRoutine] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState(null)
   const [activeDrag, setActiveDrag] = useState(null)
   const [editorState, setEditorState] = useState(null)
+  const timelineScrollRef = useRef(null)
+  const autoScrolledForRef = useRef('')
   const [nowMinute, setNowMinute] = useState(() => {
     const now = new Date()
     return now.getHours() * 60 + now.getMinutes()
   })
+
+  function changeViewMode(nextMode) {
+    setViewMode(nextMode)
+    try {
+      window.localStorage.setItem('cortex.dayViewMode', nextMode)
+    } catch {
+      // Ignora armazenamento indisponível.
+    }
+  }
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
@@ -292,11 +324,24 @@ export function TimeBlockingView({
     return () => window.clearInterval(timer)
   }, [])
 
+  const loadRoutine = useCallback(async () => {
+    try {
+      const data = await api('/api/v1/routine')
+      setRoutine(data)
+    } catch {
+      // Mantém a agenda do dia utilizável mesmo se a rotina falhar ao carregar.
+    }
+  }, [])
+
   const loadBlocks = useCallback(async (dateStr) => {
     setError('')
     try {
-      const data = await api(`/api/v1/time-blocks?date=${encodeURIComponent(dateStr)}`)
-      setBlocks(data)
+      const [blocksData, occurrencesData] = await Promise.all([
+        api(`/api/v1/time-blocks?date=${encodeURIComponent(dateStr)}`),
+        api(`/api/v1/recurrence/occurrences?start=${encodeURIComponent(dateStr)}&end=${encodeURIComponent(dateStr)}`).catch(() => null),
+      ])
+      setBlocks(blocksData)
+      setDayOccurrences(occurrencesData)
     } catch (requestError) {
       setError(requestError.message || 'Não foi possível carregar os blocos do dia.')
     } finally {
@@ -307,13 +352,38 @@ export function TimeBlockingView({
   const completedPomodoroCycles = pomodoro?.state?.today?.completed_focus_cycles ?? 0
 
   useEffect(() => {
+    void loadRoutine()
+  }, [loadRoutine])
+
+  useEffect(() => {
     setLoading(true)
     void loadBlocks(selectedDate)
   }, [loadBlocks, selectedDate, tasks, completedPomodoroCycles])
 
   const queue = useMemo(() => selectTimeBlockQueue(queueTasks), [queueTasks])
-  const timedReminders = useMemo(() => getTimedRemindersForDate(tasks, selectedDate), [tasks, selectedDate])
+  const timedReminders = useMemo(
+    () => getTimedRemindersForDate(tasks, selectedDate, dayOccurrences),
+    [tasks, selectedDate, dayOccurrences],
+  )
   const summary = useMemo(() => computeDayBlockSummary(blocks), [blocks])
+  const dayRelation = selectedDate === today ? 'today' : selectedDate < today ? 'past' : 'future'
+  const agendaItems = useMemo(
+    () => buildDayAgendaItems(blocks, timedReminders, { dayRelation, nowMinute }),
+    [blocks, timedReminders, dayRelation, nowMinute],
+  )
+  const selectedWeekday = useMemo(() => isoWeekdayFromDateString(selectedDate), [selectedDate])
+  const dayRoutineNote = useMemo(
+    () => routine.day_notes?.find((item) => item.weekday === selectedWeekday)?.note || '',
+    [routine.day_notes, selectedWeekday],
+  )
+  const missingRoutineCount = useMemo(() => {
+    const activeForDay = (routine.blocks || []).filter(
+      (block) => block.is_active && block.weekdays.includes(selectedWeekday),
+    )
+    if (!activeForDay.length) return 0
+    const presentIds = new Set(blocks.map((block) => block.routine_block_id).filter(Boolean))
+    return activeForDay.filter((block) => !presentIds.has(block.id)).length
+  }, [routine.blocks, selectedWeekday, blocks])
 
   const timelineStartHour = useMemo(() => {
     const earliest = blocks.reduce((min, b) => Math.min(min, Math.floor(b.start_minute / 60)), TIMELINE_START_HOUR)
@@ -443,8 +513,8 @@ export function TimeBlockingView({
   }
 
   async function handleAdjustDuration(block, deltaMinutes) {
-    const nextDuration = block.duration_minutes + deltaMinutes
-    if (nextDuration < MIN_BLOCK_MINUTES) return
+    const nextDuration = Math.max(MIN_BLOCK_MINUTES, block.duration_minutes + deltaMinutes)
+    if (nextDuration === block.duration_minutes) return
     const nextEnd = Math.min(1440, block.start_minute + nextDuration)
     if (nextEnd <= block.start_minute) return
     setBusyId(block.id)
@@ -463,6 +533,25 @@ export function TimeBlockingView({
     }
   }
 
+  async function handleApplyRoutineForDay() {
+    if (applyingRoutine) return
+    setApplyingRoutine(true)
+    setError('')
+    try {
+      await api('/api/v1/routine/apply', {
+        method: 'POST',
+        body: JSON.stringify({ target_date: selectedDate, horizon_days: 0, force: true }),
+      })
+      await loadBlocks(selectedDate)
+      void pomodoro?.refreshTodayBlocks()
+      onBlocksChanged?.()
+    } catch (requestError) {
+      setError(requestError.message || 'Não foi possível aplicar a rotina neste dia.')
+    } finally {
+      setApplyingRoutine(false)
+    }
+  }
+
   async function handleDeleteBlock(block) {
     setBusyId(block.id)
     try {
@@ -478,11 +567,40 @@ export function TimeBlockingView({
   }
 
   async function handleToggleComplete(block) {
-    if (!block.task) return
-    setBusyId(block.id)
+    const nextCompleted = !isBlockCompleted(block)
+    setBusyId(`block-${block.id}`)
     try {
-      await completeTask(block.task.id, block.task.status !== 'Concluído')
+      if (block.task) {
+        await completeTask(block.task.id, nextCompleted)
+      } else {
+        await api(`/api/v1/time-blocks/${block.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ completed: nextCompleted }),
+        })
+      }
       await loadBlocks(selectedDate)
+      void pomodoro?.refreshTodayBlocks()
+      onBlocksChanged?.()
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleToggleReminderComplete(item) {
+    setBusyId(item.key)
+    try {
+      if (item.occurrenceId) {
+        await api(`/api/v1/recurrence/occurrences/${item.occurrenceId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ completed: !item.completed }),
+        })
+      } else {
+        await completeTask(item.id, !item.completed)
+      }
+      await loadBlocks(selectedDate)
+      onBlocksChanged?.()
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -496,7 +614,7 @@ export function TimeBlockingView({
     const startMinute = timeStringToMinutes(editorState.startTime)
     const endMinute = timeStringToMinutes(editorState.endTime)
     if (startMinute === null || endMinute === null || endMinute - startMinute < MIN_BLOCK_MINUTES) {
-      setEditorState((current) => ({ ...current, error: 'Escolha um intervalo válido com pelo menos 15 minutos.' }))
+      setEditorState((current) => ({ ...current, error: `Escolha um intervalo válido com pelo menos ${MIN_BLOCK_MINUTES} minutos.` }))
       return
     }
     const taskId = editorState.taskId ? Number(editorState.taskId) : null
@@ -550,6 +668,20 @@ export function TimeBlockingView({
 
   const showNowLine = isToday && nowMinute >= timelineStartMinute && nowMinute <= timelineEndMinute
   const nowLineTopPx = (nowMinute - timelineStartMinute) * PIXELS_PER_MINUTE
+  const scrollToNow = useCallback((behavior = 'smooth') => {
+    const container = timelineScrollRef.current
+    if (!container) return
+    const targetTop = Math.max(0, nowLineTopPx - 140)
+    container.scrollTo({ top: targetTop, behavior })
+  }, [nowLineTopPx])
+
+  useEffect(() => {
+    if (viewMode !== 'grid' || !showNowLine || loading) return
+    const scrollKey = `${selectedDate}:${viewMode}`
+    if (autoScrolledForRef.current === scrollKey) return
+    autoScrolledForRef.current = scrollKey
+    requestAnimationFrame(() => scrollToNow('auto'))
+  }, [viewMode, showNowLine, loading, selectedDate, scrollToNow])
   const linkableTasks = useMemo(
     () => tasks.filter((task) => !task.is_project && (task.status !== 'Concluído' || String(task.id) === editorState?.taskId)),
     [tasks, editorState?.taskId],
@@ -572,17 +704,64 @@ export function TimeBlockingView({
         <h2 className="tb-date-title">{formattedDate}</h2>
       </div>
       <div className="tb-header-right">
+        <div className="tb-view-switch" role="group" aria-label="Modo de visualização do dia">
+          <button
+            type="button"
+            className={viewMode === 'list' ? 'is-active' : ''}
+            aria-pressed={viewMode === 'list'}
+            onClick={() => changeViewMode('list')}
+          >
+            <ListChecks className="ui-icon" aria-hidden="true" />
+            <span>Lista</span>
+          </button>
+          <button
+            type="button"
+            className={viewMode === 'grid' ? 'is-active' : ''}
+            aria-pressed={viewMode === 'grid'}
+            onClick={() => changeViewMode('grid')}
+          >
+            <Columns3 className="ui-icon" aria-hidden="true" />
+            <span>Grade</span>
+          </button>
+        </div>
+        {viewMode === 'grid' && showNowLine && <button
+          type="button"
+          className="tb-routine-btn"
+          onClick={() => scrollToNow('smooth')}
+          title="Centralizar grade no horário atual"
+        >
+          <LocateFixed className="ui-icon" aria-hidden="true" />
+          <span>Agora</span>
+        </button>}
         <div className="tb-load-summary">
           <Clock3 className="ui-icon" aria-hidden="true" />
           <span>
             {summary.totalMinutes > 0
-              ? `${formatDurationLabel(summary.totalMinutes)} planejadas${summary.completedMinutes > 0 ? ` · ${formatDurationLabel(summary.completedMinutes)} concluídas` : ''}`
-              : 'Dia livre — clique em um horário ou arraste uma tarefa'}
+              ? `${summary.completedCount}/${summary.count} feitos · ${formatDurationLabel(summary.totalMinutes)}`
+              : 'Dia livre'}
           </span>
           {summary.conflictCount > 0 && <span className="tb-conflict-pill">
             <AlertTriangle className="ui-icon" aria-hidden="true" /> {summary.conflictCount} em conflito
           </span>}
         </div>
+        {missingRoutineCount > 0 && <button
+          type="button"
+          className="tb-routine-apply-btn"
+          disabled={applyingRoutine}
+          onClick={() => void handleApplyRoutineForDay()}
+          title={`Preencher ${missingRoutineCount} ${missingRoutineCount === 1 ? 'bloco faltante' : 'blocos faltantes'} da rotina neste dia`}
+        >
+          <Sparkles className="ui-icon" aria-hidden="true" />
+          <span>{applyingRoutine ? 'Aplicando…' : 'Aplicar rotina'}</span>
+        </button>}
+        <button
+          type="button"
+          className="tb-routine-btn"
+          onClick={() => setRoutineDialogOpen(true)}
+        >
+          <CalendarSync className="ui-icon" aria-hidden="true" />
+          <span>Rotina</span>
+        </button>
         <button type="button" className="tb-new-btn" onClick={() => openCreateDialog()}>
           <Plus className="ui-icon" aria-hidden="true" />
           <span>Novo bloco</span>
@@ -590,9 +769,25 @@ export function TimeBlockingView({
       </div>
     </header>
 
+    {dayRoutineNote && <div className="tb-routine-note-banner" role="note">
+      <Sparkles className="ui-icon" aria-hidden="true" />
+      <span>{dayRoutineNote}</span>
+    </div>}
+
     {error && <div className="tb-error" role="alert">{error}</div>}
 
-    <DndContext
+    {viewMode === 'list' ? <RoutineAgendaList
+      agendaItems={agendaItems}
+      isToday={isToday}
+      loading={loading}
+      busyKey={busyId}
+      focusedBlockId={pomodoro?.activeSession?.time_block_id ?? null}
+      onToggleBlockComplete={(block) => void handleToggleComplete(block)}
+      onToggleReminderComplete={(item) => void handleToggleReminderComplete(item)}
+      onFocusBlock={pomodoro ? (block) => void pomodoro.startFocusForTimeBlock(block) : null}
+      onEditBlock={openEditDialog}
+      onOpenReminder={openTask}
+    /> : <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
       onDragStart={(event) => setActiveDrag(event.active.data.current || null)}
@@ -619,7 +814,7 @@ export function TimeBlockingView({
         </aside>}
 
         <div className="tb-timeline-card">
-          <div className="tb-timeline-scroll">
+          <div className="tb-timeline-scroll" ref={timelineScrollRef}>
             <div
               className="tb-timeline-grid"
               style={{ height: `${(timelineEndHour - timelineStartHour) * HOUR_HEIGHT}px` }}
@@ -640,7 +835,7 @@ export function TimeBlockingView({
                   if (reminder.startMinute < timelineStartMinute || reminder.startMinute > timelineEndMinute) return null
                   const topPx = (reminder.startMinute - timelineStartMinute) * PIXELS_PER_MINUTE
                   return <button
-                    key={`rem-${reminder.id}`}
+                    key={reminder.key || `rem-${reminder.id}`}
                     type="button"
                     className={`tb-reminder-pin${reminder.completed ? ' is-completed' : ''}`}
                     style={{ top: `${topPx}px`, '--pin-color': reminder.color }}
@@ -661,7 +856,7 @@ export function TimeBlockingView({
                   item={item}
                   timelineStartMinute={timelineStartMinute}
                   timelineEndMinute={timelineEndMinute}
-                  busy={busyId === item.block.id}
+                  busy={busyId === item.block.id || busyId === `block-${item.block.id}`}
                   isFocused={Boolean(pomodoro?.activeSession && Number(pomodoro.activeSession.time_block_id) === Number(item.block.id))}
                   onFocusBlock={pomodoro ? (block) => void pomodoro.startFocusForTimeBlock(block) : null}
                   onEdit={openEditDialog}
@@ -682,7 +877,7 @@ export function TimeBlockingView({
             : activeDrag.block.display_title}
         </div>}
       </DragOverlay>
-    </DndContext>
+    </DndContext>}
 
     {editorState && <Dialog
       open
@@ -852,5 +1047,21 @@ export function TimeBlockingView({
         </div>
       </form>
     </Dialog>}
+
+    <RoutineEditorDialog
+      open={routineDialogOpen}
+      mobile={isMobile}
+      routine={routine}
+      selectedDate={selectedDate}
+      onClose={() => setRoutineDialogOpen(false)}
+      onRoutineUpdated={async ({ reloadBlocks } = {}) => {
+        await loadRoutine()
+        if (reloadBlocks) {
+          await loadBlocks(selectedDate)
+          void pomodoro?.refreshTodayBlocks()
+          onBlocksChanged?.()
+        }
+      }}
+    />
   </section>
 }

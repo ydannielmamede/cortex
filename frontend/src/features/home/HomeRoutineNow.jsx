@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarClock, Check, Clock3, Sparkles, Timer } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarClock, Check, Clock3, Folder, Sparkles, Timer } from 'lucide-react'
+import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { api } from '../../services/api.js'
 import { localDateToday } from '../../utils/dates.js'
@@ -10,6 +11,7 @@ import {
   getTimedRemindersForDate,
   isBlockCompleted,
   isoWeekdayFromDateString,
+  resolveProjectContextForBlock,
   selectNowAndUpcoming,
 } from '../timeblocks/timeBlocks.js'
 
@@ -23,8 +25,9 @@ function formatUntilLabel(minutes) {
   return `em ${formatDurationLabel(minutes)}`
 }
 
-export function HomeRoutineNow({ tasks = [], onOpenRoutine, onTasksChanged }) {
+export function HomeRoutineNow({ tasks = [], projects = [], onOpenRoutine, onOpenProject, onTasksChanged }) {
   const pomodoro = useOptionalPomodoro()
+  const { openTask } = useTaskEditor()
   const { completeTask } = useTaskActions()
   const [blocks, setBlocks] = useState([])
   const [occurrences, setOccurrences] = useState(null)
@@ -118,6 +121,9 @@ export function HomeRoutineNow({ tasks = [], onOpenRoutine, onTasksChanged }) {
   const current = snapshot.current
   const isFocused = current?.kind === 'block'
     && Number(pomodoro?.activeSession?.time_block_id) === Number(current.id)
+  const currentProjectContext = current?.kind === 'block'
+    ? resolveProjectContextForBlock(current.block, projects)
+    : null
 
   return <section className="home-routine-strip" aria-label="Agora na sua rotina">
     <div className="home-routine-main">
@@ -143,6 +149,29 @@ export function HomeRoutineNow({ tasks = [], onOpenRoutine, onTasksChanged }) {
             {current.kind === 'block' && <span>· {formatRemainingLabel(current.remainingMinutes)}</span>}
           </div>
           <h2 className="home-routine-title">{current.title}</h2>
+          {currentProjectContext && <div className="routine-project-link-bar">
+            <button
+              type="button"
+              className="routine-project-pill"
+              style={{ '--project-pill-color': currentProjectContext.projectColor }}
+              onClick={() => onOpenProject?.(currentProjectContext.projectId)}
+            >
+              <Folder className="ui-icon" aria-hidden="true" />
+              <span>
+                {currentProjectContext.projectTitle}
+                {currentProjectContext.directoryName ? ` · ${currentProjectContext.directoryName}` : ''}
+              </span>
+              <ArrowUpRight className="ui-icon" aria-hidden="true" />
+            </button>
+            {currentProjectContext.nextTask ? <button
+              type="button"
+              className="routine-next-task-btn"
+              onClick={() => openTask(currentProjectContext.nextTask.id)}
+            >
+              <span>Próxima: <strong>{currentProjectContext.nextTask.title}</strong></span>
+              {currentProjectContext.openCount > 1 && <span className="routine-open-more">+{currentProjectContext.openCount - 1}</span>}
+            </button> : <span className="routine-next-task-empty">Sem tarefas abertas</span>}
+          </div>}
           {current.kind === 'block' && <div className="routine-now-progress home-routine-progress" aria-hidden="true">
             <span style={{ width: `${current.progressPercent}%`, background: current.color }} />
           </div>}

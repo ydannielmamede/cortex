@@ -15,6 +15,7 @@ import { addDays, format } from 'date-fns'
 import { ptBR } from 'date-fns/locale'
 import {
   AlertTriangle,
+  ArrowUpRight,
   CalendarClock,
   CalendarSync,
   Check,
@@ -22,6 +23,7 @@ import {
   ChevronRight,
   Clock3,
   Columns3,
+  Folder,
   ListChecks,
   LocateFixed,
   Minus,
@@ -51,7 +53,10 @@ import {
   TIMELINE_END_HOUR,
   TIMELINE_START_HOUR,
   TIMELINE_START_MINUTE,
+  blockMatchesProjectFilter,
   buildDayAgendaItems,
+  buildDayProjectChips,
+  buildTaskProjectLookup,
   clampBlockRange,
   computeBlockLayout,
   computeDayBlockSummary,
@@ -62,6 +67,7 @@ import {
   isBlockCompleted,
   isoWeekdayFromDateString,
   minutesToTimeString,
+  resolveProjectContextForBlock,
   selectTimeBlockQueue,
   suggestNextStartMinute,
   timeStringToMinutes,
@@ -71,7 +77,7 @@ const PIXELS_PER_MINUTE = 1.15
 const HOUR_HEIGHT = 60 * PIXELS_PER_MINUTE
 const SLOT_HEIGHT = SLOT_STEP_MINUTES * PIXELS_PER_MINUTE
 
-function QueueTaskItem({ task, busy, onQuickSchedule }) {
+function QueueTaskItem({ task, projectInfo, busy, onQuickSchedule }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `queue-task:${task.id}`,
     data: { kind: 'queue-task', task },
@@ -92,6 +98,10 @@ function QueueTaskItem({ task, busy, onQuickSchedule }) {
         <span>{task.title}</span>
       </div>
       <div className="tb-queue-item-meta">
+        {projectInfo && <span className="tb-queue-project-tag" style={{ '--tag-color': projectInfo.projectColor }}>
+          <span className="tb-queue-project-dot" aria-hidden="true" />
+          <span>{projectInfo.projectTitle}{projectInfo.directoryName ? ` · ${projectInfo.directoryName}` : ''}</span>
+        </span>}
         {effectiveQuadrant && <QuadrantBadge quadrant={effectiveQuadrant} />}
         <span>{formatDurationLabel(defaultDuration)}</span>
       </div>
@@ -131,11 +141,13 @@ function TimelineSlot({ slotMinute, onClickSlot }) {
 
 function TimelineBlockCard({
   item,
+  projects = [],
   timelineStartMinute,
   timelineEndMinute,
   busy,
   isFocused = false,
   onFocusBlock,
+  onOpenProject,
   onEdit,
   onToggleComplete,
   onAdjustDuration,
@@ -154,6 +166,7 @@ function TimelineBlockCard({
   const isCompact = heightPx < 54
   const isCompleted = isBlockCompleted(block)
   const accentColor = getBlockAccentColor(block)
+  const projectContext = resolveProjectContextForBlock(block, projects)
   const widthPercent = 100 / columnCount
   const leftPercent = column * widthPercent
 
@@ -249,6 +262,26 @@ function TimelineBlockCard({
     <div className="tb-block-meta">
       <span>{minutesToTimeString(block.start_minute)} – {minutesToTimeString(block.end_minute)}</span>
       <span>· {formatDurationLabel(block.duration_minutes)}</span>
+      {projectContext && <button
+        type="button"
+        className="routine-project-pill tb-block-project-pill"
+        style={{ '--project-pill-color': projectContext.projectColor }}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          onOpenProject?.(projectContext.projectId)
+        }}
+        title={projectContext.nextTask
+          ? `Próxima tarefa: ${projectContext.nextTask.title}`
+          : `Abrir projeto ${projectContext.projectTitle}`}
+      >
+        <Folder className="ui-icon" aria-hidden="true" />
+        <span>
+          {projectContext.projectTitle}
+          {projectContext.directoryName ? ` · ${projectContext.directoryName}` : ''}
+          {projectContext.openCount > 0 ? ` (${projectContext.openCount})` : ''}
+        </span>
+      </button>}
       {block.planned_pomodoro_cycles > 0 && <span className={`tb-cycles-pill${(block.completed_pomodoro_cycles || 0) >= block.planned_pomodoro_cycles ? ' is-done' : ''}`}>
         <Timer className="ui-icon" aria-hidden="true" />
         {block.completed_pomodoro_cycles > 0
@@ -266,6 +299,8 @@ function TimelineBlockCard({
 export function TimeBlockingView({
   tasks,
   queueTasks,
+  projects = [],
+  onOpenProject,
   onMoveError,
   onBlocksChanged,
 }) {
@@ -274,6 +309,7 @@ export function TimeBlockingView({
   const { completeTask } = useTaskActions()
   const pomodoro = useOptionalPomodoro()
   const [selectedDate, setSelectedDate] = useState(() => localDateToday())
+  const [selectedProjectFilter, setSelectedProjectFilter] = useState('')
   const [viewMode, setViewMode] = useState(() => {
     try {
       return window.localStorage.getItem('cortex.dayViewMode') === 'grid' ? 'grid' : 'list'
@@ -360,16 +396,38 @@ export function TimeBlockingView({
     void loadBlocks(selectedDate)
   }, [loadBlocks, selectedDate, tasks, completedPomodoroCycles])
 
-  const queue = useMemo(() => selectTimeBlockQueue(queueTasks), [queueTasks])
+  const taskProjectLookup = useMemo(() => buildTaskProjectLookup(projects), [projects])
+  const activeProjects = useMemo(
+    () => projects.filter((project) => !project.is_archived),
+    [projects],
+  )
+  const dayProjectChips = useMemo(
+    () => buildDayProjectChips(blocks, projects),
+    [blocks, projects],
+  )
+  const filteredBlocks = useMemo(
+    () => blocks.filter((block) => blockMatchesProjectFilter(block, selectedProjectFilter, taskProjectLookup)),
+    [blocks, selectedProjectFilter, taskProjectLookup],
+  )
+  const queue = useMemo(() => {
+    const baseQueue = selectTimeBlockQueue(queueTasks)
+    if (!selectedProjectFilter) return baseQueue
+    const targetId = Number(selectedProjectFilter)
+    return baseQueue.filter((task) => taskProjectLookup.get(task.id)?.projectId === targetId)
+  }, [queueTasks, selectedProjectFilter, taskProjectLookup])
   const timedReminders = useMemo(
     () => getTimedRemindersForDate(tasks, selectedDate, dayOccurrences),
     [tasks, selectedDate, dayOccurrences],
   )
-  const summary = useMemo(() => computeDayBlockSummary(blocks), [blocks])
+  const summary = useMemo(() => computeDayBlockSummary(filteredBlocks), [filteredBlocks])
   const dayRelation = selectedDate === today ? 'today' : selectedDate < today ? 'past' : 'future'
   const agendaItems = useMemo(
-    () => buildDayAgendaItems(blocks, timedReminders, { dayRelation, nowMinute }),
-    [blocks, timedReminders, dayRelation, nowMinute],
+    () => buildDayAgendaItems(
+      filteredBlocks,
+      selectedProjectFilter ? [] : timedReminders,
+      { dayRelation, nowMinute },
+    ),
+    [filteredBlocks, selectedProjectFilter, timedReminders, dayRelation, nowMinute],
   )
   const selectedWeekday = useMemo(() => isoWeekdayFromDateString(selectedDate), [selectedDate])
   const dayRoutineNote = useMemo(
@@ -407,7 +465,7 @@ export function TimeBlockingView({
     ),
     [timelineStartHour, timelineEndHour, timelineStartMinute],
   )
-  const laidOutBlocks = useMemo(() => computeBlockLayout(blocks), [blocks])
+  const laidOutBlocks = useMemo(() => computeBlockLayout(filteredBlocks), [filteredBlocks])
 
   const formattedDate = useMemo(() => {
     const parsed = new Date(`${selectedDate}T12:00:00`)
@@ -429,6 +487,8 @@ export function TimeBlockingView({
       mode: 'create',
       id: null,
       taskId: preselectedTaskId ? String(preselectedTaskId) : '',
+      projectId: selectedProjectFilter ? String(selectedProjectFilter) : '',
+      directoryId: '',
       title: '',
       startTime: minutesToTimeString(range.start_minute),
       endTime: minutesToTimeString(range.end_minute),
@@ -443,6 +503,8 @@ export function TimeBlockingView({
       mode: 'edit',
       id: block.id,
       taskId: block.task_id ? String(block.task_id) : '',
+      projectId: block.project_id ? String(block.project_id) : (block.routine_project_id ? String(block.routine_project_id) : ''),
+      directoryId: block.directory_id ? String(block.directory_id) : (block.routine_directory_id ? String(block.routine_directory_id) : ''),
       title: block.title || '',
       startTime: minutesToTimeString(block.start_minute),
       endTime: minutesToTimeString(block.end_minute),
@@ -608,6 +670,30 @@ export function TimeBlockingView({
     }
   }
 
+  async function handleToggleProjectTask(task) {
+    setBusyId(`proj-task-${task.id}`)
+    try {
+      await completeTask(task.id, task.status !== 'Concluído')
+      await loadBlocks(selectedDate)
+      onBlocksChanged?.()
+    } catch (requestError) {
+      setError(requestError.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function handleQuickAddProjectTask({ projectId, directoryId, title }) {
+    const endpoint = directoryId
+      ? `/api/v1/projects/${projectId}/directories/${directoryId}/tasks`
+      : `/api/v1/projects/${projectId}/tasks`
+    await api(endpoint, {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    })
+    await onBlocksChanged?.()
+  }
+
   async function handleSaveEditor(event) {
     event.preventDefault()
     if (!editorState || editorState.saving) return
@@ -618,9 +704,11 @@ export function TimeBlockingView({
       return
     }
     const taskId = editorState.taskId ? Number(editorState.taskId) : null
+    const projectId = editorState.projectId ? Number(editorState.projectId) : null
+    const directoryId = editorState.directoryId ? Number(editorState.directoryId) : null
     const cleanTitle = editorState.title.trim() || null
-    if (!taskId && !cleanTitle) {
-      setEditorState((current) => ({ ...current, error: 'Informe um título ou vincule uma tarefa.' }))
+    if (!taskId && !projectId && !directoryId && !cleanTitle) {
+      setEditorState((current) => ({ ...current, error: 'Informe um título ou vincule uma tarefa ou projeto.' }))
       return
     }
 
@@ -631,6 +719,8 @@ export function TimeBlockingView({
         start_minute: startMinute,
         end_minute: endMinute,
         task_id: taskId,
+        project_id: projectId,
+        directory_id: directoryId,
         title: cleanTitle,
         notes: editorState.notes.trim() || null,
       }
@@ -682,10 +772,30 @@ export function TimeBlockingView({
     autoScrolledForRef.current = scrollKey
     requestAnimationFrame(() => scrollToNow('auto'))
   }, [viewMode, showNowLine, loading, selectedDate, scrollToNow])
-  const linkableTasks = useMemo(
-    () => tasks.filter((task) => !task.is_project && (task.status !== 'Concluído' || String(task.id) === editorState?.taskId)),
-    [tasks, editorState?.taskId],
+  const selectedEditorProject = useMemo(
+    () => activeProjects.find((project) => String(project.id) === String(editorState?.projectId || '')) || null,
+    [activeProjects, editorState?.projectId],
   )
+  const linkableTasks = useMemo(() => {
+    const base = tasks.filter(
+      (task) => !task.is_project && (task.status !== 'Concluído' || String(task.id) === editorState?.taskId),
+    )
+    const targetPid = editorState?.projectId ? Number(editorState.projectId) : null
+    const targetDirId = editorState?.directoryId ? Number(editorState.directoryId) : null
+    if (!targetPid) return base
+    return [...base].sort((left, right) => {
+      const leftInfo = taskProjectLookup.get(left.id)
+      const rightInfo = taskProjectLookup.get(right.id)
+      const leftRank = leftInfo?.projectId === targetPid
+        ? (targetDirId && leftInfo?.directoryId === targetDirId ? 0 : 1)
+        : 2
+      const rightRank = rightInfo?.projectId === targetPid
+        ? (targetDirId && rightInfo?.directoryId === targetDirId ? 0 : 1)
+        : 2
+      if (leftRank !== rightRank) return leftRank - rightRank
+      return left.title.localeCompare(right.title, 'pt-BR')
+    })
+  }, [tasks, editorState?.taskId, editorState?.projectId, editorState?.directoryId, taskProjectLookup])
 
   return <section className="tb-workspace board-view-enter" aria-label="Agenda do dia (Time Blocking)">
     <header className="tb-header">
@@ -769,6 +879,40 @@ export function TimeBlockingView({
       </div>
     </header>
 
+    {dayProjectChips.length > 0 && <div className="tb-project-filter-bar" role="group" aria-label="Filtrar rotina por projeto">
+      <button
+        type="button"
+        className={`tb-project-chip${selectedProjectFilter === '' ? ' is-active' : ''}`}
+        aria-pressed={selectedProjectFilter === ''}
+        onClick={() => setSelectedProjectFilter('')}
+      >
+        <span>Tudo</span>
+      </button>
+      {dayProjectChips.map((chip) => {
+        const isSelected = String(selectedProjectFilter) === String(chip.id)
+        return <button
+          key={chip.id}
+          type="button"
+          className={`tb-project-chip${isSelected ? ' is-active' : ''}`}
+          style={{ '--chip-color': chip.color }}
+          aria-pressed={isSelected}
+          onClick={() => setSelectedProjectFilter(isSelected ? '' : String(chip.id))}
+        >
+          <span className="tb-project-chip-dot" aria-hidden="true" />
+          <span>{chip.title}</span>
+          <span className="tb-project-chip-count">{chip.openCount}</span>
+        </button>
+      })}
+      {selectedProjectFilter && <button
+        type="button"
+        className="tb-project-chip-open"
+        onClick={() => onOpenProject?.(Number(selectedProjectFilter))}
+      >
+        <span>Abrir projeto</span>
+        <ArrowUpRight className="ui-icon" aria-hidden="true" />
+      </button>}
+    </div>}
+
     {dayRoutineNote && <div className="tb-routine-note-banner" role="note">
       <Sparkles className="ui-icon" aria-hidden="true" />
       <span>{dayRoutineNote}</span>
@@ -778,15 +922,21 @@ export function TimeBlockingView({
 
     {viewMode === 'list' ? <RoutineAgendaList
       agendaItems={agendaItems}
+      projects={projects}
       isToday={isToday}
+      isFilteredByProject={Boolean(selectedProjectFilter)}
       loading={loading}
       busyKey={busyId}
       focusedBlockId={pomodoro?.activeSession?.time_block_id ?? null}
       onToggleBlockComplete={(block) => void handleToggleComplete(block)}
       onToggleReminderComplete={(item) => void handleToggleReminderComplete(item)}
+      onToggleProjectTask={(task) => void handleToggleProjectTask(task)}
+      onQuickAddProjectTask={handleQuickAddProjectTask}
       onFocusBlock={pomodoro ? (block) => void pomodoro.startFocusForTimeBlock(block) : null}
+      onFocusProjectTask={pomodoro ? (task) => void pomodoro.startFocusForTask(task.id, task.title) : null}
       onEditBlock={openEditDialog}
       onOpenReminder={openTask}
+      onOpenProject={onOpenProject}
     /> : <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
@@ -807,6 +957,7 @@ export function TimeBlockingView({
               : queue.map((task) => <QueueTaskItem
                 key={task.id}
                 task={task}
+                projectInfo={taskProjectLookup.get(task.id) || null}
                 busy={busyId === `task-${task.id}`}
                 onQuickSchedule={(item) => void handleQuickSchedule(item)}
               />)}
@@ -854,11 +1005,13 @@ export function TimeBlockingView({
                 {!loading && laidOutBlocks.map((item) => <TimelineBlockCard
                   key={item.block.id}
                   item={item}
+                  projects={projects}
                   timelineStartMinute={timelineStartMinute}
                   timelineEndMinute={timelineEndMinute}
                   busy={busyId === item.block.id || busyId === `block-${item.block.id}`}
                   isFocused={Boolean(pomodoro?.activeSession && Number(pomodoro.activeSession.time_block_id) === Number(item.block.id))}
                   onFocusBlock={pomodoro ? (block) => void pomodoro.startFocusForTimeBlock(block) : null}
+                  onOpenProject={onOpenProject}
                   onEdit={openEditDialog}
                   onToggleComplete={(block) => void handleToggleComplete(block)}
                   onAdjustDuration={(block, delta) => void handleAdjustDuration(block, delta)}
@@ -887,13 +1040,50 @@ export function TimeBlockingView({
       onClose={() => !editorState.saving && setEditorState(null)}
     >
       <form className="tb-editor-form" onSubmit={(event) => void handleSaveEditor(event)}>
+        {activeProjects.length > 0 && <div className="tb-editor-time-row">
+          <label>
+            <span>Projeto vinculado (opcional)</span>
+            <select
+              value={editorState.projectId}
+              onChange={(event) => setEditorState((current) => ({
+                ...current,
+                projectId: event.target.value,
+                directoryId: '',
+                error: '',
+              }))}
+            >
+              <option value="">Sem projeto vinculado</option>
+              {activeProjects.map((project) => <option key={project.id} value={project.id}>
+                {project.title}
+              </option>)}
+            </select>
+          </label>
+          {selectedEditorProject?.directories?.length > 0 && <label>
+            <span>Seção / tópico (opcional)</span>
+            <select
+              value={editorState.directoryId}
+              onChange={(event) => setEditorState((current) => ({
+                ...current,
+                directoryId: event.target.value,
+                error: '',
+              }))}
+            >
+              <option value="">Todas as seções</option>
+              {selectedEditorProject.directories.map((directory) => <option key={directory.id} value={directory.id}>
+                {directory.name}
+              </option>)}
+            </select>
+          </label>}
+        </div>}
+
         <label>
-          <span>Vincular tarefa ou lembrete (opcional)</span>
+          <span>Vincular tarefa ou lembrete específico (opcional)</span>
           <select
             value={editorState.taskId}
             onChange={(event) => {
               const nextTaskId = event.target.value
               const matched = linkableTasks.find((t) => String(t.id) === nextTaskId)
+              const matchedProject = matched ? taskProjectLookup.get(matched.id) : null
               setEditorState((current) => {
                 if (!current) return current
                 const startMin = timeStringToMinutes(current.startTime) ?? 9 * 60
@@ -903,6 +1093,8 @@ export function TimeBlockingView({
                 return {
                   ...current,
                   taskId: nextTaskId,
+                  projectId: matchedProject ? String(matchedProject.projectId) : current.projectId,
+                  directoryId: matchedProject?.directoryId ? String(matchedProject.directoryId) : current.directoryId,
                   endTime: nextRange ? minutesToTimeString(nextRange.end_minute) : current.endTime,
                   error: '',
                 }
@@ -910,19 +1102,29 @@ export function TimeBlockingView({
             }}
           >
             <option value="">Bloco livre (sem tarefa vinculada)</option>
-            {linkableTasks.map((task) => <option key={task.id} value={task.id}>
-              {task.title}{task.is_reminder ? '' : ' (projeto)'}
-            </option>)}
+            {linkableTasks.map((task) => {
+              const info = taskProjectLookup.get(task.id)
+              const suffix = info
+                ? ` (${info.projectTitle}${info.directoryName ? ` · ${info.directoryName}` : ''})`
+                : (task.is_reminder ? '' : ' (projeto)')
+              return <option key={task.id} value={task.id}>
+                {task.title}{suffix}
+              </option>
+            })}
           </select>
         </label>
 
         <label>
-          <span>{editorState.taskId ? 'Título personalizado (opcional)' : 'Título do bloco'}</span>
+          <span>{editorState.taskId || editorState.projectId ? 'Título personalizado (opcional)' : 'Título do bloco'}</span>
           <input
             type="text"
             maxLength={200}
-            required={!editorState.taskId}
-            placeholder={editorState.taskId ? 'Deixe vazio para usar o nome da tarefa' : 'Ex.: Foco profundo, Estudos, Almoço...'}
+            required={!editorState.taskId && !editorState.projectId && !editorState.directoryId}
+            placeholder={editorState.taskId
+              ? 'Deixe vazio para usar o nome da tarefa'
+              : editorState.projectId
+                ? 'Deixe vazio para usar o nome do projeto/seção'
+                : 'Ex.: Foco profundo, Estudos, Almoço...'}
             value={editorState.title}
             onChange={(event) => setEditorState((current) => ({ ...current, title: event.target.value, error: '' }))}
           />
@@ -1052,6 +1254,7 @@ export function TimeBlockingView({
       open={routineDialogOpen}
       mobile={isMobile}
       routine={routine}
+      projects={projects}
       selectedDate={selectedDate}
       onClose={() => setRoutineDialogOpen(false)}
       onRoutineUpdated={async ({ reloadBlocks } = {}) => {

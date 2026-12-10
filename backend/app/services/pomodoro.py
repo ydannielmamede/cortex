@@ -114,7 +114,10 @@ def _load_and_validate_time_block(db: Session, time_block_id: int | None) -> Tim
         return None
     block = (
         db.query(TimeBlock)
-        .options(selectinload(TimeBlock.task).selectinload(Task.category))
+        .options(
+            selectinload(TimeBlock.task).selectinload(Task.category),
+            selectinload(TimeBlock.routine_block),
+        )
         .filter(TimeBlock.id == time_block_id)
         .first()
     )
@@ -710,7 +713,17 @@ def _resolve_start_targets(
             "O projeto informado não corresponde ao projeto da tarefa selecionada",
         )
 
-    effective_project_id = task_project_id if task_project_id is not None else payload.project_id
+    block_project_id = None
+    if time_block is not None:
+        if time_block.project_id is not None:
+            block_project_id = time_block.project_id
+        elif time_block.routine_block is not None:
+            block_project_id = time_block.routine_block.project_id
+    effective_project_id = (
+        task_project_id
+        if task_project_id is not None
+        else (payload.project_id if payload.project_id is not None else block_project_id)
+    )
     project = _load_and_validate_project(db, effective_project_id)
 
     return task, project, time_block, planned_cycles, block_focus_minutes

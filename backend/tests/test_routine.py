@@ -222,6 +222,8 @@ def test_seed_personal_routine_is_idempotent_and_populates_schedule(client):
     try:
         # 2026-12-14 is Monday
         first = seed_personal_routine(db, today=date(2026, 12, 14), horizon_days=6)
+        assert first.projects_created == 3
+        assert first.directories_created == 2
         assert first.routine_blocks_created == 19
         assert first.day_notes_upserted == 2
         assert first.reminders_created == 3
@@ -231,7 +233,10 @@ def test_seed_personal_routine_is_idempotent_and_populates_schedule(client):
 
         # Second run creates nothing new
         second = seed_personal_routine(db, today=date(2026, 12, 14), horizon_days=6)
+        assert second.projects_created == 0
+        assert second.directories_created == 0
         assert second.routine_blocks_created == 0
+        assert second.routine_blocks_linked == 0
         assert second.day_notes_upserted == 0
         assert second.reminders_created == 0
         assert second.time_blocks_created == 0
@@ -243,6 +248,15 @@ def test_seed_personal_routine_is_idempotent_and_populates_schedule(client):
     assert len(monday_blocks) == 13
     assert any(b["display_title"] == "Pausa" and b["duration_minutes"] == 10 for b in monday_blocks)
     assert any(b["display_title"] == "Desaceleração e preparação para dormir" and b["end_minute"] == 1410 for b in monday_blocks)
+    full_stack_block = next(b for b in monday_blocks if b["display_title"] == "Curso Full Stack")
+    assert full_stack_block["routine_project_title"] == "Senac"
+    assert full_stack_block["routine_directory_name"] == "Curso Full Stack"
+
+    # Starting Pomodoro on a routine time block automatically inherits the linked project_id
+    pomo = client.post("/api/v1/pomodoro/start", json={"time_block_id": full_stack_block["id"]})
+    assert pomo.status_code == 200
+    assert pomo.json()["active_session"]["project_id"] == full_stack_block["routine_project_id"]
+    assert pomo.json()["active_session"]["project_title"] == "Senac"
 
     monday_occ = client.get("/api/v1/recurrence/occurrences?start=2026-12-14&end=2026-12-14").json()
     assert {(item["title"], item["time"]) for item in monday_occ} == {
@@ -263,3 +277,51 @@ def test_seed_personal_routine_is_idempotent_and_populates_schedule(client):
     routine_overview = client.get("/api/v1/routine").json()
     sunday_note = next(item["note"] for item in routine_overview["day_notes"] if item["weekday"] == 7)
     assert "Sem academia e sem estudos obrigatórios" in sunday_note
+
+
+def test_routine_block_project_and_directory_validation(client):
+    proj_a = client.post("/api/v1/projects", json={"title": "Senac", "project_color": "#0EA5E9"}).json()
+    proj_b = client.post("/api/v1/projects", json={"title": "Faculdade EAD"}).json()
+    with_dir = client.post(f"/api/v1/projects/{proj_a['id']}/directories", json={"name": "Curso Full Stack"}).json()
+    dir_id = with_dir["directories"][0]["id"]
+
+    # Passing only directory_id automatically resolves its parent project_id
+    created = client.post(
+        "/api/v1/routine/blocks",
+        json={
+            "title": "Curso Full Stack",
+            "weekdays": [1, 2, 3, 4, 5],
+            "start_minute": 1080,
+            "end_minute": 1260,
+            "directory_id": dir_id,
+        },
+    )
+    assert created.status_code == 201
+    data = created.json()
+    assert data["project_id"] == proj_a["id"]
+    assert data["project_title"] == "Senac"
+    assert data["directory_id"] == dir_id
+    assert data["directory_name"] == "Curso Full Stack"
+
+    # Mismatched project_id and directory_id is rejected
+    mismatch = client.post(
+        "/api/v1/routine/blocks",
+        json={
+            "title": "Inconsistente",
+            "weekdays": [1],
+            "start_minute": 540,
+            "end_minute": 600,
+            "project_id": proj_b["id"],
+            "directory_id": dir_id,
+        },
+    )
+    assert mismatch.status_code == 422
+
+    # Changing project_id clears the old directory_id automatically
+    switched = client.patch(
+        f"/api/v1/routine/blocks/{data['id']}",
+        json={"project_id": proj_b["id"]},
+    )
+    assert switched.status_code == 200
+    assert switched.json()["project_id"] == proj_b["id"]
+    assert switched.json()["directory_id"] is None

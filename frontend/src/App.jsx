@@ -454,6 +454,8 @@ export default function App() {
               <TimeBlockingView
                 tasks={tasks}
                 queueTasks={tasks}
+                projects={projectContexts}
+                onOpenProject={openProject}
                 onBlocksChanged={load}
                 onMoveError={(task, message) => {
                   setTaskStatusUndo({
@@ -469,7 +471,13 @@ export default function App() {
             </main>
             : page === 'capture'
             ? <main key="capture" className={`home-view page-container page-enter${captureSaveBarVisible ? ' has-capture-save-bar' : ''}`} style={pageWillChange}>
-              <HomeRoutineNow tasks={tasks} onOpenRoutine={openTimeBlockingDay} onTasksChanged={load} />
+              <HomeRoutineNow
+                tasks={tasks}
+                projects={projectContexts}
+                onOpenRoutine={openTimeBlockingDay}
+                onOpenProject={openProject}
+                onTasksChanged={load}
+              />
               <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
               <Capture categories={categories} projects={projectContexts} capture={captureController} inputRef={attachCaptureInput} onPreviewVisibilityChange={setCaptureSaveBarVisible} onOpenDataCleanup={() => setDataCleanupOpen(true)} />
               <HomeProjectCarousel projects={projects} onOpenProject={openProjectOnBoard} onCreateProject={() => navigateTo('/projetos')} />

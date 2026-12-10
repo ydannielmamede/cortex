@@ -22,6 +22,8 @@ class TimeBlockCreate(BaseModel):
     start_minute: int = Field(ge=0, le=MINUTES_PER_DAY - MIN_BLOCK_DURATION_MINUTES)
     end_minute: int = Field(ge=MIN_BLOCK_DURATION_MINUTES, le=MINUTES_PER_DAY)
     task_id: int | None = None
+    project_id: int | None = None
+    directory_id: int | None = None
     title: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=2000)
     completed: bool | None = None
@@ -37,8 +39,8 @@ class TimeBlockCreate(BaseModel):
             raise ValueError("O horário de término deve ser posterior ao início")
         if self.end_minute - self.start_minute < MIN_BLOCK_DURATION_MINUTES:
             raise ValueError(f"A duração mínima de um bloco é de {MIN_BLOCK_DURATION_MINUTES} minutos")
-        if self.task_id is None and not self.title:
-            raise ValueError("Informe um título ou vincule uma tarefa ao bloco")
+        if self.task_id is None and self.project_id is None and self.directory_id is None and not self.title:
+            raise ValueError("Informe um título ou vincule uma tarefa ou projeto ao bloco")
         return self
 
 
@@ -49,6 +51,8 @@ class TimeBlockUpdate(BaseModel):
     start_minute: int | None = Field(default=None, ge=0, le=MINUTES_PER_DAY - MIN_BLOCK_DURATION_MINUTES)
     end_minute: int | None = Field(default=None, ge=MIN_BLOCK_DURATION_MINUTES, le=MINUTES_PER_DAY)
     task_id: int | None = None
+    project_id: int | None = None
+    directory_id: int | None = None
     title: str | None = Field(default=None, max_length=200)
     notes: str | None = Field(default=None, max_length=2000)
     completed: bool | None = None
@@ -80,8 +84,15 @@ class TimeBlockOut(BaseModel):
     end_minute: int
     duration_minutes: int
     task_id: int | None = None
+    project_id: int | None = None
+    directory_id: int | None = None
     routine_block_id: int | None = None
     routine_color: str | None = None
+    routine_project_id: int | None = None
+    routine_project_title: str | None = None
+    routine_project_color: str | None = None
+    routine_directory_id: int | None = None
+    routine_directory_name: str | None = None
     title: str | None = None
     display_title: str
     notes: str | None = None

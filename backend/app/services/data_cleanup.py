@@ -21,6 +21,7 @@ from backend.app.models.models import (
     ProjectDirectory,
     RecurrenceRule,
     RoutineAppliedDay,
+    RoutineBlock,
     Subtask,
     Task,
     TaskOccurrence,
@@ -252,6 +253,16 @@ def clear_cortex_data(db: Session, scope: DataCleanupScope) -> DataCounts:
                 db.execute(delete(Task).where(Task.id.in_(non_project_ids)))
 
             if project_ids:
+                db.execute(
+                    update(RoutineBlock)
+                    .where(RoutineBlock.project_id.in_(project_ids))
+                    .values(project_id=None, directory_id=None)
+                )
+                db.execute(
+                    update(TimeBlock)
+                    .where(TimeBlock.project_id.in_(project_ids))
+                    .values(project_id=None, directory_id=None)
+                )
                 deleted_directories = int(
                     db.execute(
                         delete(ProjectDirectory).where(ProjectDirectory.project_id.in_(project_ids))

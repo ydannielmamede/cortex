@@ -170,6 +170,16 @@ class TimeBlock(Base):
         nullable=True,
         index=True,
     )
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    directory_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_directories.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     routine_block_id: Mapped[int | None] = mapped_column(
         ForeignKey("routine_blocks.id", ondelete="SET NULL"),
         nullable=True,
@@ -179,7 +189,9 @@ class TimeBlock(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
-    task: Mapped[Task | None] = relationship()
+    task: Mapped[Task | None] = relationship(foreign_keys=[task_id])
+    project: Mapped[Task | None] = relationship(foreign_keys=[project_id])
+    directory: Mapped[ProjectDirectory | None] = relationship(foreign_keys=[directory_id])
     routine_block: Mapped["RoutineBlock | None"] = relationship()
 
 
@@ -197,8 +209,20 @@ class RoutineBlock(Base):
     end_minute: Mapped[int] = mapped_column(Integer, nullable=False)
     color: Mapped[str | None] = mapped_column(String(7), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    project_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tasks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    directory_id: Mapped[int | None] = mapped_column(
+        ForeignKey("project_directories.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utc_now, nullable=False)
+    project: Mapped[Task | None] = relationship(foreign_keys=[project_id])
+    directory: Mapped[ProjectDirectory | None] = relationship(foreign_keys=[directory_id])
 
 
 class RoutineDayNote(Base):

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  blockMatchesProjectFilter,
   buildDayAgendaItems,
+  buildDayProjectChips,
+  buildTaskProjectLookup,
   clampBlockRange,
   computeBlockLayout,
   computeDayBlockSummary,
@@ -12,6 +15,7 @@ import {
   getTimedRemindersForDate,
   isoWeekdayFromDateString,
   minutesToTimeString,
+  resolveProjectContextForBlock,
   selectNowAndUpcoming,
   selectTimeBlockQueue,
   suggestNextStartMinute,
@@ -140,5 +144,55 @@ describe('timeBlocks helpers', () => {
     expect(findActiveOrNextBlock(blocks, 610)?.kind).toBe('next')
     expect(findActiveOrNextBlock(blocks, 610)?.block.id).toBe(2)
     expect(findActiveOrNextBlock(blocks, 800)).toBeNull()
+  })
+
+  it('resolve contexto de projeto e próxima tarefa da seção vinculada ao bloco de rotina', () => {
+    const projects = [
+      {
+        id: 7,
+        title: 'Senac',
+        project_color: '#0EA5E9',
+        tasks: [],
+        directories: [
+          {
+            id: 71,
+            name: 'Curso Técnico',
+            tasks: [{ id: 101, title: 'Lab de redes', status: 'A fazer', priority: 'média', due_at: null }],
+          },
+          {
+            id: 72,
+            name: 'Curso Full Stack',
+            tasks: [
+              { id: 201, title: 'Revisar CSS', status: 'Concluído', priority: 'alta', due_at: null },
+              { id: 202, title: 'API de login', status: 'Em andamento', priority: 'média', due_at: '2026-12-16T00:00:00' },
+              { id: 203, title: 'Criar README', status: 'A fazer', priority: 'baixa', due_at: null },
+            ],
+          },
+        ],
+      },
+    ]
+
+    const context = resolveProjectContextForBlock(
+      { routine_project_id: 7, routine_directory_id: 72 },
+      projects,
+    )
+    expect(context).toMatchObject({
+      projectId: 7,
+      projectTitle: 'Senac',
+      directoryId: 72,
+      directoryName: 'Curso Full Stack',
+      openCount: 2,
+    })
+    expect(context.nextTask?.id).toBe(202)
+    expect(context.openTasks.map((task) => task.id)).toEqual([202, 203])
+
+    const lookup = buildTaskProjectLookup(projects)
+    expect(lookup.get(202)).toMatchObject({ projectId: 7, projectTitle: 'Senac', directoryName: 'Curso Full Stack' })
+
+    const chips = buildDayProjectChips([{ id: 1, routine_project_id: 7 }], projects)
+    expect(chips).toEqual([{ id: 7, title: 'Senac', color: '#0EA5E9', openCount: 3, blockCount: 1 }])
+    expect(blockMatchesProjectFilter({ routine_project_id: 7 }, '7', lookup)).toBe(true)
+    expect(blockMatchesProjectFilter({ routine_project_id: 8 }, '7', lookup)).toBe(false)
+    expect(blockMatchesProjectFilter({ task_id: 202 }, '7', lookup)).toBe(true)
   })
 })

@@ -250,7 +250,135 @@ export function getBlockAccentColor(block) {
   if (block?.task?.is_reminder) return block.task.category_color || '#6366f1'
   if (block?.task?.project_color) return block.task.project_color
   if (block?.routine_color) return block.routine_color
+  if (block?.routine_project_color) return block.routine_project_color
   return '#6366f1'
+}
+
+const PRIORITY_RANK = { alta: 0, média: 1, baixa: 2 }
+
+export function resolveProjectContextForBlock(block, projects = []) {
+  const projectId = block?.routine_project_id ?? block?.project_id
+  if (!projectId) return null
+
+  const matchedProject = projects.find((project) => Number(project.id) === Number(projectId)) || null
+  const directoryId = block?.routine_directory_id ?? block?.directory_id ?? null
+  const matchedDirectory = matchedProject && directoryId
+    ? (matchedProject.directories || []).find((directory) => Number(directory.id) === Number(directoryId)) || null
+    : null
+
+  let candidateTasks = []
+  if (matchedProject) {
+    if (matchedDirectory) {
+      candidateTasks = matchedDirectory.tasks || []
+    } else {
+      candidateTasks = [
+        ...(matchedProject.tasks || []),
+        ...(matchedProject.directories || []).flatMap((directory) => directory.tasks || []),
+      ]
+    }
+  }
+
+  const openTasks = candidateTasks
+    .filter((task) => task.status !== 'Concluído')
+    .sort((left, right) => {
+      const leftActive = left.status === 'Em andamento' ? 0 : 1
+      const rightActive = right.status === 'Em andamento' ? 0 : 1
+      if (leftActive !== rightActive) return leftActive - rightActive
+
+      const leftQ = QUADRANT_QUEUE_RANK[getEffectiveQuadrant(left)] ?? 4
+      const rightQ = QUADRANT_QUEUE_RANK[getEffectiveQuadrant(right)] ?? 4
+      if (leftQ !== rightQ) return leftQ - rightQ
+
+      if (left.due_at && right.due_at) {
+        const dueDiff = left.due_at.localeCompare(right.due_at)
+        if (dueDiff !== 0) return dueDiff
+      } else if (left.due_at) {
+        return -1
+      } else if (right.due_at) {
+        return 1
+      }
+
+      const leftP = PRIORITY_RANK[left.priority] ?? 2
+      const rightP = PRIORITY_RANK[right.priority] ?? 2
+      if (leftP !== rightP) return leftP - rightP
+
+      return left.title.localeCompare(right.title, 'pt-BR')
+    })
+
+  return {
+    projectId: matchedProject?.id ?? projectId,
+    projectTitle: matchedProject?.title || block.routine_project_title || 'Projeto',
+    projectColor: matchedProject?.project_color || block.routine_project_color || '#6366F1',
+    directoryId: matchedDirectory?.id ?? directoryId,
+    directoryName: matchedDirectory?.name || block.routine_directory_name || null,
+    openCount: openTasks.length,
+    openTasks,
+    nextTask: openTasks[0] || null,
+  }
+}
+
+export function buildTaskProjectLookup(projects = []) {
+  const lookup = new Map()
+  for (const project of projects) {
+    for (const task of project.tasks || []) {
+      lookup.set(task.id, {
+        projectId: project.id,
+        projectTitle: project.title,
+        projectColor: project.project_color || '#6366F1',
+        directoryId: null,
+        directoryName: null,
+      })
+    }
+    for (const directory of project.directories || []) {
+      for (const task of directory.tasks || []) {
+        lookup.set(task.id, {
+          projectId: project.id,
+          projectTitle: project.title,
+          projectColor: project.project_color || '#6366F1',
+          directoryId: directory.id,
+          directoryName: directory.name,
+        })
+      }
+    }
+  }
+  return lookup
+}
+
+export function buildDayProjectChips(blocks = [], projects = []) {
+  const blockCountByProject = new Map()
+  for (const block of blocks) {
+    const pid = block.routine_project_id ?? block.project_id
+    if (!pid) continue
+    blockCountByProject.set(pid, (blockCountByProject.get(pid) || 0) + 1)
+  }
+
+  return projects
+    .filter((project) => !project.is_archived)
+    .map((project) => {
+      const allTasks = [
+        ...(project.tasks || []),
+        ...(project.directories || []).flatMap((directory) => directory.tasks || []),
+      ]
+      const openCount = allTasks.filter((task) => task.status !== 'Concluído').length
+      const blockCount = blockCountByProject.get(project.id) || 0
+      return {
+        id: project.id,
+        title: project.title,
+        color: project.project_color || '#6366F1',
+        openCount,
+        blockCount,
+      }
+    })
+    .filter((chip) => chip.blockCount > 0 || chip.openCount > 0)
+    .sort((left, right) => right.blockCount - left.blockCount || left.title.localeCompare(right.title, 'pt-BR'))
+}
+
+export function blockMatchesProjectFilter(block, selectedProjectId, taskProjectLookup) {
+  if (!selectedProjectId) return true
+  const targetId = Number(selectedProjectId)
+  if (Number(block?.routine_project_id ?? block?.project_id) === targetId) return true
+  if (block?.task_id && taskProjectLookup?.get(block.task_id)?.projectId === targetId) return true
+  return false
 }
 
 export const DAY_PERIODS = [

@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session, selectinload
 
-from backend.app.models.models import ProjectDirectory, Task, TaskStatus, TimeBlock
+from backend.app.models.models import ProjectDirectory, RoutineBlock, Task, TaskStatus, TimeBlock
 from backend.app.schemas.time_blocks import (
     MIN_BLOCK_DURATION_MINUTES,
     MINUTES_PER_DAY,
@@ -47,9 +47,33 @@ def _load_and_validate_task(db: Session, task_id: int | None) -> Task | None:
     if task.is_project:
         raise HTTPException(
             422,
-            "Projetos não podem ser vinculados diretamente a um bloco; vincule uma tarefa do projeto",
+            "Projetos não podem ser vinculados diretamente via task_id; use project_id ou vincule uma tarefa do projeto",
         )
     return task
+
+
+def _validate_project_and_directory(
+    db: Session,
+    project_id: int | None,
+    directory_id: int | None,
+) -> tuple[int | None, int | None]:
+    resolved_project_id = project_id
+    if directory_id is not None:
+        directory = db.get(ProjectDirectory, directory_id)
+        if directory is None:
+            raise HTTPException(404, "Seção do projeto não encontrada")
+        if resolved_project_id is not None and resolved_project_id != directory.project_id:
+            raise HTTPException(422, "A seção informada não pertence ao projeto selecionado")
+        resolved_project_id = directory.project_id
+
+    if resolved_project_id is not None:
+        project = db.get(Task, resolved_project_id)
+        if project is None:
+            raise HTTPException(404, "Projeto não encontrado")
+        if not project.is_project:
+            raise HTTPException(422, "O item informado em project_id não é um projeto")
+
+    return resolved_project_id, directory_id
 
 
 def _resolve_project_map(db: Session, tasks: list[Task]) -> dict[int, Task]:
@@ -123,7 +147,20 @@ def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut
                 project_color=project.project_color if project else None,
             )
 
-        display_title = block.title or (block.task.title if block.task else "Bloco sem título")
+        routine_block = block.routine_block
+        effective_project = block.project or (routine_block.project if routine_block else None)
+        if block.project is not None:
+            effective_directory = block.directory
+        else:
+            effective_directory = block.directory or (routine_block.directory if routine_block else None)
+
+        display_title = (
+            block.title
+            or (block.task.title if block.task else None)
+            or (effective_directory.name if effective_directory else None)
+            or (effective_project.title if effective_project else None)
+            or "Bloco sem título"
+        )
         duration_minutes = block.end_minute - block.start_minute
         planned_cycles = (
             calculate_time_block_pomodoro_plan(duration_minutes, pomodoro_settings)[0]
@@ -144,8 +181,15 @@ def _serialize_blocks(db: Session, blocks: list[TimeBlock]) -> list[TimeBlockOut
                 end_minute=block.end_minute,
                 duration_minutes=duration_minutes,
                 task_id=block.task_id,
+                project_id=block.project_id,
+                directory_id=block.directory_id,
                 routine_block_id=block.routine_block_id,
-                routine_color=block.routine_block.color if block.routine_block else None,
+                routine_color=routine_block.color if routine_block else None,
+                routine_project_id=effective_project.id if effective_project else None,
+                routine_project_title=effective_project.title if effective_project else None,
+                routine_project_color=effective_project.project_color if effective_project else None,
+                routine_directory_id=effective_directory.id if effective_directory else None,
+                routine_directory_name=effective_directory.name if effective_directory else None,
                 title=block.title,
                 display_title=display_title,
                 notes=block.notes,
@@ -167,7 +211,10 @@ def list_time_blocks_for_date(db: Session, target_date: date) -> list[TimeBlockO
         db.query(TimeBlock)
         .options(
             selectinload(TimeBlock.task).selectinload(Task.category),
-            selectinload(TimeBlock.routine_block),
+            selectinload(TimeBlock.project),
+            selectinload(TimeBlock.directory),
+            selectinload(TimeBlock.routine_block).selectinload(RoutineBlock.project),
+            selectinload(TimeBlock.routine_block).selectinload(RoutineBlock.directory),
         )
         .filter(TimeBlock.block_date == target_date)
         .order_by(TimeBlock.start_minute.asc(), TimeBlock.end_minute.asc(), TimeBlock.id.asc())
@@ -179,12 +226,15 @@ def list_time_blocks_for_date(db: Session, target_date: date) -> list[TimeBlockO
 def create_time_block(db: Session, payload: TimeBlockCreate) -> TimeBlockOut:
     _validate_time_range(payload.start_minute, payload.end_minute)
     _load_and_validate_task(db, payload.task_id)
+    project_id, directory_id = _validate_project_and_directory(db, payload.project_id, payload.directory_id)
 
     block = TimeBlock(
         block_date=payload.block_date,
         start_minute=payload.start_minute,
         end_minute=payload.end_minute,
         task_id=payload.task_id,
+        project_id=project_id,
+        directory_id=directory_id,
         title=payload.title,
         notes=payload.notes,
     )
@@ -206,12 +256,23 @@ def update_time_block(db: Session, block_id: int, payload: TimeBlockUpdate) -> T
     next_start = payload.start_minute if "start_minute" in fields and payload.start_minute is not None else block.start_minute
     next_end = payload.end_minute if "end_minute" in fields and payload.end_minute is not None else block.end_minute
     next_task_id = payload.task_id if "task_id" in fields else block.task_id
+    next_project_id = payload.project_id if "project_id" in fields else block.project_id
+    if "directory_id" in fields:
+        next_directory_id = payload.directory_id
+    elif "project_id" in fields and next_project_id != block.project_id:
+        next_directory_id = None
+    else:
+        next_directory_id = block.directory_id
     next_title = payload.title if "title" in fields else block.title
     next_notes = payload.notes if "notes" in fields else block.notes
 
     _validate_time_range(next_start, next_end)
-    if next_task_id is None and not next_title:
-        raise HTTPException(422, "Informe um título ou vincule uma tarefa ao bloco")
+    if "project_id" in fields or "directory_id" in fields:
+        next_project_id, next_directory_id = _validate_project_and_directory(
+            db, next_project_id, next_directory_id
+        )
+    if next_task_id is None and next_project_id is None and next_directory_id is None and not next_title:
+        raise HTTPException(422, "Informe um título ou vincule uma tarefa ou projeto ao bloco")
     if "task_id" in fields:
         _load_and_validate_task(db, next_task_id)
 
@@ -219,6 +280,8 @@ def update_time_block(db: Session, block_id: int, payload: TimeBlockUpdate) -> T
     block.start_minute = next_start
     block.end_minute = next_end
     block.task_id = next_task_id
+    block.project_id = next_project_id
+    block.directory_id = next_directory_id
     block.title = next_title
     block.notes = next_notes
     if "completed" in fields and payload.completed is not None:

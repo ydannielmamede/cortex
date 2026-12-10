@@ -1,9 +1,16 @@
 from datetime import date, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
-from backend.app.models.models import RoutineAppliedDay, RoutineBlock, RoutineDayNote, TimeBlock
+from backend.app.models.models import (
+    ProjectDirectory,
+    RoutineAppliedDay,
+    RoutineBlock,
+    RoutineDayNote,
+    Task,
+    TimeBlock,
+)
 from backend.app.schemas.routine import (
     RoutineApplyOut,
     RoutineBlockCreate,
@@ -45,6 +52,30 @@ def _validate_range(start_minute: int, end_minute: int) -> None:
         raise HTTPException(422, f"A duração mínima de um bloco é de {MIN_BLOCK_DURATION_MINUTES} minutos")
 
 
+def _validate_project_and_directory(
+    db: Session,
+    project_id: int | None,
+    directory_id: int | None,
+) -> tuple[int | None, int | None]:
+    resolved_project_id = project_id
+    if directory_id is not None:
+        directory = db.get(ProjectDirectory, directory_id)
+        if directory is None:
+            raise HTTPException(404, "Seção do projeto não encontrada")
+        if resolved_project_id is not None and resolved_project_id != directory.project_id:
+            raise HTTPException(422, "A seção informada não pertence ao projeto selecionado")
+        resolved_project_id = directory.project_id
+
+    if resolved_project_id is not None:
+        project = db.get(Task, resolved_project_id)
+        if project is None:
+            raise HTTPException(404, "Projeto não encontrado")
+        if not project.is_project:
+            raise HTTPException(422, "O item informado em project_id não é um projeto")
+
+    return resolved_project_id, directory_id
+
+
 def _serialize_routine_block(block: RoutineBlock) -> RoutineBlockOut:
     return RoutineBlockOut(
         id=block.id,
@@ -55,14 +86,32 @@ def _serialize_routine_block(block: RoutineBlock) -> RoutineBlockOut:
         duration_minutes=block.end_minute - block.start_minute,
         color=block.color,
         notes=block.notes,
+        project_id=block.project_id,
+        project_title=block.project.title if block.project else None,
+        project_color=block.project.project_color if block.project else None,
+        directory_id=block.directory_id,
+        directory_name=block.directory.name if block.directory else None,
         is_active=block.is_active,
         created_at=block.created_at,
     )
 
 
+def _load_routine_block(db: Session, block_id: int) -> RoutineBlock:
+    block = (
+        db.query(RoutineBlock)
+        .options(selectinload(RoutineBlock.project), selectinload(RoutineBlock.directory))
+        .filter(RoutineBlock.id == block_id)
+        .first()
+    )
+    if not block:
+        raise HTTPException(404, "Bloco de rotina não encontrado")
+    return block
+
+
 def list_routine_overview(db: Session) -> RoutineOverviewOut:
     blocks = (
         db.query(RoutineBlock)
+        .options(selectinload(RoutineBlock.project), selectinload(RoutineBlock.directory))
         .order_by(RoutineBlock.start_minute.asc(), RoutineBlock.end_minute.asc(), RoutineBlock.id.asc())
         .all()
     )
@@ -82,6 +131,7 @@ def list_routine_overview(db: Session) -> RoutineOverviewOut:
 
 def create_routine_block(db: Session, payload: RoutineBlockCreate) -> RoutineBlockOut:
     _validate_range(payload.start_minute, payload.end_minute)
+    project_id, directory_id = _validate_project_and_directory(db, payload.project_id, payload.directory_id)
     block = RoutineBlock(
         title=payload.title,
         weekdays=format_weekdays(payload.weekdays),
@@ -89,12 +139,13 @@ def create_routine_block(db: Session, payload: RoutineBlockCreate) -> RoutineBlo
         end_minute=payload.end_minute,
         color=payload.color,
         notes=payload.notes,
+        project_id=project_id,
+        directory_id=directory_id,
         is_active=payload.is_active,
     )
     db.add(block)
     db.commit()
-    db.refresh(block)
-    return _serialize_routine_block(block)
+    return _serialize_routine_block(_load_routine_block(db, block.id))
 
 
 def update_routine_block(db: Session, block_id: int, payload: RoutineBlockUpdate) -> RoutineBlockOut:
@@ -121,6 +172,13 @@ def update_routine_block(db: Session, block_id: int, payload: RoutineBlockUpdate
     )
     next_color = payload.color if "color" in fields else block.color
     next_notes = payload.notes if "notes" in fields else block.notes
+    next_project_id = payload.project_id if "project_id" in fields else block.project_id
+    if "directory_id" in fields:
+        next_directory_id = payload.directory_id
+    elif "project_id" in fields and next_project_id != block.project_id:
+        next_directory_id = None
+    else:
+        next_directory_id = block.directory_id
     next_active = (
         payload.is_active
         if "is_active" in fields and payload.is_active is not None
@@ -128,16 +186,20 @@ def update_routine_block(db: Session, block_id: int, payload: RoutineBlockUpdate
     )
 
     _validate_range(next_start, next_end)
+    next_project_id, next_directory_id = _validate_project_and_directory(
+        db, next_project_id, next_directory_id
+    )
     block.title = next_title
     block.weekdays = next_weekdays
     block.start_minute = next_start
     block.end_minute = next_end
     block.color = next_color
     block.notes = next_notes
+    block.project_id = next_project_id
+    block.directory_id = next_directory_id
     block.is_active = next_active
     db.commit()
-    db.refresh(block)
-    return _serialize_routine_block(block)
+    return _serialize_routine_block(_load_routine_block(db, block.id))
 
 
 def delete_routine_block(db: Session, block_id: int, remove_future_from: date | None = None) -> None:

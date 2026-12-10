@@ -42,6 +42,8 @@ class RoutineBlockCreate(BaseModel):
     end_minute: int = Field(ge=MIN_BLOCK_DURATION_MINUTES, le=MINUTES_PER_DAY)
     color: str | None = Field(default=None, max_length=7)
     notes: str | None = Field(default=None, max_length=2000)
+    project_id: int | None = None
+    directory_id: int | None = None
     is_active: bool = True
 
     @field_validator("title")
@@ -85,6 +87,8 @@ class RoutineBlockUpdate(BaseModel):
     end_minute: int | None = Field(default=None, ge=MIN_BLOCK_DURATION_MINUTES, le=MINUTES_PER_DAY)
     color: str | None = Field(default=None, max_length=7)
     notes: str | None = Field(default=None, max_length=2000)
+    project_id: int | None = None
+    directory_id: int | None = None
     is_active: bool | None = None
 
     @field_validator("title")
@@ -124,6 +128,11 @@ class RoutineBlockOut(BaseModel):
     duration_minutes: int
     color: str | None = None
     notes: str | None = None
+    project_id: int | None = None
+    project_title: str | None = None
+    project_color: str | None = None
+    directory_id: int | None = None
+    directory_name: str | None = None
     is_active: bool
     created_at: datetime
 

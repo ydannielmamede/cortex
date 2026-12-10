@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, Folder, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { Dialog } from '../../components/ui/Dialog.jsx'
 import { api } from '../../services/api.js'
 import {
@@ -48,6 +48,8 @@ function emptyBlockForm(defaultDays = [1, 2, 3, 4, 5]) {
     weekdays: defaultDays,
     color: '#6366F1',
     notes: '',
+    projectId: '',
+    directoryId: '',
     isActive: true,
     saving: false,
     error: '',
@@ -58,6 +60,7 @@ export function RoutineEditorDialog({
   open,
   mobile,
   routine,
+  projects = [],
   selectedDate,
   onClose,
   onRoutineUpdated,
@@ -105,6 +108,15 @@ export function RoutineEditorDialog({
     return blocks.filter((block) => block.weekdays.some((day) => allowed.has(day)))
   }, [routine?.blocks, activeTab, currentTab.days])
 
+  const activeProjects = useMemo(
+    () => projects.filter((project) => !project.is_archived),
+    [projects],
+  )
+  const selectedFormProject = useMemo(
+    () => activeProjects.find((project) => String(project.id) === String(formState?.projectId || '')) || null,
+    [activeProjects, formState?.projectId],
+  )
+
   if (!open) return null
 
   function openCreateForm() {
@@ -130,6 +142,8 @@ export function RoutineEditorDialog({
       weekdays: [...block.weekdays],
       color: block.color || '#6366F1',
       notes: block.notes || '',
+      projectId: block.project_id ? String(block.project_id) : '',
+      directoryId: block.directory_id ? String(block.directory_id) : '',
       isActive: Boolean(block.is_active),
       saving: false,
       error: '',
@@ -178,6 +192,8 @@ export function RoutineEditorDialog({
         end_minute: endMinute,
         color: formState.color || null,
         notes: formState.notes.trim() || null,
+        project_id: formState.projectId ? Number(formState.projectId) : null,
+        directory_id: formState.directoryId ? Number(formState.directoryId) : null,
         is_active: formState.isActive,
       }
       if (formState.mode === 'create') {
@@ -400,6 +416,42 @@ export function RoutineEditorDialog({
           </div>
         </div>
 
+        {activeProjects.length > 0 && <div className="tb-editor-time-row">
+          <label>
+            <span>Projeto vinculado (opcional)</span>
+            <select
+              value={formState.projectId}
+              onChange={(event) => setFormState((current) => ({
+                ...current,
+                projectId: event.target.value,
+                directoryId: '',
+                error: '',
+              }))}
+            >
+              <option value="">Sem projeto vinculado</option>
+              {activeProjects.map((project) => <option key={project.id} value={project.id}>
+                {project.title}
+              </option>)}
+            </select>
+          </label>
+          {selectedFormProject?.directories?.length > 0 && <label>
+            <span>Seção / tópico (opcional)</span>
+            <select
+              value={formState.directoryId}
+              onChange={(event) => setFormState((current) => ({
+                ...current,
+                directoryId: event.target.value,
+                error: '',
+              }))}
+            >
+              <option value="">Todas as seções</option>
+              {selectedFormProject.directories.map((directory) => <option key={directory.id} value={directory.id}>
+                {directory.name}
+              </option>)}
+            </select>
+          </label>}
+        </div>}
+
         <label>
           <span>Notas (opcional)</span>
           <input
@@ -441,6 +493,13 @@ export function RoutineEditorDialog({
               <div className="routine-item-title-row">
                 <span className="routine-item-title">{block.title}</span>
                 <span className="routine-item-days">{formatWeekdaysSummary(block.weekdays)}</span>
+                {block.project_title && <span
+                  className="routine-project-pill is-static"
+                  style={{ '--project-pill-color': block.project_color || '#6366F1' }}
+                >
+                  <Folder className="ui-icon" aria-hidden="true" />
+                  <span>{block.project_title}{block.directory_name ? ` · ${block.directory_name}` : ''}</span>
+                </span>}
               </div>
               {block.notes && <p className="routine-item-notes">{block.notes}</p>}
             </div>

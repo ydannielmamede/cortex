@@ -1,16 +1,22 @@
 import { useMemo, useState } from 'react'
 import {
+  ArrowUpRight,
   CalendarClock,
   Check,
   ChevronDown,
   ChevronUp,
   Clock3,
+  Folder,
+  ListTodo,
   Pencil,
+  Plus,
   Timer,
 } from 'lucide-react'
+import { PRIORITIES } from '../../components/TaskEditor/constants.js'
 import {
   DAY_PERIODS,
   formatDurationLabel,
+  resolveProjectContextForBlock,
   selectNowAndUpcoming,
 } from './timeBlocks.js'
 import { formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
@@ -25,19 +31,133 @@ function formatUntilText(minutes) {
   return `em ${formatDurationLabel(minutes)}`
 }
 
+function InlineProjectTasksPanel({
+  projectContext,
+  busyTaskId,
+  onToggleProjectTask,
+  onFocusProjectTask,
+  onOpenTask,
+  onQuickAddProjectTask,
+  onOpenProject,
+}) {
+  const [draftTitle, setDraftTitle] = useState('')
+  const [adding, setAdding] = useState(false)
+  const [addError, setAddError] = useState('')
+
+  const scopeLabel = projectContext.directoryName
+    ? `${projectContext.projectTitle} · ${projectContext.directoryName}`
+    : projectContext.projectTitle
+
+  async function handleQuickAdd(event) {
+    event.preventDefault()
+    const clean = draftTitle.trim()
+    if (!clean || adding) return
+    setAdding(true)
+    setAddError('')
+    try {
+      await onQuickAddProjectTask?.({
+        projectId: projectContext.projectId,
+        directoryId: projectContext.directoryId,
+        title: clean,
+      })
+      setDraftTitle('')
+    } catch (requestError) {
+      setAddError(requestError.message || 'Não foi possível criar a tarefa.')
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  return <div className="routine-project-drawer">
+    {projectContext.openTasks.length === 0 ? <p className="routine-drawer-empty">
+      Nenhuma tarefa aberta em <strong>{scopeLabel}</strong>. Adicione uma abaixo para puxar neste horário.
+    </p> : <ul className="routine-drawer-list">
+      {projectContext.openTasks.map((task) => {
+        const priority = PRIORITIES.find((item) => item.value === task.priority)
+        const isBusy = busyTaskId === `proj-task-${task.id}`
+        return <li key={task.id} className="routine-drawer-task">
+          <button
+            type="button"
+            className="today-task-complete routine-drawer-check"
+            aria-label={`Concluir ${task.title}`}
+            disabled={isBusy}
+            onClick={() => onToggleProjectTask?.(task)}
+          >
+            <span><Check className="ui-icon" aria-hidden="true" /></span>
+          </button>
+          <button
+            type="button"
+            className="routine-drawer-task-main"
+            onClick={() => onOpenTask?.(task.id)}
+          >
+            {priority && <span className="task-card-priority" style={{ '--priority-color': priority.color }} aria-hidden="true" />}
+            <span className="routine-drawer-task-title">{task.title}</span>
+            {task.status === 'Em andamento' && <span className="routine-drawer-status-pill">Em andamento</span>}
+          </button>
+          {onFocusProjectTask && <button
+            type="button"
+            className="routine-drawer-focus-btn"
+            aria-label={`Focar na tarefa ${task.title}`}
+            title="Iniciar Pomodoro nesta tarefa"
+            disabled={isBusy}
+            onClick={() => onFocusProjectTask(task)}
+          >
+            <Timer className="ui-icon" aria-hidden="true" />
+          </button>}
+        </li>
+      })}
+    </ul>}
+
+    <form className="routine-drawer-add" onSubmit={(event) => void handleQuickAdd(event)}>
+      <input
+        type="text"
+        maxLength={200}
+        placeholder={`Nova tarefa em ${scopeLabel}…`}
+        value={draftTitle}
+        disabled={adding}
+        onChange={(event) => {
+          setDraftTitle(event.target.value)
+          if (addError) setAddError('')
+        }}
+      />
+      <button type="submit" className="routine-drawer-add-btn" disabled={adding || !draftTitle.trim()}>
+        <Plus className="ui-icon" aria-hidden="true" />
+        <span>{adding ? 'Salvando…' : 'Adicionar'}</span>
+      </button>
+      <button
+        type="button"
+        className="routine-drawer-open-btn"
+        onClick={() => onOpenProject?.(projectContext.projectId)}
+        title={`Abrir página do projeto ${projectContext.projectTitle}`}
+      >
+        <span>Projeto</span>
+        <ArrowUpRight className="ui-icon" aria-hidden="true" />
+      </button>
+    </form>
+    {addError && <p className="routine-drawer-error" role="alert">{addError}</p>}
+  </div>
+}
+
 export function RoutineAgendaList({
   agendaItems = [],
+  projects = [],
   isToday = false,
+  isFilteredByProject = false,
   loading = false,
   busyKey = null,
   focusedBlockId = null,
   onToggleBlockComplete,
   onToggleReminderComplete,
+  onToggleProjectTask,
+  onQuickAddProjectTask,
   onFocusBlock,
+  onFocusProjectTask,
   onEditBlock,
   onOpenReminder,
+  onOpenProject,
 }) {
   const [showPastOverride, setShowPastOverride] = useState(null)
+  const [expandedKeys, setExpandedKeys] = useState(() => new Set())
 
   const snapshot = useMemo(() => selectNowAndUpcoming(agendaItems, { limit: 2 }), [agendaItems])
   const pastItems = useMemo(
@@ -49,9 +169,7 @@ export function RoutineAgendaList({
     [agendaItems],
   )
 
-  // Em "Hoje", oculta automaticamente itens já passados se ainda restar rotina no dia,
-  // mantendo foco no "agora" e no que vem a seguir.
-  const hidingPast = isToday && pastItems.length > 0 && hasCurrentOrUpcoming
+  const hidingPast = isToday && !isFilteredByProject && pastItems.length > 0 && hasCurrentOrUpcoming
     ? (showPastOverride === null ? true : !showPastOverride)
     : false
 
@@ -69,6 +187,15 @@ export function RoutineAgendaList({
       .filter((group) => group.items.length > 0)
   }, [visibleItems])
 
+  function toggleExpanded(key) {
+    setExpandedKeys((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
+  }
+
   if (loading) {
     return <div className="routine-agenda-empty" aria-busy="true">Carregando rotina do dia…</div>
   }
@@ -76,14 +203,23 @@ export function RoutineAgendaList({
   if (agendaItems.length === 0) {
     return <div className="routine-agenda-empty">
       <Clock3 className="ui-icon" aria-hidden="true" />
-      <p>Nenhuma atividade agendada para este dia.</p>
-      <span>Clique em <strong>Novo bloco</strong> ou abra <strong>Rotina</strong> para configurar seus horários.</span>
+      <p>{isFilteredByProject ? 'Nenhum bloco deste projeto agendado para este dia.' : 'Nenhuma atividade agendada para este dia.'}</p>
+      <span>
+        {isFilteredByProject
+          ? 'Clique em "Tudo" acima ou crie um Novo bloco vinculado a este projeto.'
+          : <>Clique em <strong>Novo bloco</strong> ou abra <strong>Rotina</strong> para configurar seus horários.</>}
+      </span>
     </div>
   }
 
   const progressPercent = snapshot.totalCount > 0
     ? Math.round((snapshot.completedCount / snapshot.totalCount) * 100)
     : 0
+  const currentProjectContext = snapshot.current?.kind === 'block'
+    ? resolveProjectContextForBlock(snapshot.current.block, projects)
+    : null
+  const nowDrawerKey = snapshot.current ? `now:${snapshot.current.key}` : null
+  const isNowExpanded = nowDrawerKey ? expandedKeys.has(nowDrawerKey) : false
 
   return <div className="routine-agenda">
     {isToday && <section className="routine-now-card" aria-label="Atividade atual da rotina">
@@ -99,6 +235,39 @@ export function RoutineAgendaList({
           </div>
           <h3 className="routine-now-title">{snapshot.current.title}</h3>
           {snapshot.current.notes && <p className="routine-now-notes">{snapshot.current.notes}</p>}
+          {currentProjectContext && <div className="routine-project-link-bar">
+            <button
+              type="button"
+              className="routine-project-pill"
+              style={{ '--project-pill-color': currentProjectContext.projectColor }}
+              onClick={() => onOpenProject?.(currentProjectContext.projectId)}
+            >
+              <Folder className="ui-icon" aria-hidden="true" />
+              <span>
+                {currentProjectContext.projectTitle}
+                {currentProjectContext.directoryName ? ` · ${currentProjectContext.directoryName}` : ''}
+              </span>
+              <ArrowUpRight className="ui-icon" aria-hidden="true" />
+            </button>
+            {currentProjectContext.nextTask ? <button
+              type="button"
+              className="routine-next-task-btn"
+              onClick={() => onOpenReminder?.(currentProjectContext.nextTask.id)}
+            >
+              <span>Próxima: <strong>{currentProjectContext.nextTask.title}</strong></span>
+              {currentProjectContext.openCount > 1 && <span className="routine-open-more">+{currentProjectContext.openCount - 1}</span>}
+            </button> : <span className="routine-next-task-empty">Sem tarefas abertas</span>}
+            <button
+              type="button"
+              className={`routine-drawer-toggle-btn${isNowExpanded ? ' is-open' : ''}`}
+              aria-expanded={isNowExpanded}
+              onClick={() => nowDrawerKey && toggleExpanded(nowDrawerKey)}
+            >
+              {currentProjectContext.openCount > 0
+                ? <><ListTodo className="ui-icon" aria-hidden="true" /><span>{isNowExpanded ? 'Ocultar' : `Tarefas (${currentProjectContext.openCount})`}</span></>
+                : <><Plus className="ui-icon" aria-hidden="true" /><span>{isNowExpanded ? 'Fechar' : 'Nova tarefa'}</span></>}
+            </button>
+          </div>}
           {snapshot.current.kind === 'block' && <div className="routine-now-progress" aria-hidden="true">
             <span style={{ width: `${snapshot.current.progressPercent}%`, background: snapshot.current.color }} />
           </div>}
@@ -152,9 +321,21 @@ export function RoutineAgendaList({
           </>}
         </div>
       </div>
+
+      {currentProjectContext && isNowExpanded && <div className="routine-now-drawer-wrap">
+        <InlineProjectTasksPanel
+          projectContext={currentProjectContext}
+          busyTaskId={busyKey}
+          onToggleProjectTask={onToggleProjectTask}
+          onFocusProjectTask={onFocusProjectTask}
+          onOpenTask={onOpenReminder}
+          onQuickAddProjectTask={onQuickAddProjectTask}
+          onOpenProject={onOpenProject}
+        />
+      </div>}
     </section>}
 
-    {isToday && pastItems.length > 0 && hasCurrentOrUpcoming && <div className="routine-past-bar">
+    {isToday && !isFilteredByProject && pastItems.length > 0 && hasCurrentOrUpcoming && <div className="routine-past-bar">
       <button
         type="button"
         className="routine-past-toggle"
@@ -181,10 +362,14 @@ export function RoutineAgendaList({
             const isPast = item.temporalState === 'past'
             const isBusy = busyKey === item.key
             const isFocused = item.kind === 'block' && Number(focusedBlockId) === Number(item.id)
+            const projectContext = item.kind === 'block'
+              ? resolveProjectContextForBlock(item.block, projects)
+              : null
+            const isExpanded = expandedKeys.has(item.key)
 
             return <article
               key={item.key}
-              className={`routine-agenda-row is-${item.kind}${isActive ? ' is-active' : ''}${isPast ? ' is-past' : ''}${item.completed ? ' is-completed' : ''}`}
+              className={`routine-agenda-row is-${item.kind}${isActive ? ' is-active' : ''}${isPast ? ' is-past' : ''}${item.completed ? ' is-completed' : ''}${isExpanded ? ' is-expanded' : ''}`}
               style={{ '--item-accent': item.color }}
             >
               <button
@@ -228,6 +413,39 @@ export function RoutineAgendaList({
                   </span>}
                 </div>
                 {item.notes && <p className="routine-row-notes">{item.notes}</p>}
+                {projectContext && <div className="routine-project-link-bar">
+                  <button
+                    type="button"
+                    className="routine-project-pill"
+                    style={{ '--project-pill-color': projectContext.projectColor }}
+                    onClick={() => onOpenProject?.(projectContext.projectId)}
+                  >
+                    <Folder className="ui-icon" aria-hidden="true" />
+                    <span>
+                      {projectContext.projectTitle}
+                      {projectContext.directoryName ? ` · ${projectContext.directoryName}` : ''}
+                    </span>
+                    <ArrowUpRight className="ui-icon" aria-hidden="true" />
+                  </button>
+                  {projectContext.nextTask ? <button
+                    type="button"
+                    className="routine-next-task-btn"
+                    onClick={() => onOpenReminder?.(projectContext.nextTask.id)}
+                  >
+                    <span>Próxima: <strong>{projectContext.nextTask.title}</strong></span>
+                    {projectContext.openCount > 1 && <span className="routine-open-more">+{projectContext.openCount - 1}</span>}
+                  </button> : <span className="routine-next-task-empty">Sem tarefas abertas</span>}
+                  <button
+                    type="button"
+                    className={`routine-drawer-toggle-btn${isExpanded ? ' is-open' : ''}`}
+                    aria-expanded={isExpanded}
+                    onClick={() => toggleExpanded(item.key)}
+                  >
+                    {projectContext.openCount > 0
+                      ? <><ListTodo className="ui-icon" aria-hidden="true" /><span>{isExpanded ? 'Ocultar' : `Tarefas (${projectContext.openCount})`}</span></>
+                      : <><Plus className="ui-icon" aria-hidden="true" /><span>{isExpanded ? 'Fechar' : 'Nova tarefa'}</span></>}
+                  </button>
+                </div>}
               </div>
 
               <div className="routine-row-actions">
@@ -257,6 +475,18 @@ export function RoutineAgendaList({
                   <Pencil className="ui-icon" aria-hidden="true" />
                 </button>
               </div>
+
+              {projectContext && isExpanded && <div className="routine-row-drawer-wrap">
+                <InlineProjectTasksPanel
+                  projectContext={projectContext}
+                  busyTaskId={busyKey}
+                  onToggleProjectTask={onToggleProjectTask}
+                  onFocusProjectTask={onFocusProjectTask}
+                  onOpenTask={onOpenReminder}
+                  onQuickAddProjectTask={onQuickAddProjectTask}
+                  onOpenProject={onOpenProject}
+                />
+              </div>}
             </article>
           })}
         </div>

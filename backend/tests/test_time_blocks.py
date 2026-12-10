@@ -284,3 +284,37 @@ def test_capture_preview_and_confirm_persists_time_blocks_and_q2_lead_time(clien
     assert saved_blocks[0]["task"] is None
     assert saved_blocks[1]["task"]["id"] == created_task["id"]
     assert saved_blocks[2]["task"]["id"] == existing["id"]
+
+
+def test_time_block_direct_project_and_directory_link_and_pomodoro_inheritance(client):
+    senac = client.post("/api/v1/projects", json={"title": "Senac", "project_color": "#0EA5E9"}).json()
+    with_dir = client.post(
+        f"/api/v1/projects/{senac['id']}/directories",
+        json={"name": "Curso Full Stack"},
+    ).json()
+    dir_id = with_dir["directories"][0]["id"]
+
+    # Creating a block linked only by directory_id derives project_id and display_title
+    created = client.post(
+        "/api/v1/time-blocks",
+        json={
+            "block_date": "2026-12-10",
+            "start_minute": 1140,
+            "end_minute": 1200,
+            "directory_id": dir_id,
+        },
+    )
+    assert created.status_code == 201
+    block = created.json()
+    assert block["project_id"] == senac["id"]
+    assert block["directory_id"] == dir_id
+    assert block["routine_project_id"] == senac["id"]
+    assert block["routine_project_title"] == "Senac"
+    assert block["routine_directory_name"] == "Curso Full Stack"
+    assert block["display_title"] == "Curso Full Stack"
+
+    # Pomodoro started on this direct project time block inherits project_id
+    pomo = client.post("/api/v1/pomodoro/start", json={"time_block_id": block["id"]})
+    assert pomo.status_code == 200
+    assert pomo.json()["active_session"]["project_id"] == senac["id"]
+    assert pomo.json()["active_session"]["project_title"] == "Senac"

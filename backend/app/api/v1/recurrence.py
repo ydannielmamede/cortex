@@ -57,6 +57,10 @@ def create_rule(task_id: int, payload: RecurrenceRuleIn, db: Session = Depends(g
         raise HTTPException(404, "Tarefa não encontrada")
     if task.is_project or not task.is_reminder:
         raise HTTPException(422, "Apenas lembretes podem ter recorrência")
+    task.eisenhower_quadrant = None
+    task.effective_eisenhower_quadrant = None
+    task.promoted_for_today = False
+    task.q2_promote_days_before = None
     rule = create_recurrence_rule(db, task_id, payload, local_now().date())
     return {"id": rule.id, "task_id": task_id, "kind": rule.kind}
 

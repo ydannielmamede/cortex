@@ -132,6 +132,7 @@ class TaskOut(BaseModel):
     auto_promoted_at: datetime | None = None
     effective_eisenhower_quadrant: EisenhowerQuadrant | None = None
     promoted_for_today: bool = False
+    is_recurring: bool = False
     focused_cycles: int = 0
     focused_minutes: int = 0
     subtasks: list[SubtaskOut] = Field(default_factory=list)

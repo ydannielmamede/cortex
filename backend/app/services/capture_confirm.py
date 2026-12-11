@@ -189,7 +189,7 @@ def confirm_capture_preview(db: Session, payload: CapturePreviewOut) -> dict:
                     effective_due_at = today_start
                 resolved_quadrant = (
                     EisenhowerQuadrant(preview.eisenhower_quadrant)
-                    if preview.eisenhower_quadrant
+                    if preview.eisenhower_quadrant and preview.recurrence is None
                     else None
                 )
                 effective_priority = priority_for_quadrant(resolved_quadrant) or TaskPriority(preview.priority)

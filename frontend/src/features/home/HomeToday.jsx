@@ -8,6 +8,7 @@ import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getStaggerStyle, prefersReducedMotion } from '../../motion.js'
 import { getAppNow } from '../../utils/appClock.js'
 import { TaskCard } from '../board/TaskCard.jsx'
+import { filterHomeTodayTasks } from './homeToday.js'
 
 export function HomeToday({ tasks, projects, completedCheckTaskId, loading = false }) {
   const [leavingCompletedIds, setLeavingCompletedIds] = useState(() => new Set())
@@ -27,24 +28,7 @@ export function HomeToday({ tasks, projects, completedCheckTaskId, loading = fal
     return () => window.clearTimeout(timeout)
   }, [leavingCompletedIds])
 
-  const todayTasks = tasks
-    .filter((task) => {
-      if (task.is_project || !task.is_reminder || !task.due_at) return false
-      const dueDate = task.due_at.slice(0, 10)
-      if (dueDate === today) return task.status !== 'Concluído' || leavingCompletedIds.has(task.id)
-      return dueDate < today && task.status !== 'Concluído'
-    })
-    .sort((left, right) => {
-      const leftDate = left.due_at.slice(0, 10)
-      const rightDate = right.due_at.slice(0, 10)
-      const leftOverdue = leftDate < today
-      const rightOverdue = rightDate < today
-      if (leftOverdue !== rightOverdue) return leftOverdue ? -1 : 1
-      if ((left.status === 'Concluído') !== (right.status === 'Concluído')) {
-        return left.status === 'Concluído' ? 1 : -1
-      }
-      return left.due_at.localeCompare(right.due_at) || left.title.localeCompare(right.title, 'pt-BR')
-    })
+  const todayTasks = filterHomeTodayTasks(tasks, today, leavingCompletedIds)
   const overdueTasks = todayTasks.filter((task) => isTaskOverdue(task, now))
 
   async function rescheduleOverdueTasks() {

@@ -108,21 +108,32 @@ def attach_effective_quadrants(
     tasks: list[Task],
     today: date | None = None,
 ) -> list[Task]:
-    """Anota effective_eisenhower_quadrant e promoted_for_today sem alterar o quadrante salvo."""
+    """Marca recorrências e impede que elas apareçam na matriz."""
     if not tasks:
         return tasks
-    has_q2 = any(
-        not task.is_project
-        and task.status != TaskStatus.DONE
-        and task.eisenhower_quadrant == EisenhowerQuadrant.Q2
-        for task in tasks
+
+    task_ids = [task.id for task in tasks]
+    recurring_ids = set(
+        db.query(RecurrenceRule.task_id)
+        .filter(RecurrenceRule.task_id.in_(task_ids))
+        .all()
     )
-    recurring_q1_today = get_today_recurring_q2_task_ids(db, today) if has_q2 else set()
+    recurring_ids = {row[0] for row in recurring_ids}
+
+    changed = False
     for task in tasks:
-        if task.id in recurring_q1_today:
-            task.effective_eisenhower_quadrant = EisenhowerQuadrant.Q1
-            task.promoted_for_today = True
+        task.is_recurring = task.id in recurring_ids
+        if task.is_recurring:
+            if task.eisenhower_quadrant is not None:
+                task.eisenhower_quadrant = None
+                task.q2_promote_days_before = None
+                changed = True
+            task.effective_eisenhower_quadrant = None
+            task.promoted_for_today = False
         else:
             task.effective_eisenhower_quadrant = task.eisenhower_quadrant
             task.promoted_for_today = False
+
+    if changed:
+        db.commit()
     return tasks

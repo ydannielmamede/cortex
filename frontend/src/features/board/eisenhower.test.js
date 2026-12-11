@@ -19,6 +19,7 @@ const sampleTasks = [
   { id: 4, title: 'Consertar bicicleta', is_project: false, is_reminder: true, status: 'A fazer', priority: 'alta', eisenhower_quadrant: 'Q1', due_at: '2026-12-08T09:00:00' },
   { id: 5, title: 'Estudar arquitetura', is_project: false, is_reminder: false, status: 'Em andamento', priority: 'média', eisenhower_quadrant: 'Q2', due_at: '2026-12-10T10:00:00' },
   { id: 6, title: 'Lembrete novo', is_project: false, is_reminder: true, status: 'A fazer', priority: 'baixa', eisenhower_quadrant: null, due_at: '2026-12-09T08:00:00' },
+  { id: 7, title: 'Dormir', is_project: false, is_reminder: true, status: 'A fazer', priority: 'média', eisenhower_quadrant: null, is_recurring: true, due_at: '2026-12-10T23:30:00' },
 ]
 
 describe('eisenhower matrix helpers', () => {
@@ -99,22 +100,21 @@ describe('eisenhower matrix helpers', () => {
     expect(backToInbox?.optimisticTask.priority).toBe('baixa')
   })
 
-  it('usa effective_eisenhower_quadrant para exibir recorrentes Q2 em Q1 apenas nos dias ativos', () => {
+  it('não inclui lembretes marcados como recorrentes na matriz', () => {
     const recurringToday = {
       id: 77,
       title: 'Estudar BD',
       is_project: false,
       is_reminder: true,
+      is_recurring: true,
       status: 'A fazer',
       priority: 'média',
       eisenhower_quadrant: 'Q2',
       effective_eisenhower_quadrant: 'Q1',
       promoted_for_today: true,
     }
+    expect(filterMatrixTasks([recurringToday])).toEqual([])
     expect(getEffectiveQuadrant(recurringToday)).toBe('Q1')
-    const grouped = groupMatrixTasks([recurringToday])
-    expect(grouped.Q1.map((item) => item.id)).toEqual([77])
-    expect(grouped.Q2).toEqual([])
   })
 
   it('define rótulo adaptado para uso pessoal em Q3 e limite saudável de Q1', () => {

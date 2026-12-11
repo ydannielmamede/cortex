@@ -92,6 +92,7 @@ export function getQuadrantMeta(quadrant) {
 export function filterMatrixTasks(tasks = [], { typeFilter = 'all', selectedProjectTaskIds = null } = {}) {
   return tasks.filter((task) => {
     if (task.is_project || task.status === 'Concluído') return false
+    if (task.is_recurring) return false
     if (selectedProjectTaskIds && !selectedProjectTaskIds.has(task.id)) return false
     if (typeFilter === 'tasks') return !task.is_reminder
     if (typeFilter === 'reminders') return Boolean(task.is_reminder)

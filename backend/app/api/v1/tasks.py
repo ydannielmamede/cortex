@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.api.deps import require_auth
 from backend.app.db.session import get_db
-from backend.app.models.models import Category, EisenhowerQuadrant, ProjectDirectory, Subtask, Task, TaskStatus
+from backend.app.models.models import Category, EisenhowerQuadrant, ProjectDirectory, RecurrenceRule, Subtask, Task, TaskStatus
 from backend.app.schemas.schemas import (
     DailyShutdownApplyBlocksIn,
     DailyShutdownPreviewOut,
@@ -213,6 +213,11 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
     previous_project_id = _resolve_project_id(db, task)
     previous_status = task.status
     changes = payload.model_dump(exclude_unset=True)
+
+    if changes.get("eisenhower_quadrant") is not None:
+        recurring_rule = db.query(RecurrenceRule).filter(RecurrenceRule.task_id == task_id).first()
+        if recurring_rule:
+            raise HTTPException(422, "Lembretes recorrentes não usam a Matriz de Eisenhower")
 
     if "project_color" in changes and not task.is_project:
         raise HTTPException(422, "A cor só pode ser alterada em projetos")

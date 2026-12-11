@@ -315,15 +315,7 @@ def test_q2_auto_promotion_by_deadline_custom_lead_time_and_anti_fight(client):
         assert promote_due_q2_tasks(db, datetime(2026, 12, 10, 14, 0, tzinfo=tz)) == 0
 
 
-def test_recurring_q2_is_effective_q1_only_on_occurrence_days(client):
-    from datetime import date, datetime
-    from zoneinfo import ZoneInfo
-
-    from backend.app.db.session import SessionLocal
-    from backend.app.models.models import Task
-    from backend.app.services.eisenhower import attach_effective_quadrants, promote_due_q2_tasks
-
-    tz = ZoneInfo("America/Belem")
+def test_recurring_reminder_is_excluded_from_eisenhower(client):
     reminder = client.post(
         "/api/v1/tasks",
         json={
@@ -333,7 +325,6 @@ def test_recurring_q2_is_effective_q1_only_on_occurrence_days(client):
         },
     ).json()
 
-    # Terça (2) e Quinta (4) começando em 2026-12-08 (terça)
     rule_res = client.post(
         f"/api/v1/recurrence/tasks/{reminder['id']}/rules",
         json={
@@ -345,27 +336,17 @@ def test_recurring_q2_is_effective_q1_only_on_occurrence_days(client):
     )
     assert rule_res.status_code == 200
 
-    with SessionLocal() as db:
-        # Recorrente NÃO é sobrescrito no banco pela promoção de tarefa única
-        assert promote_due_q2_tasks(db, datetime(2026, 12, 8, 9, 0, tzinfo=tz)) == 0
-        task = db.get(Task, reminder["id"])
-        assert task.eisenhower_quadrant.value == "Q2"
+    listed = {task["id"]: task for task in client.get("/api/v1/tasks").json()}
+    recurring = listed[reminder["id"]]
+    assert recurring["is_recurring"] is True
+    assert recurring["eisenhower_quadrant"] is None
+    assert recurring["effective_eisenhower_quadrant"] is None
 
-        # Terça (08/12): ocorrência pendente -> effective Q1 + promoted_for_today
-        attach_effective_quadrants(db, [task], today=date(2026, 12, 8))
-        assert task.eisenhower_quadrant.value == "Q2"
-        assert task.effective_eisenhower_quadrant.value == "Q1"
-        assert task.promoted_for_today is True
-
-        # Quarta (09/12): sem ocorrência -> volta a Q2
-        attach_effective_quadrants(db, [task], today=date(2026, 12, 9))
-        assert task.effective_eisenhower_quadrant.value == "Q2"
-        assert task.promoted_for_today is False
-
-        # Quinta (10/12): ocorrência pendente -> effective Q1 novamente
-        attach_effective_quadrants(db, [task], today=date(2026, 12, 10))
-        assert task.effective_eisenhower_quadrant.value == "Q1"
-        assert task.promoted_for_today is True
+    rejected = client.patch(
+        f"/api/v1/tasks/{reminder['id']}",
+        json={"eisenhower_quadrant": "Q1"},
+    )
+    assert rejected.status_code == 422
 
 
 

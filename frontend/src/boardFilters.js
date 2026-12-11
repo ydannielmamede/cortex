@@ -4,13 +4,14 @@ export const BOARD_FILTER_REMINDERS = '__reminders__'
 export const KANBAN_WIP_LIMIT = 3
 
 export function filterBoardSourceTasks(tasks = [], { boardProjectId = '', selectedProjectTaskIds = null } = {}) {
+  const nonRecurringTasks = tasks.filter((task) => !task.is_recurring)
   if (boardProjectId === BOARD_FILTER_REMINDERS) {
-    return tasks.filter((task) => !task.is_project && Boolean(task.is_reminder))
+    return nonRecurringTasks.filter((task) => !task.is_project && Boolean(task.is_reminder))
   }
   if (selectedProjectTaskIds) {
-    return tasks.filter((task) => selectedProjectTaskIds.has(task.id))
+    return nonRecurringTasks.filter((task) => selectedProjectTaskIds.has(task.id))
   }
-  return tasks.filter((task) => !task.is_project)
+  return nonRecurringTasks.filter((task) => !task.is_project)
 }
 
 function getLocalDateFromApiTimestamp(timestamp) {

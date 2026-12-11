@@ -103,18 +103,28 @@ describe('filterBoardSourceTasks', () => {
     { id: 2, title: 'Lembrete avulso', is_project: false, is_reminder: true },
     { id: 3, title: 'Tarefa do projeto A', is_project: false, is_reminder: false },
     { id: 4, title: 'Tarefa do projeto B', is_project: false, is_reminder: false },
+    { id: 5, title: 'Dormir', is_project: false, is_reminder: true, is_recurring: true },
   ]
 
-  it('retorna apenas lembretes quando BOARD_FILTER_REMINDERS está selecionado', () => {
+  it('retorna lembretes avulsos e exclui recorrentes quando BOARD_FILTER_REMINDERS está selecionado', () => {
     expect(
       filterBoardSourceTasks(items, { boardProjectId: BOARD_FILTER_REMINDERS }).map((item) => item.id),
     ).toEqual([2])
   })
 
-  it('retorna lembretes e tarefas de projeto quando o filtro está vazio', () => {
+  it('retorna lembretes avulsos e tarefas de projeto quando o filtro está vazio', () => {
     expect(
       filterBoardSourceTasks(items, { boardProjectId: '' }).map((item) => item.id),
     ).toEqual([2, 3, 4])
+  })
+
+  it('exclui recorrentes ao filtrar tarefas de um projeto', () => {
+    expect(
+      filterBoardSourceTasks(items, {
+        boardProjectId: '1',
+        selectedProjectTaskIds: new Set([3, 5]),
+      }).map((item) => item.id),
+    ).toEqual([3])
   })
 
   it('retorna somente tarefas do projeto selecionado', () => {

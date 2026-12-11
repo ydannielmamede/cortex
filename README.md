@@ -13,6 +13,19 @@ O **Cortex** é uma aplicação web pessoal de produtividade em português, cons
 
 Projetado para rodar com leveza desde uma máquina de desenvolvimento até um **Raspberry Pi (ARM64)** acessível exclusivamente via **Tailscale**, o Cortex combina um backend **FastAPI + SQLite (WAL)** com uma interface **React + Vite** responsiva em um único serviço enxuto.
 
+### Visão rápida
+
+| | |
+| :--- | :--- |
+| **Problema** | Tarefas e compromissos ficam espalhados ou dependem de organizar manualmente cada detalhe. |
+| **Solução** | Captura em linguagem natural com prévia editável; a pessoa revisa e confirma antes de salvar. |
+| **Diferencial técnico** | A IA interpreta o texto, mas datas, recorrências, filtros, ordenação e persistência são controlados por regras determinísticas no backend. |
+| **Escopo** | Aplicação pessoal para um usuário, auto-hospedada e projetada para acesso privado — não é um SaaS multiusuário. |
+| **Arquitetura** | React/Vite e FastAPI no mesmo serviço; SQLite com WAL e migrações Alembic. |
+| **Deploy** | Docker multi-stage, com imagem final Python e suporte a `linux/arm64`. |
+
+**Quer explorar?** Vá direto ao [tour das funcionalidades](#tour-pelas-funcionalidades), à [arquitetura](#arquitetura-e-fluxo-de-dados), às instruções de [desenvolvimento local](#desenvolvimento-local) ou à seção de [testes](#testes-e-qualidade). O deploy recomendado é privado via Tailscale; não é necessário expor uma instância pública para experimentar o projeto.
+
 ---
 
 ## Sumário
@@ -220,12 +233,12 @@ Em outro terminal:
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
 **O que esse bloco faz:**
-- Instala as dependências do React/Vite e inicia o servidor de desenvolvimento na porta `5173`.
+- Instala as versões exatas registradas em `package-lock.json` e inicia o servidor de desenvolvimento na porta `5173`.
 - O Vite encaminha automaticamente qualquer chamada `/api` para `http://127.0.0.1:8000`, permitindo usar cookies `HttpOnly` normalmente em desenvolvimento sem precisar configurar CORS.
 - Para testar o pacote estático de produção localmente, execute `npm run build` dentro de `frontend/`; o FastAPI passará a servir `frontend/dist/index.html` diretamente na porta `8000` para qualquer rota fora de `/api`.
 
@@ -448,7 +461,7 @@ Os testes automatizados usam banco e credenciais isolados e simulam o provedor d
 .venv/bin/python -m pytest
 
 # Testes unitários e build de produção do frontend
-cd frontend && npm test && npm run build
+cd frontend && npm ci && npm test && npm run build && npm run lint
 
 # Validação da configuração do Docker Compose
 docker compose config

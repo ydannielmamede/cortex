@@ -6,8 +6,6 @@ import {
   ChevronDown,
   ChevronUp,
   Clock3,
-  Folder,
-  LayoutDashboard,
   ListTodo,
   Pencil,
   Plus,
@@ -21,6 +19,7 @@ import {
   selectNowAndUpcoming,
 } from './timeBlocks.js'
 import { formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
+import { ProjectSectionPicker } from './ProjectSectionPicker.jsx'
 
 function formatRemainingText(minutes) {
   if (!minutes || minutes <= 0) return 'encerrando'
@@ -238,27 +237,12 @@ export function RoutineAgendaList({
           <h3 className="routine-now-title">{snapshot.current.title}</h3>
           {snapshot.current.notes && <p className="routine-now-notes">{snapshot.current.notes}</p>}
           {currentProjectContext && <div className="routine-project-link-bar">
-            <button
-              type="button"
-              className="routine-project-pill"
-              style={{ '--project-pill-color': currentProjectContext.projectColor }}
-              onClick={() => onOpenProject?.(currentProjectContext.projectId)}
-            >
-              <Folder className="ui-icon" aria-hidden="true" />
-              <span>
-                {currentProjectContext.projectTitle}
-                {currentProjectContext.directoryName ? ` · ${currentProjectContext.directoryName}` : ''}
-              </span>
-              <ArrowUpRight className="ui-icon" aria-hidden="true" />
-            </button>
-            {onOpenProjectBoard && <button
-              type="button"
-              className="routine-kanban-btn"
-              onClick={() => onOpenProjectBoard(currentProjectContext.projectId)}
-            >
-              <LayoutDashboard className="ui-icon" aria-hidden="true" />
-              <span>Ver tarefas no Kanban</span>
-            </button>}
+            <ProjectSectionPicker
+              projectContext={currentProjectContext}
+              projects={projects}
+              onOpenProject={onOpenProject}
+              onOpenProjectBoard={onOpenProjectBoard}
+            />
             {currentProjectContext.nextTask ? <button
               type="button"
               className="routine-next-task-btn"
@@ -424,27 +408,12 @@ export function RoutineAgendaList({
                 </div>
                 {item.notes && <p className="routine-row-notes">{item.notes}</p>}
                 {projectContext && <div className="routine-project-link-bar">
-                  <button
-                    type="button"
-                    className="routine-project-pill"
-                    style={{ '--project-pill-color': projectContext.projectColor }}
-                    onClick={() => onOpenProject?.(projectContext.projectId)}
-                  >
-                    <Folder className="ui-icon" aria-hidden="true" />
-                    <span>
-                      {projectContext.projectTitle}
-                      {projectContext.directoryName ? ` · ${projectContext.directoryName}` : ''}
-                    </span>
-                    <ArrowUpRight className="ui-icon" aria-hidden="true" />
-                  </button>
-                  {onOpenProjectBoard && <button
-                    type="button"
-                    className="routine-kanban-btn"
-                    onClick={() => onOpenProjectBoard(projectContext.projectId)}
-                  >
-                    <LayoutDashboard className="ui-icon" aria-hidden="true" />
-                    <span>Ver tarefas no Kanban</span>
-                  </button>}
+                  <ProjectSectionPicker
+                    projectContext={projectContext}
+                    projects={projects}
+                    onOpenProject={onOpenProject}
+                    onOpenProjectBoard={onOpenProjectBoard}
+                  />
                   {projectContext.nextTask ? <button
                     type="button"
                     className="routine-next-task-btn"

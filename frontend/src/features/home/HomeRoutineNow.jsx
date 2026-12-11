@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, ArrowUpRight, CalendarClock, Check, Clock3, Folder, Sparkles, Timer } from 'lucide-react'
+import { ArrowRight, CalendarClock, Check, Clock3, Sparkles, Timer } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { api } from '../../services/api.js'
@@ -15,6 +15,7 @@ import {
   resolveProjectContextForBlock,
   selectNowAndUpcoming,
 } from '../timeblocks/timeBlocks.js'
+import { ProjectSectionPicker } from '../timeblocks/ProjectSectionPicker.jsx'
 
 function formatRemainingLabel(minutes) {
   if (!minutes || minutes <= 0) return 'encerrando'
@@ -26,7 +27,14 @@ function formatUntilLabel(minutes) {
   return `em ${formatDurationLabel(minutes)}`
 }
 
-export function HomeRoutineNow({ tasks = [], projects = [], onOpenRoutine, onOpenProject, onTasksChanged }) {
+export function HomeRoutineNow({
+  tasks = [],
+  projects = [],
+  onOpenRoutine,
+  onOpenProject,
+  onOpenProjectBoard,
+  onTasksChanged,
+}) {
   const pomodoro = useOptionalPomodoro()
   const { openTask } = useTaskEditor()
   const { completeTask } = useTaskActions()
@@ -156,19 +164,12 @@ export function HomeRoutineNow({ tasks = [], projects = [], onOpenRoutine, onOpe
           </div>
           <h2 className="home-routine-title">{current.title}</h2>
           {currentProjectContext && <div className="routine-project-link-bar">
-            <button
-              type="button"
-              className="routine-project-pill"
-              style={{ '--project-pill-color': currentProjectContext.projectColor }}
-              onClick={() => onOpenProject?.(currentProjectContext.projectId)}
-            >
-              <Folder className="ui-icon" aria-hidden="true" />
-              <span>
-                {currentProjectContext.projectTitle}
-                {currentProjectContext.directoryName ? ` · ${currentProjectContext.directoryName}` : ''}
-              </span>
-              <ArrowUpRight className="ui-icon" aria-hidden="true" />
-            </button>
+            <ProjectSectionPicker
+              projectContext={currentProjectContext}
+              projects={projects}
+              onOpenProject={onOpenProject}
+              onOpenProjectBoard={onOpenProjectBoard}
+            />
             {currentProjectContext.nextTask ? <button
               type="button"
               className="routine-next-task-btn"

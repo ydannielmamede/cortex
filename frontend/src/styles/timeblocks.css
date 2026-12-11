@@ -1689,34 +1689,122 @@ button.routine-project-pill:hover {
   font-size: 12px;
 }
 
-.routine-kanban-btn {
+.routine-section-picker {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  max-width: 100%;
+}
+.routine-section-toggle,
+.routine-section-option {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
   gap: 5px;
   min-height: 28px;
-  padding: 3px 9px;
-  border: 1px solid var(--accent-border);
+  padding: 3px 8px;
+  border: 1px solid var(--border-default);
   border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
   font-size: 11.5px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.2;
   transition: border-color var(--duracao-rapida) var(--easing-padrao),
-    background-color var(--duracao-rapida) var(--easing-padrao);
+    background-color var(--duracao-rapida) var(--easing-padrao),
+    color var(--duracao-rapida) var(--easing-padrao);
 }
-.routine-kanban-btn .ui-icon { width: 13px; height: 13px; flex: 0 0 13px; }
-.routine-kanban-btn:hover:not(:disabled) {
-  border-color: var(--accent-focus);
-  background: var(--accent-soft-hover);
+.routine-project-menu-trigger {
+  max-width: min(100%, 300px);
+  color: var(--project-pill-color, var(--text-secondary));
 }
-.routine-kanban-btn.tb-block-kanban-btn {
-  min-height: 22px;
-  padding: 2px 7px;
-  font-size: 10.5px;
+.routine-project-menu-trigger > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.routine-kanban-btn.tb-block-kanban-btn .ui-icon { width: 11px; height: 11px; flex-basis: 11px; }
+.routine-project-menu-trigger .routine-project-menu-chevron {
+  width: 11px;
+  height: 11px;
+  margin-left: auto;
+  color: var(--text-muted);
+}
+.routine-section-toggle .ui-icon,
+.routine-section-option .ui-icon {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 13px;
+}
+.routine-section-toggle:hover,
+.routine-section-toggle.is-expanded {
+  border-color: var(--project-pill-color, var(--accent));
+  background: color-mix(in srgb, var(--project-pill-color, var(--accent)) 12%, var(--bg-surface));
+  color: var(--project-pill-color, var(--accent-text));
+}
+.routine-section-options {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 12;
+  display: grid;
+  width: max-content;
+  min-width: 205px;
+  max-width: min(280px, calc(100vw - 32px));
+  max-height: min(360px, calc(100vh - 40px));
+  overflow-y: auto;
+  padding: 7px;
+  border: 1px solid var(--border-default);
+  border-radius: 11px;
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-md);
+}
+.routine-section-option {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 8px;
+  border-color: transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+}
+.routine-section-option .ui-icon { color: var(--accent-text); }
+.routine-section-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.routine-section-option small {
+  min-width: 17px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
+}
+.routine-section-menu-label {
+  padding: 7px 8px 3px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.routine-project-menu-open {
+  margin-top: 5px;
+  border-top: 1px solid var(--border-default);
+  border-radius: 0 0 7px 7px;
+}
+.routine-section-option:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.tb-block:has(.routine-section-picker.is-expanded) {
+  z-index: 10;
+  overflow: visible;
+}
 
 @media (max-width: 760px) {
   .tb-header { padding: 12px; }

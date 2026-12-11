@@ -35,6 +35,7 @@ import { filterMatrixTasks, getEffectiveQuadrant } from './eisenhower.js'
 import { TaskCard } from './TaskCard.jsx'
 import { TaskDragPreview } from './TaskDragPreview.jsx'
 import { TimeBlockingView } from '../timeblocks/TimeBlockingView.jsx'
+import { getBoardTaskIdsForProject } from './boardNavigation.js'
 
 function getDragPointerY(event) {
   const activator = event.activatorEvent
@@ -57,7 +58,9 @@ export function BoardView({
   projects,
   projectContexts,
   boardProjectId,
+  boardDirectoryId = '',
   onBoardProjectIdChange,
+  onBoardDirectoryIdChange,
   boardViewMode: controlledBoardViewMode,
   onBoardViewModeChange,
   onOpenRoutine,
@@ -105,11 +108,12 @@ export function BoardView({
   const selectedBoardProject = isRemindersOnly
     ? null
     : projects.find((project) => String(project.id) === boardProjectId) || null
+  const selectedBoardDirectories = selectedBoardProject?.directories || []
+  const selectedBoardDirectory = selectedBoardDirectories.find(
+    (directory) => String(directory.id) === boardDirectoryId,
+  ) || null
   const selectedProjectTaskIds = selectedBoardProject
-    ? new Set([
-      ...selectedBoardProject.tasks.map((task) => task.id),
-      ...selectedBoardProject.directories.flatMap((directory) => directory.tasks.map((task) => task.id)),
-    ])
+    ? getBoardTaskIdsForProject(selectedBoardProject, selectedBoardDirectory?.id ?? null)
     : null
   const boardTasks = filterBoardSourceTasks(tasks, { boardProjectId, selectedProjectTaskIds })
   const isFilteredBoard = !selectedProjectTaskIds && boardScope !== 'all'
@@ -364,6 +368,17 @@ export function BoardView({
             <option value="">Todos (lembretes e projetos)</option>
             {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
           </select>
+          {boardViewMode === 'kanban' && selectedBoardDirectories.length > 0 && <select
+            className="board-filter-select"
+            aria-label="Filtrar seção do projeto"
+            value={selectedBoardDirectory?.id ?? ''}
+            onChange={(event) => onBoardDirectoryIdChange(event.target.value)}
+          >
+            <option value="">Todas as tarefas do projeto</option>
+            {selectedBoardDirectories.map((directory) => <option key={directory.id} value={directory.id}>
+              {directory.name}
+            </option>)}
+          </select>}
           {boardViewMode === 'kanban' && <select
             className="board-filter-select board-order-select"
             aria-label="Ordenar tarefas do Quadro"

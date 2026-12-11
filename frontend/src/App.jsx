@@ -66,6 +66,7 @@ export default function App() {
   const [route, setRoute] = useState(() => routeFromPathname(window.location.pathname))
   const { page, projectId } = route
   const [boardProjectId, setBoardProjectId] = useState(BOARD_FILTER_REMINDERS)
+  const [boardDirectoryId, setBoardDirectoryId] = useState('')
   const [boardViewMode, setBoardViewMode] = useState('kanban')
   const [taskStatusUndo, setTaskStatusUndo] = useState(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -271,12 +272,18 @@ export default function App() {
     navigateTo(`/projetos/${targetProjectId}`)
   }
 
-  function openProjectOnBoard(targetProjectId) {
-    navigateToProjectKanban(targetProjectId, {
+  function openProjectOnBoard(targetProjectId, targetDirectoryId = null) {
+    navigateToProjectKanban(targetProjectId, targetDirectoryId, {
       setBoardProjectId,
+      setBoardDirectoryId,
       setBoardViewMode,
       navigateTo,
     })
+  }
+
+  function changeBoardProjectId(nextProjectId) {
+    setBoardProjectId(nextProjectId)
+    setBoardDirectoryId('')
   }
 
   function openEisenhowerMatrix() {
@@ -481,6 +488,7 @@ export default function App() {
                 projects={projectContexts}
                 onOpenRoutine={openTimeBlockingDay}
                 onOpenProject={openProject}
+                onOpenProjectBoard={openProjectOnBoard}
                 onTasksChanged={load}
               />
               <HomeToday tasks={tasks} projects={projectContexts} completedCheckTaskId={completedCheckTaskId} loading={!projectDataLoaded} />
@@ -497,7 +505,9 @@ export default function App() {
                 projects={projects}
                 projectContexts={projectContexts}
                 boardProjectId={boardProjectId}
-                onBoardProjectIdChange={setBoardProjectId}
+                boardDirectoryId={boardDirectoryId}
+                onBoardProjectIdChange={changeBoardProjectId}
+                onBoardDirectoryIdChange={setBoardDirectoryId}
                 boardViewMode={boardViewMode}
                 onBoardViewModeChange={setBoardViewMode}
                 onOpenRoutine={openTimeBlockingDay}

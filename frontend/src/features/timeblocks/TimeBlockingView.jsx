@@ -23,8 +23,6 @@ import {
   ChevronRight,
   Clock3,
   Columns3,
-  Folder,
-  LayoutDashboard,
   ListChecks,
   LocateFixed,
   Minus,
@@ -47,6 +45,7 @@ import { computeTimeBlockPomodoroPlan, formatCycleCount, formatFocusedMinutes } 
 import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import { RoutineAgendaList } from './RoutineAgendaList.jsx'
 import { RoutineEditorDialog } from './RoutineEditorDialog.jsx'
+import { ProjectSectionPicker } from './ProjectSectionPicker.jsx'
 import {
   DEFAULT_BLOCK_MINUTES,
   DURATION_PRESETS,
@@ -265,39 +264,12 @@ function TimelineBlockCard({
     <div className="tb-block-meta">
       <span>{minutesToTimeString(block.start_minute)} – {minutesToTimeString(block.end_minute)}</span>
       <span>· {formatDurationLabel(block.duration_minutes)}</span>
-      {projectContext && <button
-        type="button"
-        className="routine-project-pill tb-block-project-pill"
-        style={{ '--project-pill-color': projectContext.projectColor }}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onOpenProject?.(projectContext.projectId)
-        }}
-        title={projectContext.nextTask
-          ? `Próxima tarefa: ${projectContext.nextTask.title}`
-          : `Abrir projeto ${projectContext.projectTitle}`}
-      >
-        <Folder className="ui-icon" aria-hidden="true" />
-        <span>
-          {projectContext.projectTitle}
-          {projectContext.directoryName ? ` · ${projectContext.directoryName}` : ''}
-          {projectContext.openCount > 0 ? ` (${projectContext.openCount})` : ''}
-        </span>
-      </button>}
-      {projectContext && onOpenProjectBoard && <button
-        type="button"
-        className="routine-kanban-btn tb-block-kanban-btn"
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation()
-          onOpenProjectBoard(projectContext.projectId)
-        }}
-        title={`Ver tarefas de ${projectContext.projectTitle} no Kanban`}
-      >
-        <LayoutDashboard className="ui-icon" aria-hidden="true" />
-        <span>Tarefas</span>
-      </button>}
+      {projectContext && <ProjectSectionPicker
+        projectContext={projectContext}
+        projects={projects}
+        onOpenProject={onOpenProject}
+        onOpenProjectBoard={onOpenProjectBoard}
+      />}
       {block.planned_pomodoro_cycles > 0 && <span className={`tb-cycles-pill${(block.completed_pomodoro_cycles || 0) >= block.planned_pomodoro_cycles ? ' is-done' : ''}`}>
         <Timer className="ui-icon" aria-hidden="true" />
         {block.completed_pomodoro_cycles > 0

@@ -39,6 +39,7 @@ import { QuadrantBadge } from '../../components/ui/QuadrantBadge.jsx'
 import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { api } from '../../services/api.js'
+import { getAppNow, subscribeAppClock } from '../../utils/appClock.js'
 import { localDateToday } from '../../utils/dates.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
 import { computeTimeBlockPomodoroPlan, formatCycleCount, formatFocusedMinutes } from '../pomodoro/pomodoro.js'
@@ -330,7 +331,7 @@ export function TimeBlockingView({
   const timelineScrollRef = useRef(null)
   const autoScrolledForRef = useRef('')
   const [nowMinute, setNowMinute] = useState(() => {
-    const now = new Date()
+    const now = getAppNow()
     return now.getHours() * 60 + now.getMinutes()
   })
 
@@ -353,11 +354,19 @@ export function TimeBlockingView({
   const isToday = selectedDate === today
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      const now = new Date()
+    function syncNow() {
+      const now = getAppNow()
       setNowMinute(now.getHours() * 60 + now.getMinutes())
-    }, 60_000)
-    return () => window.clearInterval(timer)
+    }
+    const timer = window.setInterval(syncNow, 30_000)
+    const unsubscribe = subscribeAppClock(() => {
+      syncNow()
+      setSelectedDate(localDateToday())
+    })
+    return () => {
+      window.clearInterval(timer)
+      unsubscribe()
+    }
   }, [])
 
   const loadRoutine = useCallback(async () => {

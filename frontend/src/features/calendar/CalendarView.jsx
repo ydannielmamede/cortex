@@ -12,6 +12,7 @@ import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getDropAnimationConfig, usePrefersReducedMotion, useTemporaryWillChange } from '../../motion.js'
 import { api } from '../../services/api.js'
+import { getAppNow } from '../../utils/appClock.js'
 
 const MOBILE_WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb']
 
@@ -100,9 +101,9 @@ export function CalendarView({ tasks, headingLevel = 'h2' }) {
   const { saveTask } = useTaskActions()
   const shouldReduceMotion = usePrefersReducedMotion()
   const isMobile = useIsMobileViewport()
-  const [month, setMonth] = useState(new Date())
+  const [month, setMonth] = useState(() => getAppNow())
   const [view, setView] = useState('month')
-  const [selectedDayKey, setSelectedDayKey] = useState(() => format(new Date(), 'yyyy-MM-dd'))
+  const [selectedDayKey, setSelectedDayKey] = useState(() => format(getAppNow(), 'yyyy-MM-dd'))
   const [occurrences, setOccurrences] = useState([])
   const [draggingEventId, setDraggingEventId] = useState(null)
   const [activeCalendarDrag, setActiveCalendarDrag] = useState(null)
@@ -146,7 +147,7 @@ export function CalendarView({ tasks, headingLevel = 'h2' }) {
         : addDays(month, direction)
     setMonth(nextMonth)
     if (view === 'month') {
-      const todayDate = new Date()
+      const todayDate = getAppNow()
       setSelectedDayKey(isSameMonth(nextMonth, todayDate)
         ? format(todayDate, 'yyyy-MM-dd')
         : format(startOfMonth(nextMonth), 'yyyy-MM-dd'))
@@ -155,7 +156,7 @@ export function CalendarView({ tasks, headingLevel = 'h2' }) {
 
   const formattedMonth = format(month, 'MMMM yyyy', { locale: ptBR })
   const periodTitle = formattedMonth.charAt(0).toLocaleUpperCase('pt-BR') + formattedMonth.slice(1)
-  const today = format(new Date(), 'yyyy-MM-dd')
+  const today = format(getAppNow(), 'yyyy-MM-dd')
   const isCompactMobileMonth = isMobile && view === 'month'
   const isMobileAgenda = isMobile && (view === 'week' || view === 'day')
   const selectedDayDate = new Date(`${selectedDayKey}T12:00:00`)
@@ -219,7 +220,7 @@ export function CalendarView({ tasks, headingLevel = 'h2' }) {
       <div className="calendar-controls">
         <div className="calendar-nav-group">
           <button type="button" className="calendar-nav-button" onClick={() => movePeriod(-1)} aria-label="Período anterior"><ChevronLeft className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
-          <button type="button" className="calendar-today-button" onClick={() => { navigationDirection.current = 0; setMonth(new Date()); setSelectedDayKey(today) }}>Hoje</button>
+          <button type="button" className="calendar-today-button" onClick={() => { navigationDirection.current = 0; setMonth(getAppNow()); setSelectedDayKey(today) }}>Hoje</button>
           <button type="button" className="calendar-nav-button" onClick={() => movePeriod(1)} aria-label="Próximo período"><ChevronRight className="ui-icon icon-tone-teal" aria-hidden="true" /></button>
         </div>
         {isMobile

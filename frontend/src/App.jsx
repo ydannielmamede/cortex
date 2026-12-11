@@ -20,6 +20,7 @@ import { CalendarView } from './features/calendar/CalendarView.jsx'
 import { Capture } from './features/capture/Capture.jsx'
 import { useCaptureController } from './features/capture/useCaptureController.js'
 import { CommandPalette } from './features/command/CommandPalette.jsx'
+import { DevClockWidget } from './features/dev/DevClockWidget.jsx'
 import { HomeProjectCarousel } from './features/home/HomeProjectCarousel.jsx'
 import { HomeRoutineNow } from './features/home/HomeRoutineNow.jsx'
 import { HomeToday } from './features/home/HomeToday.jsx'
@@ -470,7 +471,7 @@ export default function App() {
               />
             </main>
             : page === 'capture'
-            ? <main key="capture" className={`home-view page-container page-enter${captureSaveBarVisible ? ' has-capture-save-bar' : ''}`} style={pageWillChange}>
+            ? <main key={`capture-${dataRefreshKey}`} className={`home-view page-container page-enter${captureSaveBarVisible ? ' has-capture-save-bar' : ''}`} style={pageWillChange}>
               <HomeRoutineNow
                 tasks={tasks}
                 projects={projectContexts}
@@ -552,6 +553,13 @@ export default function App() {
             if (result?.deleted?.projects > 0 && page === 'project') {
               navigateTo('/projetos')
             }
+          }}
+        />
+        <DevClockWidget
+          authenticated={authenticated}
+          onClockChanged={async () => {
+            await load()
+            setDataRefreshKey((current) => current + 1)
           }}
         />
       </div>

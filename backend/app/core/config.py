@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     telegram_allowed_user_ids: str = ""
     telegram_poll_timeout_seconds: int = 25
     telegram_preview_ttl_seconds: int = 900
+    dev_clock_enabled: bool = False
 
 
 settings = Settings()

@@ -26,6 +26,7 @@ import { useIsMobileViewport } from '../../hooks/useIsMobileViewport.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getDropAnimationConfig, getStaggerStyle, usePrefersReducedMotion } from '../../motion.js'
 import { api } from '../../services/api.js'
+import { getAppNow } from '../../utils/appClock.js'
 import { findProjectForTask } from '../../utils/projects.js'
 import { Column } from './Column.jsx'
 import { CompletedHistoryDrawer } from './CompletedHistoryDrawer.jsx'
@@ -96,9 +97,10 @@ export function BoardView({
     return () => window.clearTimeout(timer)
   }, [boardProjectId, boardScope])
 
-  const today = format(new Date(), 'yyyy-MM-dd')
-  const weekStart = format(startOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd')
-  const weekEnd = format(endOfWeek(new Date(), { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  const appNow = getAppNow()
+  const today = format(appNow, 'yyyy-MM-dd')
+  const weekStart = format(startOfWeek(appNow, { weekStartsOn: 1 }), 'yyyy-MM-dd')
+  const weekEnd = format(endOfWeek(appNow, { weekStartsOn: 1 }), 'yyyy-MM-dd')
   const isRemindersOnly = boardProjectId === BOARD_FILTER_REMINDERS
   const selectedBoardProject = isRemindersOnly
     ? null

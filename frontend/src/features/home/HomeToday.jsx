@@ -6,6 +6,7 @@ import { IconText } from '../../components/ui/IconText.jsx'
 import { getOverdueRescheduleDueAt, isTaskOverdue } from '../../deadlineActions.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getStaggerStyle, prefersReducedMotion } from '../../motion.js'
+import { getAppNow } from '../../utils/appClock.js'
 import { TaskCard } from '../board/TaskCard.jsx'
 
 export function HomeToday({ tasks, projects, completedCheckTaskId, loading = false }) {
@@ -16,7 +17,7 @@ export function HomeToday({ tasks, projects, completedCheckTaskId, loading = fal
   const [rescheduleFailed, setRescheduleFailed] = useState(false)
   const { registerTaskCompletedHandler, openNewTask } = useTaskEditor()
   const { saveTask } = useTaskActions()
-  const now = new Date()
+  const now = getAppNow()
   const today = format(now, 'yyyy-MM-dd')
 
   useEffect(() => {

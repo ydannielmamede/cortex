@@ -11,6 +11,7 @@ from backend.app.api.v1.auth import router as auth_router
 from backend.app.api.v1.calendar import router as calendar_router
 from backend.app.api.v1.capture import router as capture_router
 from backend.app.api.v1.categories import router as categories_router
+from backend.app.api.v1.dev_clock import router as dev_clock_router
 from backend.app.api.v1.integrations import router as integrations_router
 from backend.app.api.v1.maintenance import router as maintenance_router
 from backend.app.api.v1.pomodoro import router as pomodoro_router
@@ -93,6 +94,7 @@ app.include_router(recurrence_router, prefix="/api/v1")
 app.include_router(projects_router, prefix="/api/v1")
 app.include_router(time_blocks_router, prefix="/api/v1")
 app.include_router(routine_router, prefix="/api/v1")
+app.include_router(dev_clock_router, prefix="/api/v1")
 app.include_router(integrations_router, prefix="/api/v1")
 app.include_router(maintenance_router, prefix="/api/v1")
 app.include_router(pomodoro_router, prefix="/api/v1")

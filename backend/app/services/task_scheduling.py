@@ -6,18 +6,19 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend.app.core.config import settings
 from backend.app.models.models import ProjectDirectory, RecurrenceRule, Task, TaskPriority, TaskStatus
+from backend.app.services.dev_clock import get_effective_utc_now
 
 _WEEKDAY_LABELS_PT = ("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return get_effective_utc_now()
 
 
 def local_now(now: datetime | None = None) -> datetime:
     timezone_info = ZoneInfo(settings.tz)
     if now is None:
-        return datetime.now(timezone_info)
+        return get_effective_utc_now().astimezone(timezone_info)
     if now.tzinfo is None:
         return now.replace(tzinfo=timezone_info)
     return now.astimezone(timezone_info)

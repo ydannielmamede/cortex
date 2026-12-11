@@ -27,6 +27,7 @@ import { getOverdueRescheduleDueAt } from '../../deadlineActions.js'
 import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { getStaggerStyle } from '../../motion.js'
 import { api } from '../../services/api.js'
+import { getAppNow } from '../../utils/appClock.js'
 import { formatProjectTaskDueDate } from '../../utils/dates.js'
 import { getTaskOrigin } from '../../utils/projects.js'
 import { getEffectiveQuadrant } from '../board/eisenhower.js'
@@ -97,7 +98,7 @@ export function SummaryView({
     }
   }, [shutdownTrigger, onShutdownOpened])
 
-  const now = new Date()
+  const now = getAppNow()
   const today = format(now, 'yyyy-MM-dd')
   const formattedToday = format(now, "EEEE, d 'de' MMMM", { locale: ptBR })
   const todaySubtitle = formattedToday.charAt(0).toLocaleUpperCase('pt-BR') + formattedToday.slice(1)

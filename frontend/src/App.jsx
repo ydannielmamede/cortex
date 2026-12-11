@@ -16,6 +16,7 @@ import { Dialog } from './components/ui/Dialog.jsx'
 import { IconText } from './components/ui/IconText.jsx'
 import { Login } from './features/auth/Login.jsx'
 import { BoardView } from './features/board/BoardView.jsx'
+import { navigateToProjectKanban } from './features/board/boardNavigation.js'
 import { CalendarView } from './features/calendar/CalendarView.jsx'
 import { Capture } from './features/capture/Capture.jsx'
 import { useCaptureController } from './features/capture/useCaptureController.js'
@@ -271,9 +272,11 @@ export default function App() {
   }
 
   function openProjectOnBoard(targetProjectId) {
-    setBoardProjectId(String(targetProjectId))
-    setBoardViewMode('kanban')
-    navigateTo('/quadro')
+    navigateToProjectKanban(targetProjectId, {
+      setBoardProjectId,
+      setBoardViewMode,
+      navigateTo,
+    })
   }
 
   function openEisenhowerMatrix() {
@@ -457,6 +460,7 @@ export default function App() {
                 queueTasks={tasks}
                 projects={projectContexts}
                 onOpenProject={openProject}
+                onOpenProjectBoard={openProjectOnBoard}
                 onBlocksChanged={load}
                 onMoveError={(task, message) => {
                   setTaskStatusUndo({

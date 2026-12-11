@@ -24,6 +24,7 @@ import {
   Clock3,
   Columns3,
   Folder,
+  LayoutDashboard,
   ListChecks,
   LocateFixed,
   Minus,
@@ -149,6 +150,7 @@ function TimelineBlockCard({
   isFocused = false,
   onFocusBlock,
   onOpenProject,
+  onOpenProjectBoard,
   onEdit,
   onToggleComplete,
   onAdjustDuration,
@@ -283,6 +285,19 @@ function TimelineBlockCard({
           {projectContext.openCount > 0 ? ` (${projectContext.openCount})` : ''}
         </span>
       </button>}
+      {projectContext && onOpenProjectBoard && <button
+        type="button"
+        className="routine-kanban-btn tb-block-kanban-btn"
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation()
+          onOpenProjectBoard(projectContext.projectId)
+        }}
+        title={`Ver tarefas de ${projectContext.projectTitle} no Kanban`}
+      >
+        <LayoutDashboard className="ui-icon" aria-hidden="true" />
+        <span>Tarefas</span>
+      </button>}
       {block.planned_pomodoro_cycles > 0 && <span className={`tb-cycles-pill${(block.completed_pomodoro_cycles || 0) >= block.planned_pomodoro_cycles ? ' is-done' : ''}`}>
         <Timer className="ui-icon" aria-hidden="true" />
         {block.completed_pomodoro_cycles > 0
@@ -302,6 +317,7 @@ export function TimeBlockingView({
   queueTasks,
   projects = [],
   onOpenProject,
+  onOpenProjectBoard,
   onMoveError,
   onBlocksChanged,
 }) {
@@ -946,6 +962,7 @@ export function TimeBlockingView({
       onEditBlock={openEditDialog}
       onOpenReminder={openTask}
       onOpenProject={onOpenProject}
+      onOpenProjectBoard={onOpenProjectBoard}
     /> : <DndContext
       sensors={sensors}
       collisionDetection={pointerWithin}
@@ -1021,6 +1038,7 @@ export function TimeBlockingView({
                   isFocused={Boolean(pomodoro?.activeSession && Number(pomodoro.activeSession.time_block_id) === Number(item.block.id))}
                   onFocusBlock={pomodoro ? (block) => void pomodoro.startFocusForTimeBlock(block) : null}
                   onOpenProject={onOpenProject}
+                  onOpenProjectBoard={onOpenProjectBoard}
                   onEdit={openEditDialog}
                   onToggleComplete={(block) => void handleToggleComplete(block)}
                   onAdjustDuration={(block, delta) => void handleAdjustDuration(block, delta)}

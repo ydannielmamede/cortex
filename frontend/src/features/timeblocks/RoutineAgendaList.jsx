@@ -7,6 +7,7 @@ import {
   ChevronUp,
   Clock3,
   Folder,
+  LayoutDashboard,
   ListTodo,
   Pencil,
   Plus,
@@ -155,6 +156,7 @@ export function RoutineAgendaList({
   onEditBlock,
   onOpenReminder,
   onOpenProject,
+  onOpenProjectBoard,
 }) {
   const [showPastOverride, setShowPastOverride] = useState(null)
   const [expandedKeys, setExpandedKeys] = useState(() => new Set())
@@ -249,6 +251,14 @@ export function RoutineAgendaList({
               </span>
               <ArrowUpRight className="ui-icon" aria-hidden="true" />
             </button>
+            {onOpenProjectBoard && <button
+              type="button"
+              className="routine-kanban-btn"
+              onClick={() => onOpenProjectBoard(currentProjectContext.projectId)}
+            >
+              <LayoutDashboard className="ui-icon" aria-hidden="true" />
+              <span>Ver tarefas no Kanban</span>
+            </button>}
             {currentProjectContext.nextTask ? <button
               type="button"
               className="routine-next-task-btn"
@@ -427,6 +437,14 @@ export function RoutineAgendaList({
                     </span>
                     <ArrowUpRight className="ui-icon" aria-hidden="true" />
                   </button>
+                  {onOpenProjectBoard && <button
+                    type="button"
+                    className="routine-kanban-btn"
+                    onClick={() => onOpenProjectBoard(projectContext.projectId)}
+                  >
+                    <LayoutDashboard className="ui-icon" aria-hidden="true" />
+                    <span>Ver tarefas no Kanban</span>
+                  </button>}
                   {projectContext.nextTask ? <button
                     type="button"
                     className="routine-next-task-btn"

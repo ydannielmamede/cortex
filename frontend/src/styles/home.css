@@ -787,11 +787,6 @@
   max-width: 280px;
   margin-top: 3px;
 }
-.home-routine-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
 .home-routine-note {
   display: flex;
   align-items: center;

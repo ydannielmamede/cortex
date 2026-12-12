@@ -1,16 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowRight, CalendarClock, Check, Clock3, Sparkles, Timer } from 'lucide-react'
+import { ArrowRight, CalendarClock, Clock3, Sparkles } from 'lucide-react'
 import { useTaskEditor } from '../../components/TaskEditor/TaskEditorProvider.jsx'
-import { useTaskActions } from '../../hooks/useTaskActions.js'
 import { api } from '../../services/api.js'
 import { getAppNow, subscribeAppClock } from '../../utils/appClock.js'
 import { localDateToday } from '../../utils/dates.js'
-import { useOptionalPomodoro } from '../pomodoro/PomodoroProvider.jsx'
 import {
   buildDayAgendaItems,
   formatDurationLabel,
   getTimedRemindersForDate,
-  isBlockCompleted,
   isoWeekdayFromDateString,
   resolveProjectContextForBlock,
   selectNowAndUpcoming,
@@ -33,16 +30,12 @@ export function HomeRoutineNow({
   onOpenRoutine,
   onOpenProject,
   onOpenProjectBoard,
-  onTasksChanged,
 }) {
-  const pomodoro = useOptionalPomodoro()
   const { openTask } = useTaskEditor()
-  const { completeTask } = useTaskActions()
   const [blocks, setBlocks] = useState([])
   const [occurrences, setOccurrences] = useState(null)
   const [dayNote, setDayNote] = useState('')
   const [loaded, setLoaded] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [nowMinute, setNowMinute] = useState(() => {
     const now = getAppNow()
     return now.getHours() * 60 + now.getMinutes()
@@ -82,11 +75,9 @@ export function HomeRoutineNow({
     }
   }, [today, todayWeekday])
 
-  const completedPomodoroCycles = pomodoro?.state?.today?.completed_focus_cycles ?? 0
-
   useEffect(() => {
     void loadTodayRoutine()
-  }, [loadTodayRoutine, tasks, completedPomodoroCycles])
+  }, [loadTodayRoutine, tasks])
 
   const timedReminders = useMemo(
     () => getTimedRemindersForDate(tasks, today, occurrences),
@@ -98,43 +89,10 @@ export function HomeRoutineNow({
   )
   const snapshot = useMemo(() => selectNowAndUpcoming(agendaItems, { limit: 2 }), [agendaItems])
 
-  async function handleToggleCurrent() {
-    const target = snapshot.current
-    if (!target || busy) return
-    setBusy(true)
-    try {
-      if (target.kind === 'block') {
-        const nextCompleted = !isBlockCompleted(target.block)
-        if (target.block.task) {
-          await completeTask(target.block.task.id, nextCompleted)
-        } else {
-          await api(`/api/v1/time-blocks/${target.block.id}`, {
-            method: 'PATCH',
-            body: JSON.stringify({ completed: nextCompleted }),
-          })
-        }
-      } else if (target.occurrenceId) {
-        await api(`/api/v1/recurrence/occurrences/${target.occurrenceId}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ completed: !target.completed }),
-        })
-      } else {
-        await completeTask(target.id, !target.completed)
-      }
-      await loadTodayRoutine()
-      void pomodoro?.refreshTodayBlocks()
-      onTasksChanged?.()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   if (!loaded) return null
   if (agendaItems.length === 0 && !dayNote) return null
 
   const current = snapshot.current
-  const isFocused = current?.kind === 'block'
-    && Number(pomodoro?.activeSession?.time_block_id) === Number(current.id)
   const currentProjectContext = current?.kind === 'block'
     ? resolveProjectContextForBlock(current.block, projects)
     : null
@@ -182,26 +140,6 @@ export function HomeRoutineNow({
           {current.kind === 'block' && <div className="routine-now-progress home-routine-progress" aria-hidden="true">
             <span style={{ width: `${current.progressPercent}%`, background: current.color }} />
           </div>}
-        </div>
-        <div className="home-routine-actions">
-          <button
-            type="button"
-            className={`routine-now-check-btn${current.completed ? ' is-done' : ''}`}
-            disabled={busy}
-            onClick={() => void handleToggleCurrent()}
-          >
-            <Check className="ui-icon" aria-hidden="true" />
-            <span>{current.completed ? 'Feito' : 'Feito'}</span>
-          </button>
-          {current.kind === 'block' && pomodoro && <button
-            type="button"
-            className="routine-now-focus-btn"
-            disabled={busy}
-            onClick={() => void pomodoro.startFocusForTimeBlock(current.block)}
-          >
-            <Timer className="ui-icon" aria-hidden="true" />
-            <span>{isFocused ? 'Focando' : 'Focar'}</span>
-          </button>}
         </div>
       </div> : snapshot.upcoming.length > 0 ? <div className="home-routine-current">
         <div className="home-routine-current-info">

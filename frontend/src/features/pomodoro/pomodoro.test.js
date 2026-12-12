@@ -77,6 +77,8 @@ describe('pomodoro helpers', () => {
       { id: 4, title: 'Prioridade alta', is_project: false, status: 'A fazer', priority: 'alta' },
       { id: 5, title: 'Para hoje', is_project: false, status: 'A fazer', priority: 'baixa', due_at: '2026-12-08T10:00:00' },
       { id: 6, title: 'Em execução', is_project: false, status: 'Em andamento', priority: 'baixa' },
+      { id: 7, title: 'Saída para o Senac', is_project: false, is_reminder: true, is_recurring: true, status: 'A fazer', priority: 'alta' },
+      { id: 8, title: 'Lembrete avulso', is_project: false, is_reminder: true, status: 'A fazer', priority: 'alta' },
     ]
     const ordered = selectFocusableTasks(tasks, '2026-12-08')
     expect(ordered.map((item) => item.id)).toEqual([6, 5, 4, 3])

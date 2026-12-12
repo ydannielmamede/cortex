@@ -156,7 +156,13 @@ export function buildDocumentTitle(session, remainingSeconds) {
 
 export function selectFocusableTasks(tasks = [], todayIso = '') {
   return tasks
-    .filter((task) => task && !task.is_project && task.status !== 'Concluído')
+    .filter((task) => (
+      task
+      && !task.is_project
+      && !task.is_reminder
+      && !task.is_recurring
+      && task.status !== 'Concluído'
+    ))
     .slice()
     .sort((left, right) => {
       const rank = (item) => {

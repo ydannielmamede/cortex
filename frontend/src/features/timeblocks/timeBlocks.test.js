@@ -71,14 +71,15 @@ describe('timeBlocks helpers', () => {
     })
   })
 
-  it('ordena fila de foco por Q1 → Q2 → Em andamento e extrai lembretes com hora marcada', () => {
+  it('ordena fila de foco sem lembretes e extrai lembretes com hora marcada', () => {
     const tasks = [
       { id: 1, title: 'Projeto', is_project: true, status: 'A fazer' },
       { id: 2, title: 'Comum', is_project: false, is_reminder: true, status: 'A fazer', eisenhower_quadrant: null, due_at: '2026-12-08T14:30:00' },
       { id: 3, title: 'Dia todo', is_project: false, is_reminder: true, status: 'A fazer', eisenhower_quadrant: 'Q2', due_at: '2026-12-08T00:00:00' },
       { id: 4, title: 'Urgente', is_project: false, is_reminder: false, status: 'A fazer', eisenhower_quadrant: 'Q1', due_at: null },
+      { id: 5, title: 'Dormir', is_project: false, is_reminder: true, is_recurring: true, status: 'A fazer', due_at: null },
     ]
-    expect(selectTimeBlockQueue(tasks).map((item) => item.id)).toEqual([4, 3, 2])
+    expect(selectTimeBlockQueue(tasks).map((item) => item.id)).toEqual([4])
     expect(getTimedRemindersForDate(tasks, '2026-12-08')).toEqual([
       { id: 2, key: 'task-2', occurrenceId: null, title: 'Comum', startMinute: 870, timeLabel: '14:30', color: '#6366f1', completed: false },
     ])

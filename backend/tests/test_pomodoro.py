@@ -152,6 +152,10 @@ def test_pomodoro_task_linking_status_transitions_and_snapshot_after_delete(clie
     rejected = client.post("/api/v1/pomodoro/start", json={"task_id": project_id})
     assert rejected.status_code == 422
 
+    reminder_data = client.post("/api/v1/tasks", json={"title": "Dormir", "is_reminder": True}).json()
+    rejected_reminder = client.post("/api/v1/pomodoro/start", json={"task_id": reminder_data["id"]})
+    assert rejected_reminder.status_code == 422
+
     # Cria tarefa no projeto (status inicial "A fazer")
     project_data = client.post(
         f"/api/v1/projects/{project_id}/tasks",
@@ -390,10 +394,6 @@ def test_pomodoro_weekly_focus_summary_and_day_summary_integration(client):
         f"/api/v1/projects/{project_id}/tasks",
         json={"title": "Estudar FastAPI", "estimated_minutes": 45},
     ).json()["tasks"][0]["id"]
-    reminder = client.post(
-        "/api/v1/tasks",
-        json={"title": "Pagar boleto", "is_reminder": True},
-    ).json()
 
     now_utc = datetime.now(timezone.utc)
     db = SessionLocal()
@@ -421,10 +421,10 @@ def test_pomodoro_weekly_focus_summary_and_day_summary_integration(client):
         )
         complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(hours=1, minutes=5))
 
-        # 1 ciclo em lembrete (15 min)
+        # 1 ciclo adicional na tarefa de projeto (15 min)
         start_pomodoro(
             db,
-            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=reminder["id"], duration_minutes=15),
+            PomodoroStartRequest(phase=PomodoroPhase.FOCUS, task_id=task_id, duration_minutes=15),
             now=now_utc - timedelta(minutes=50),
         )
         complete_pomodoro(db, PomodoroCompleteRequest(), now=now_utc - timedelta(minutes=35))
@@ -453,23 +453,20 @@ def test_pomodoro_weekly_focus_summary_and_day_summary_integration(client):
     assert focus["focused_minutes"] == 110  # 50 + 25 + 15 + 20
 
     by_project = {item["title"]: item for item in focus["by_project"]}
-    assert by_project["Aprender Python"]["focused_minutes"] == 75
-    assert by_project["Aprender Python"]["completed_cycles"] == 3
-    assert by_project["Lembretes"]["focused_minutes"] == 15
+    assert by_project["Aprender Python"]["focused_minutes"] == 90
+    assert by_project["Aprender Python"]["completed_cycles"] == 4
     assert by_project["Foco livre"]["focused_minutes"] == 20
 
     by_task = {item["title"]: item for item in focus["by_task"]}
-    assert by_task["Estudar FastAPI"]["completed_cycles"] == 2
-    assert by_task["Estudar FastAPI"]["focused_minutes"] == 50
+    assert by_task["Estudar FastAPI"]["completed_cycles"] == 3
+    assert by_task["Estudar FastAPI"]["focused_minutes"] == 65
     assert by_task["Estudar FastAPI"]["estimated_minutes"] == 45
-    assert by_task["Estudar FastAPI"]["total_completed_cycles"] == 2
-    assert by_task["Pagar boleto"]["completed_cycles"] == 1
-    assert by_task["Pagar boleto"]["focused_minutes"] == 15
+    assert by_task["Estudar FastAPI"]["total_completed_cycles"] == 3
 
     # Projeto no resumo também traz os minutos focados na semana
     summary_project = next(item for item in day_summary["projects"] if item["id"] == project_id)
-    assert summary_project["focused_cycles_last_7_days"] == 3
-    assert summary_project["focused_minutes_last_7_days"] == 75
+    assert summary_project["focused_cycles_last_7_days"] == 4
+    assert summary_project["focused_minutes_last_7_days"] == 90
 
     # Endpoint dedicado /api/v1/pomodoro/summary retorna os mesmos números
     direct_summary = client.get("/api/v1/pomodoro/summary?days=7").json()

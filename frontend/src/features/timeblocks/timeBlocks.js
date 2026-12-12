@@ -144,7 +144,13 @@ export function computeBlockLayout(blocks = []) {
 
 export function selectTimeBlockQueue(tasks = []) {
   return tasks
-    .filter((task) => !task.is_project && task.status !== 'Concluído')
+    .filter((task) => (
+      task
+      && !task.is_project
+      && !task.is_reminder
+      && !task.is_recurring
+      && task.status !== 'Concluído'
+    ))
     .sort((left, right) => {
       const leftQ = QUADRANT_QUEUE_RANK[getEffectiveQuadrant(left)] ?? 4
       const rightQ = QUADRANT_QUEUE_RANK[getEffectiveQuadrant(right)] ?? 4

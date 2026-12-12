@@ -13,6 +13,7 @@ from backend.app.models.models import (
     PomodoroSessionStatus,
     PomodoroSettings,
     ProjectDirectory,
+    RecurrenceRule,
     Task,
     TaskStatus,
     TimeBlock,
@@ -95,6 +96,10 @@ def _load_and_validate_task(db: Session, task_id: int | None) -> Task | None:
             422,
             "Projetos não podem ser vinculados via task_id; use project_id ou selecione uma tarefa do projeto",
         )
+    if task.is_reminder:
+        raise HTTPException(422, "Lembretes não podem ser vinculados ao foco")
+    if db.query(RecurrenceRule).filter(RecurrenceRule.task_id == task.id).first():
+        raise HTTPException(422, "Lembretes recorrentes não podem ser vinculados ao foco")
     return task
 
 

@@ -1,37 +1,77 @@
 # Cortex
 
-**Seu centro pessoal de comando para tarefas, projetos e rotinas — auto-hospedado, determinístico e potencializado por IA.**
+<p align="center">
+  <strong>Ideias no lugar. Projetos em movimento. Um dia de cada vez.</strong><br>
+  Seu espaço pessoal para transformar anotações soltas em lembretes, projetos e próximos passos.
+</p>
 
-![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-API%20%2F%20SPA-009688?logo=fastapi&logoColor=white)
-![React 19](https://img.shields.io/badge/React-19%20%2B%20Vite-61DAFB?logo=react&logoColor=111827)
-![SQLite WAL](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?logo=sqlite&logoColor=white)
-![Docker ARM64](https://img.shields.io/badge/Docker-Multi--stage%20%7C%20ARM64-2496ED?logo=docker&logoColor=white)
-![Tailscale Ready](https://img.shields.io/badge/Rede-Tailscale%20Private-1F2937)
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11 ou superior">
+  <img src="https://img.shields.io/badge/FastAPI-API-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/React-19%20%2B%20Vite-61DAFB?logo=react&logoColor=111827" alt="React 19 e Vite">
+  <img src="https://img.shields.io/badge/SQLite-WAL-003B57?logo=sqlite&logoColor=white" alt="SQLite com WAL">
+  <img src="https://img.shields.io/badge/Docker-ARM64-2496ED?logo=docker&logoColor=white" alt="Docker com suporte a ARM64">
+  <img src="https://img.shields.io/badge/Acesso-privado%20com%20Tailscale-1F2937" alt="Acesso privado com Tailscale">
+</p>
 
-O **Cortex** é uma aplicação web pessoal de produtividade em português, construída para um único usuário que deseja capturar ideias em segundos com linguagem natural sem abrir mão de controle total sobre seus dados, prazos e regras de negócio.
+O **Cortex** é um app web de produtividade **pessoal, em português e auto-hospedado**. Use-o para capturar o que está na cabeça, organizar o que merece atenção e acompanhar o que está acontecendo hoje — sem misturar compromissos com projetos e sem entregar o controle dos seus dados a um serviço multiusuário.
 
-Projetado para rodar com leveza desde uma máquina de desenvolvimento até um **Raspberry Pi (ARM64)** acessível exclusivamente via **Tailscale**, o Cortex combina um backend **FastAPI + SQLite (WAL)** com uma interface **React + Vite** responsiva em um único serviço enxuto.
+<p align="center">
+  <img src="docs/images/cortex-home.png" alt="Captura real da tela inicial do Cortex com rotina, lembretes, projetos e calendário" width="100%">
+  <br>
+  <sub>Captura real da aplicação em tema claro, preenchida com dados fictícios para demonstração.</sub>
+</p>
 
-### Visão rápida
+**A ideia é simples:** escreva como você falaria, revise as sugestões e escolha o que salvar. A IA pode ajudar a interpretar o texto; regras de datas, recorrência e organização continuam sob controle do código — e nada é salvo sem sua confirmação.
 
-| | |
+<p align="center">
+  <a href="#o-que-você-pode-fazer"><strong>Explorar recursos</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#deploy-com-docker-e-raspberry-pi"><strong>Instalar com Docker</strong></a>
+  &nbsp;·&nbsp;
+  <a href="#desenvolvimento-local"><strong>Rodar localmente</strong></a>
+</p>
+
+## Para que serve
+
+O Cortex ajuda a responder três perguntas sem espalhar o trabalho por várias ferramentas:
+
+| Quando você precisa… | Use… | Exemplo |
+| :--- | :--- | :--- |
+| Lembrar de algo em um dia ou horário | **Lembretes** | Consulta, conta, ligação ou compromisso recorrente |
+| Tirar um objetivo da cabeça e avançar nele | **Projetos e tarefas** | Um projeto com etapas, progresso e próximos passos |
+| Decidir o que fazer agora | **Rotina, quadro e matriz** | Ver a agenda do dia, iniciar uma tarefa ou priorizar |
+
+### O que você pode fazer
+
+- **Capturar em linguagem natural:** descreva uma ideia ou várias de uma vez. Revise uma prévia editável antes de confirmar; se preferir, continue sem IA.
+- **Separar o que é diferente:** lembretes têm data; projetos não têm prazo; tarefas pertencem a um projeto e podem ter prazo opcional.
+- **Planejar e agir:** acompanhe lembretes no calendário, projetos na tela inicial e tarefas no Kanban, na Matriz de Eisenhower ou na rotina com blocos de tempo.
+- **Manter o foco:** use busca e comandos rápidos, prioridades, recorrências, checklists e Pomodoro para encontrar e concluir o próximo passo.
+- **Acessar do seu jeito:** use a interface responsiva, uma integração opcional com Telegram e, se quiser, hospede em um computador ou Raspberry Pi na sua rede privada.
+
+### Como funciona
+
+**Capture** uma frase → **revise** o que o Cortex entendeu → **confirme** o que quer guardar → **acompanhe** o dia e os projetos.
+
+> **Você continua no controle.** A IA sugere; você revisa. As sugestões só viram dados depois da confirmação. O Cortex é para uso pessoal de um único usuário, não um serviço SaaS multiusuário. A configuração recomendada mantém o acesso privado — não exponha a aplicação diretamente à internet pública.
+
+### Em uma frase
+
+| Experiência | Tecnologia |
 | :--- | :--- |
-| **Problema** | Tarefas e compromissos ficam espalhados ou dependem de organizar manualmente cada detalhe. |
-| **Solução** | Captura em linguagem natural com prévia editável; a pessoa revisa e confirma antes de salvar. |
-| **Diferencial técnico** | A IA interpreta o texto, mas datas, recorrências, filtros, ordenação e persistência são controlados por regras determinísticas no backend. |
-| **Escopo** | Aplicação pessoal para um usuário, auto-hospedada e projetada para acesso privado — não é um SaaS multiusuário. |
-| **Arquitetura** | React/Vite e FastAPI no mesmo serviço; SQLite com WAL e migrações Alembic. |
-| **Deploy** | Docker multi-stage, com imagem final Python e suporte a `linux/arm64`. |
-
-**Quer explorar?** Vá direto ao [tour das funcionalidades](#tour-pelas-funcionalidades), à [arquitetura](#arquitetura-e-fluxo-de-dados), às instruções de [desenvolvimento local](#desenvolvimento-local) ou à seção de [testes](#testes-e-qualidade). O deploy recomendado é privado via Tailscale; não é necessário expor uma instância pública para experimentar o projeto.
-
----
+| Captura assistida, sempre revisável | Backend **FastAPI** com regras determinísticas para datas, recorrência, filtros e ordenação |
+| Interface para o dia a dia | **React + Vite**, com suporte a telas pequenas e grandes |
+| Dados sob seu controle | **SQLite em modo WAL**, migrações **Alembic** e backups consistentes |
+| Hospedagem compacta | **Docker Compose** com um serviço; imagem compatível com **ARM64** e acesso privado via **Tailscale** |
 
 ## Sumário
 
+- [Para que serve](#para-que-serve)
+- [O que você pode fazer](#o-que-você-pode-fazer)
+- [Como funciona](#como-funciona)
 - [Filosofia do Sistema](#filosofia-do-sistema)
-- [Tour pelas Funcionalidades](#tour-pelas-funcionalidades)
+- [Tour detalhado pelas funcionalidades](#tour-detalhado-pelas-funcionalidades)
 - [Arquitetura e Fluxo de Dados](#arquitetura-e-fluxo-de-dados)
 - [Stack Tecnológica e Estrutura](#stack-tecnológica-e-estrutura)
 - [Desenvolvimento Local](#desenvolvimento-local)
@@ -56,7 +96,7 @@ Projetado para rodar com leveza desde uma máquina de desenvolvimento até um **
 
 ---
 
-## Tour pelas Funcionalidades
+## Tour detalhado pelas funcionalidades
 
 ### 1. Tela Inicial: Foco Imediato do Dia
 O Cortex separa **Lembretes**, **Projetos** e **Tarefas**:
@@ -86,6 +126,12 @@ Escreva de uma só vez frases naturais de até **4.000 caracteres** — desde um
 - **Tolerância a falhas**: cancelar a chamada de IA ou fechar o painel preserva o texto digitado. Em criações em lote, se algum item falhar na validação, os itens válidos são salvos e removidos da prévia enquanto apenas os pendentes permanecem com o respectivo erro para ajuste e nova tentativa.
 
 ### 3. Quadro Kanban, Matriz de Eisenhower e Time Blocking (Agenda do Dia)
+<p align="center">
+  <img src="docs/images/cortex-board.png" alt="Captura real do quadro Kanban com tarefas fictícias em A fazer, Em andamento e Concluído" width="100%">
+  <br>
+  <sub>Quadro Kanban real com tarefas e projetos fictícios de demonstração.</sub>
+</p>
+
 - **Três visões no Quadro (`Kanban | Matriz | Dia`)**: alterne na barra superior entre o **Kanban** (por status, com aviso suave de WIP quando *Em andamento* ultrapassa 3 itens), a **Matriz de Eisenhower** (grade 2×2 com **Q1 · Fazer agora**, **Q2 · Agendar**, **Q3 · Delegar ou resolver rápido** e **Q4 · Eliminar / Adiar**) e o **Dia** (**Time Blocking**). Ao clicar na aba **Quadro**, o filtro abre em **Apenas lembretes** (podendo alternar para **Todos** ou um projeto específico).
 - **Rotina e Time Blocking (`/rotina` + `/api/v1/routine` + `/api/v1/time-blocks`)**: aba dedicada na barra principal (**Início · Rotina · Quadro · Projetos · Resumo**) + cartão **"Agora na rotina"** na tela inicial com a atividade atual, progresso do dia e próximos horários. A barra de **projetos** no topo de `/rotina` filtra tanto a **Lista** quanto a **Fila de foco** na **Grade**. Na visão **Lista** (blocos e marcos pontuais agrupados por *Manhã · Tarde · Noite*, com destaque do *Agora*, check de conclusão e ocultação rápida de itens já passados), blocos vinculados a um projeto/seção expandem uma **checklist inline** para concluir tarefas, iniciar Pomodoro numa tarefa específica ou adicionar novas tarefas direto no projeto/seção sem sair da rotina. Um único menu no nome do projeto reúne a abertura do projeto, todas as tarefas no Kanban e o filtro por seção, sem botões separados para cada destino. Na visão **Grade** (`06:00`–`24:00`, mínimo de 10 min, auto-scroll para o horário atual e arrastar-e-soltar), os blocos e a Fila de foco exibem o projeto/seção vinculado, e o editor de **Novo/Editar bloco** permite vincular projetos/seções também em blocos avulsos do dia. Configure sua **Rotina semanal** (botão **Rotina**) com blocos recorrentes por dia da semana, cores, projetos/seções e orientações por dia (ex.: domingo livre), aplicados automaticamente para os próximos 14 dias sem recriar blocos apagados em um dia específico. Excluir um bloco remove apenas a reserva de horário, preservando a tarefa vinculada.
 - **Caixa de entrada antes da priorização**: toda tarefa ou lembrete novo entra automaticamente na **Caixa de entrada** (`eisenhower_quadrant = null`), exceto quando você escolhe um quadrante no editor ou orienta explicitamente a IA na captura (por exemplo, *"consertar minha bicicleta urgentemente"* vai para **Q1**). Na visão **Matriz**, você pode filtrar por **Tipo** (**Tudo**, **Tarefas** ou **Lembretes**) e por **Projeto**, e arrastar cards da Caixa de entrada para qualquer quadrante (ou de volta para retriar).
